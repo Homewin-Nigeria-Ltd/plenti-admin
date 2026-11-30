@@ -183,6 +183,13 @@ export type AdminProductsResponse = {
       id: number;
       name: string;
       sku?: string | null;
+      brand?: string | null;
+      barcode?: string | null;
+      pack_size?: string | null;
+      specifications?: Array<{ name?: string; value?: string }> | null;
+      compare_at_price?: number | string | null;
+      selling_price?: number | string | null;
+      variants?: unknown;
       seller?: string | { name?: string | null } | null;
       warehouse?: { name?: string | null } | null;
       warehouse_name?: string | null;

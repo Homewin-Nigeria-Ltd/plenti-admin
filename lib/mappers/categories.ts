@@ -84,8 +84,8 @@ export function flattenAdminCategories(
       parentName: cat.parent_id
         ? (parentNameById?.get(cat.parent_id) ??
           nameById.get(cat.parent_id) ??
-          "—")
-        : "—",
+          "-")
+        : "-",
       type: cat.parent_id ? "Subcategory" : "Category",
       commission_rate: parseCommission(cat.commission_rate),
       created_at: cat.created_at,
@@ -100,7 +100,7 @@ export function flattenAdminCategories(
       slug: cat.slug,
       imageUrl: categoryImageUrl(cat),
       parent_id: cat.parent_id,
-      parentName: "—",
+      parentName: "-",
       type: "Category",
       commission_rate: parseCommission(cat.commission_rate),
       created_at: cat.created_at,

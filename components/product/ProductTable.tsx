@@ -229,6 +229,15 @@ export default function ProductTable({
           setSelectedProduct(null);
         }}
         product={selectedProduct}
+        onRequestDelete={
+          canDeleteProducts
+            ? () => {
+                if (selectedProduct) setProductToDelete(selectedProduct);
+                setIsEditModalOpen(false);
+                setIsDeleteModalOpen(true);
+              }
+            : undefined
+        }
       />
       <DeleteProductModal
         isOpen={isDeleteModalOpen && canDeleteProducts}

@@ -128,6 +128,14 @@ export default function ProductCard({
         isOpen={isEditModalOpen && canEditProducts}
         onClose={() => setIsEditModalOpen(false)}
         product={product}
+        onRequestDelete={
+          canDeleteProducts
+            ? () => {
+                setIsEditModalOpen(false);
+                setIsDeleteModalOpen(true);
+              }
+            : undefined
+        }
       />
 
       <DeleteProductModal
