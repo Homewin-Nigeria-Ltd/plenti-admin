@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download } from "lucide-react";
+import { Download, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSalesStore } from "@/store/sales/useSalesStore";
 import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 import { useSalesTeamsStore } from "@/store/sales/useSalesTeamsStore";
 import { useWithdrawalsStore } from "@/store/sales/useWithdrawalsStore";
+import { useAttributionStore } from "@/store/sales/useAttributionStore";
+import { toast } from "sonner";
 import { num } from "./salesView";
 import { AssignTargetModal } from "./AssignTargetModal";
 import { ExportDataModal } from "./ExportDataModal";
@@ -25,6 +27,8 @@ export default function SalesContent() {
   const [activeTab, setActiveTab] = useState<SalesTabId>(initialTab);
   const [assignOpen, setAssignOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [addLinkOpen, setAddLinkOpen] = useState(false);
+  const [bulkLinkOpen, setBulkLinkOpen] = useState(false);
 
   const { overview, loading: overviewLoading, fetchSalesOverview } =
     useSalesStore();
@@ -36,10 +40,19 @@ export default function SalesContent() {
     loading: withdrawalsLoading,
     fetchWithdrawals,
   } = useWithdrawalsStore();
+  const { exporting: attributionExporting, exportAttribution } =
+    useAttributionStore();
 
   useEffect(() => {
     setActiveTab(SALES_TABS.some((t) => t.id === initialTab) ? initialTab : "overview");
   }, [initialTab]);
+
+  useEffect(() => {
+    if (activeTab !== "links") {
+      setAddLinkOpen(false);
+      setBulkLinkOpen(false);
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     void fetchSalesOverview();
@@ -79,20 +92,56 @@ export default function SalesContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            className="h-9 rounded-lg border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054]"
-            onClick={() => setExportOpen(true)}
-          >
-            <Download className="size-4" />
-            Export Data
-          </Button>
-          <Button
-            className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
-            onClick={() => setAssignOpen(true)}
-          >
-            Assign Target
-          </Button>
+          {activeTab === "links" ? (
+            <>
+              <Button
+                variant="outline"
+                className="h-9 rounded-lg border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054]"
+                onClick={() => setBulkLinkOpen(true)}
+              >
+                <Upload className="size-4" />
+                Bulk upload
+              </Button>
+              <Button
+                className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+                onClick={() => setAddLinkOpen(true)}
+              >
+                <Plus className="size-4" />
+                Add rep link
+              </Button>
+            </>
+          ) : activeTab === "attribution" ? (
+            <Button
+              variant="outline"
+              className="h-9 rounded-lg border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054]"
+              disabled={attributionExporting}
+              onClick={async () => {
+                const ok = await exportAttribution();
+                if (ok) toast.success("Export started");
+                else toast.error("Could not export attribution");
+              }}
+            >
+              <Download className="size-4" />
+              {attributionExporting ? "Exporting…" : "Export"}
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                className="h-9 rounded-lg border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054]"
+                onClick={() => setExportOpen(true)}
+              >
+                <Download className="size-4" />
+                Export Data
+              </Button>
+              <Button
+                className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+                onClick={() => setAssignOpen(true)}
+              >
+                Assign Target
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -108,7 +157,14 @@ export default function SalesContent() {
         {activeTab === "team" && <TeamMembersTable />}
         {activeTab === "leaderboard" && <LeaderboardTab />}
         {activeTab === "withdrawal" && <WithdrawalRequestsTable />}
-        {activeTab === "links" && <RepLinksTab />}
+        {activeTab === "links" && (
+          <RepLinksTab
+            addOpen={addLinkOpen}
+            onAddOpenChange={setAddLinkOpen}
+            bulkOpen={bulkLinkOpen}
+            onBulkOpenChange={setBulkLinkOpen}
+          />
+        )}
         {activeTab === "attribution" && <AttributionTab />}
       </div>
 

@@ -308,6 +308,18 @@ export const MOCK_MEMBER_PROFILE = {
   bonusUnlocked: 2_250_000,
 };
 
+export function downloadBlob(data: BlobPart, filename: string, mime = "application/octet-stream") {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function unwrapList<T = any>(payload: any): T[] {
   if (Array.isArray(payload)) return payload as T[];
   if (Array.isArray(payload?.data)) return payload.data as T[];
@@ -359,17 +371,21 @@ export function payToDetails(payTo: any, fallback: {
       bank: fallback.bank,
       accountName: fallback.accountName,
       last4: maskAccount(null, fallback.last4),
+      masked: formatAccountMask(null, fallback.last4),
     };
   }
+  const accountNumber = pickString(
+    payTo.account_number,
+    payTo.last4,
+    payTo.account_last4,
+  );
   return {
     bank: pickString(payTo.bank, payTo.bank_name, payTo.name) || fallback.bank,
     accountName:
       pickString(payTo.account_name, payTo.accountName, payTo.account_holder) ||
       fallback.accountName,
-    last4: maskAccount(
-      pickString(payTo.account_number, payTo.last4, payTo.account_last4),
-      fallback.last4,
-    ),
+    last4: maskAccount(accountNumber, fallback.last4),
+    masked: formatAccountMask(accountNumber, fallback.last4),
   };
 }
 
@@ -377,6 +393,20 @@ export function maskAccount(value?: string | null, last4Fallback = "4471"): stri
   const digits = (value || "").replace(/\D/g, "");
   if (digits.length >= 4) return `***${digits.slice(-4)}`;
   return `***${last4Fallback}`;
+}
+
+export function formatAccountMask(
+  value?: string | null,
+  last4Fallback = "4471",
+): string {
+  const digits = (value || "").replace(/\D/g, "");
+  if (digits.length >= 8) {
+    return `${digits.slice(0, 4)} ••• ${digits.slice(-4)}`;
+  }
+  if (digits.length >= 4) {
+    return `•••• ••• ${digits.slice(-4)}`;
+  }
+  return `•••• ••• ${last4Fallback}`;
 }
 
 export function withdrawalCheckLines(checks?: {
@@ -396,8 +426,8 @@ export function withdrawalCheckLines(checks?: {
   return [
     `Commission comes from ${delivered} delivered order${delivered === 1 ? "" : "s"} since ${since}`,
     refunds === 0
-      ? "No open refunds or lost orders"
-      : `${refunds} open refund${refunds === 1 ? "" : "s"} or lost orders`,
+      ? "No open refunds on his orders"
+      : `${refunds} open refund${refunds === 1 ? "" : "s"} on his orders`,
     `${inProgress} order${inProgress === 1 ? "" : "s"} still in progress. ${formatNaira(pending)} commission is pending and not included`,
   ];
 }

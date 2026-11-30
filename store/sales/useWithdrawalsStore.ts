@@ -162,7 +162,11 @@ interface WithdrawalsStore {
     description?: string;
   }) => Promise<boolean>;
   approveWithdrawal: (id: number) => Promise<boolean>;
-  rejectWithdrawal: (id: number, reason: string) => Promise<boolean>;
+  rejectWithdrawal: (
+    id: number,
+    reason: string,
+    message?: string,
+  ) => Promise<boolean>;
 }
 
 export const useWithdrawalsStore = create<WithdrawalsStore>((set) => ({
@@ -284,10 +288,13 @@ export const useWithdrawalsStore = create<WithdrawalsStore>((set) => ({
       return false;
     }
   },
-  rejectWithdrawal: async (id: number, reason: string) => {
+  rejectWithdrawal: async (id: number, reason: string, message?: string) => {
     set({ acting: true, error: null });
     try {
-      await api.post(`/api/admin/sales/withdrawals/${id}/reject`, { reason });
+      await api.post(`/api/admin/sales/withdrawals/${id}/reject`, {
+        reason,
+        ...(message?.trim() ? { message: message.trim() } : {}),
+      });
       set({ acting: false, withdrawalsRequestKey: null });
       return true;
     } catch (error: any) {

@@ -1,8 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useMemo, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -12,61 +10,99 @@ import {
 } from "@/components/ui/select";
 import { Bar, BarChart, XAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
-import { SalesAvatar, Segmented } from "./SalesPrimitives";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  MOCK_ATTRIBUTION_ROWS,
-  MOCK_REP_LINK_STATS,
-  MOCK_TEAM_NAMES,
-} from "./salesView";
+  useAttributionStore,
+  type AttributionGrain,
+  type AttributionRankBy,
+} from "@/store/sales/useAttributionStore";
+import { SalesAvatar, Segmented } from "./SalesPrimitives";
+import { MOCK_TEAM_NAMES } from "./salesView";
 
-const INSTALLS = [
+const FALLBACK_TREND = [
   { label: "27 Oct", value: 42 },
   { label: "3 Nov", value: 58 },
   { label: "10 Nov", value: 71 },
   { label: "17 Nov", value: 64 },
 ];
 
-export function AttributionTab() {
-  const [range, setRange] = useState("1 to 17 Nov");
-  const [grain, setGrain] = useState<"daily" | "weekly" | "monthly">("weekly");
-  const [rankBy, setRankBy] = useState<"installs" | "signups" | "orders">("installs");
+function ratio(part: number, whole: number): number {
+  if (!whole) return 0;
+  return Math.round((part / whole) * 100);
+}
 
-  const rows = useMemo(() => {
-    const copy = [...MOCK_ATTRIBUTION_ROWS];
+export function AttributionTab() {
+  const {
+    funnel,
+    trend,
+    rows,
+    teams,
+    markets,
+    loading,
+    fetchAttribution,
+  } = useAttributionStore();
+  const [range, setRange] = useState("This month");
+  const [grain, setGrain] = useState<AttributionGrain>("weekly");
+  const [rankBy, setRankBy] = useState<AttributionRankBy>("installs");
+  const [team, setTeam] = useState("All teams");
+  const [market, setMarket] = useState("All markets");
+  const [repsFilter, setRepsFilter] = useState("All reps");
+
+  useEffect(() => {
+    void fetchAttribution({
+      period: grain,
+      rankBy,
+      team,
+      market,
+      range,
+    });
+  }, [fetchAttribution, grain, rankBy, team, market, range]);
+
+  const teamOptions = teams.length ? teams : MOCK_TEAM_NAMES;
+  const marketOptions = markets.length ? markets : ["Mile 3 Market", "Wuse Market", "Kwari Market"];
+  const chart = trend.length ? trend : FALLBACK_TREND;
+  const stats = funnel;
+  const clickToInstall = ratio(stats.installs, stats.clicks);
+  const installToSignup = ratio(stats.signups, stats.installs);
+  const signupToOrder = ratio(stats.firstOrders, stats.signups);
+
+  const ranked = useMemo(() => {
+    const copy = [...rows];
     copy.sort((a, b) => {
       if (rankBy === "signups") return b.signups - a.signups;
       if (rankBy === "orders") return b.firstOrders - a.firstOrders;
       return b.installs - a.installs;
     });
     return copy.map((row, i) => ({ ...row, rank: i + 1 }));
-  }, [rankBy]);
-
-  const stats = MOCK_REP_LINK_STATS;
+  }, [rows, rankBy]);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <p className="text-sm text-[#667085]">
-          See which reps bring in installs, sign-ups and first orders. Updated hourly.
-        </p>
-        <Button
-          variant="outline"
-          className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] text-[#344054]"
-        >
-          <Download className="size-4" />
-          Export
-        </Button>
-      </div>
+      <p className="text-sm text-[#667085]">
+        See which reps bring in installs, sign-ups and first orders. Updated hourly.
+      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect
           value={range}
           onChange={setRange}
-          options={["1 to 17 Nov", "This month", "Last 30 days"]}
+          options={["This month", "Last 30 days", "1 to 17 Nov"]}
         />
-        <FilterSelect value="All reps" onChange={() => undefined} options={["All reps"]} />
-        <FilterSelect value="All teams" onChange={() => undefined} options={["All teams", ...MOCK_TEAM_NAMES]} />
-        <FilterSelect value="All markets" onChange={() => undefined} options={["All markets"]} />
+        <FilterSelect
+          value={repsFilter}
+          onChange={setRepsFilter}
+          options={["All reps"]}
+        />
+        <FilterSelect
+          value={team}
+          onChange={setTeam}
+          options={["All teams", ...teamOptions]}
+        />
+        <FilterSelect
+          value={market}
+          onChange={setMarket}
+          options={["All markets", ...marketOptions]}
+        />
         <div className="ml-auto">
           <Segmented
             value={grain}
@@ -84,21 +120,29 @@ export function AttributionTab() {
         <section className="rounded-xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
           <h2 className="text-[15px] font-semibold text-[#101828]">Funnel</h2>
           <p className="mb-4 text-[12px] text-[#667085]">Clicks to first order</p>
-          <FunnelRow label="Link clicks" value={stats.clicks} pct={100} color="#D1E9FF" />
-          <FunnelRow label="App installs" value={stats.installs} pct={60} color="#84ADFF" />
-          <FunnelRow label="Sign-ups" value={stats.signups} pct={75} color="#6172F3" />
-          <FunnelRow label="First orders" value={stats.firstOrders} pct={46} color="#3538CD" />
+          {loading && rows.length === 0 ? (
+            <Skeleton className="h-40 w-full" />
+          ) : (
+            <>
+              <FunnelRow label="Link clicks" value={stats.clicks} pct={100} color="#D1E9FF" />
+              <FunnelRow label="App installs" value={stats.installs} pct={clickToInstall} color="#84ADFF" />
+              <FunnelRow label="Sign-ups" value={stats.signups} pct={installToSignup} color="#6172F3" />
+              <FunnelRow label="First orders" value={stats.firstOrders} pct={signupToOrder} color="#3538CD" />
+            </>
+          )}
         </section>
         <section className="rounded-xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
           <div className="mb-2 flex items-start justify-between">
             <div>
               <h2 className="text-[15px] font-semibold text-[#101828]">Installs over time</h2>
-              <p className="text-[12px] text-[#667085]">Weekly · 1 to 17 Nov</p>
+              <p className="text-[12px] text-[#667085]">
+                {grain === "daily" ? "Daily" : grain === "monthly" ? "Monthly" : "Weekly"} · {range}
+              </p>
             </div>
             <p className="text-[12px] text-[#667085]">Last bar is a partial week</p>
           </div>
           <ChartContainer config={{ value: { label: "Installs", color: "#3538CD" } }} className="aspect-auto h-[220px] w-full">
-            <BarChart data={INSTALLS}>
+            <BarChart data={chart}>
               <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#98A2B3", fontSize: 11 }} />
               <ChartTooltip />
               <Bar dataKey="value" fill="#3538CD" radius={[4, 4, 0, 0]} />
@@ -140,30 +184,44 @@ export function AttributionTab() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-[#F2F4F7] last:border-0">
-                  <td className="px-4 py-3 text-[13px] text-[#667085]">{row.rank}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <SalesAvatar name={row.name} />
-                      <span className="text-[13px] font-medium text-[#101828]">{row.name}</span>
-                    </div>
+              {loading && ranked.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-6">
+                    <Skeleton className="h-10 w-full" />
                   </td>
-                  <td className="px-4 py-3 text-[13px] text-[#344054]">{row.team}</td>
-                  <td className="px-4 py-3 text-[13px] text-[#344054]">{row.clicks}</td>
-                  <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">{row.installs}</td>
-                  <td className="px-4 py-3 text-[13px] text-[#344054]">{row.signups}</td>
-                  <td className="px-4 py-3 text-[13px] text-[#344054]">{row.firstOrders}</td>
-                  <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.clickToInstall}%</td>
-                  <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.installToSignup}%</td>
-                  <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.signupToOrder}%</td>
                 </tr>
-              ))}
+              ) : ranked.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-10 text-center text-sm text-[#667085]">
+                    No attribution data
+                  </td>
+                </tr>
+              ) : (
+                ranked.map((row) => (
+                  <tr key={row.id} className="border-b border-[#F2F4F7] last:border-0">
+                    <td className="px-4 py-3 text-[13px] text-[#667085]">{row.rank}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <SalesAvatar name={row.name} />
+                        <span className="text-[13px] font-medium text-[#101828]">{row.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.team}</td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.clicks}</td>
+                    <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">{row.installs}</td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.signups}</td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.firstOrders}</td>
+                    <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.clickToInstall}%</td>
+                    <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.installToSignup}%</td>
+                    <td className="px-4 py-3 text-[13px] text-[#027A48]">{row.signupToOrder}%</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
         <p className="border-t border-[#E4E6EB] px-4 py-3 text-[12px] text-[#667085]">
-          Showing {rows.length} of 24 reps · Data refreshed 14 minutes ago
+          Showing {ranked.length} reps
         </p>
       </section>
     </div>
