@@ -69,15 +69,31 @@ export type BulkUploadResult = {
   errors: string[];
 };
 
+export type RepLinkFunnelStep = {
+  key: string;
+  label: string;
+  count: number;
+  pct: number | null;
+};
+
 export type RepLinkDetail = {
   link: RepLinkRow;
+  position: string;
   funnel: {
     clicks: number;
     installs: number;
     signups: number;
     firstOrders: number;
+    rangeLabel: string;
+    steps: RepLinkFunnelStep[];
   };
-  activity: Array<{ label: string; value: number }>;
+  kpiHints: {
+    clicks: string;
+    installs: string;
+    signups: string;
+    firstOrders: string;
+  };
+  activity: Array<{ label: string; value: number; peak?: boolean }>;
   attributions: Array<{
     name: string;
     event: string;
@@ -86,6 +102,8 @@ export type RepLinkDetail = {
   }>;
   ownerHistory: string;
   lastClick: string;
+  deactivatedAtLabel: string | null;
+  referralTypedCount: number;
 };
 
 type RepLinkSummary = {
@@ -134,6 +152,7 @@ export function mapRepLink(raw: unknown, fallback?: MockRepLink): RepLinkRow {
     pickString(record.slug, record.link_name, fallback?.slug) || String(id);
   const active = isActiveStatus(record);
   const createdRaw = pickString(
+    record.created_at_label,
     record.created_label,
     record.created_at,
     record.created,
@@ -187,9 +206,22 @@ export function mapRepLink(raw: unknown, fallback?: MockRepLink): RepLinkRow {
         : relativeTime(createdRaw)
       : fallback?.created || "-",
     referralCode:
-      pickString(record.code, record.referral_code, fallback?.referralCode) ||
-      slug.toUpperCase(),
+      pickString(
+        record.code,
+        isRecord(record.referral_code) ? record.referral_code.code : record.referral_code,
+        fallback?.referralCode,
+      ) || slug.toUpperCase(),
   };
+}
+
+function kpiCount(raw: unknown): number {
+  if (isRecord(raw)) return num(raw.count ?? raw.value);
+  return num(raw);
+}
+
+function kpiPct(raw: unknown): number {
+  if (isRecord(raw)) return num(raw.conversion_pct ?? raw.pct);
+  return num(raw);
 }
 
 function mapSummary(raw: unknown, rows: RepLinkRow[]): RepLinkSummary {
@@ -260,40 +292,94 @@ function mapOptions(raw: unknown): RepLinkOptions {
 
 function mapDetail(raw: unknown, fallbackId: string): RepLinkDetail {
   const payload = unwrapPayload(raw);
-  const linkRaw =
-    payload.link ?? payload.rep_link ?? payload.data ?? payload;
-  const link = mapRepLink(linkRaw);
-  const kpis = isRecord(payload.kpis)
-    ? payload.kpis
-    : isRecord(payload.funnel)
-      ? payload.funnel
-      : isRecord(linkRaw)
-        ? linkRaw
-        : {};
-  const clicks = num(kpis.clicks ?? kpis.link_clicks, link.clicks);
-  const installs = num(kpis.installs ?? kpis.app_installs, link.installs);
-  const signups = num(kpis.signups ?? kpis.sign_ups, link.signups);
-  const firstOrders = num(
-    kpis.first_orders ?? kpis.first_order_count,
-    link.firstOrders,
-  );
+  const nested = isRecord(payload.data) && !Array.isArray(payload.data)
+    ? payload.data
+    : payload;
+  const details = isRecord(nested.details) ? nested.details : {};
+  const referral = isRecord(nested.referral_code)
+    ? nested.referral_code
+    : {};
+  const kpis = isRecord(nested.kpis) ? nested.kpis : {};
+  const funnelRaw = isRecord(nested.funnel) ? nested.funnel : {};
+  const rep = isRecord(nested.rep) ? nested.rep : {};
+  const link = mapRepLink({
+    ...nested,
+    team: nested.team ?? details.team,
+    market_location:
+      nested.market_location ?? details.market_location,
+    created_at: details.created_at_label ?? details.created_at,
+    code: pickString(referral.code, nested.code),
+  });
+  const steps = unwrapList(funnelRaw.steps).map((item): RepLinkFunnelStep => {
+    const row = isRecord(item) ? item : {};
+    return {
+      key: pickString(row.key) || "step",
+      label: pickString(row.label) || "Step",
+      count: num(row.count),
+      pct: row.pct == null ? null : num(row.pct),
+    };
+  });
+  const stepOf = (key: string) => steps.find((step) => step.key === key);
+  const clicks =
+    kpis.link_clicks != null || kpis.clicks != null
+      ? kpiCount(kpis.link_clicks ?? kpis.clicks)
+      : (stepOf("clicks")?.count ?? 0);
+  const installs =
+    kpis.app_installs != null || kpis.installs != null
+      ? kpiCount(kpis.app_installs ?? kpis.installs)
+      : (stepOf("installs")?.count ?? 0);
+  const signups =
+    kpis.sign_ups != null || kpis.signups != null
+      ? kpiCount(kpis.sign_ups ?? kpis.signups)
+      : (stepOf("sign_ups")?.count ?? 0);
+  const firstOrders =
+    kpis.first_orders != null
+      ? kpiCount(kpis.first_orders)
+      : (stepOf("first_orders")?.count ?? 0);
+  const clicksRange =
+    pickString(
+      isRecord(kpis.link_clicks) ? kpis.link_clicks.range_label : "",
+      funnelRaw.range_label,
+    ) || "Funnel";
   const activityRaw = unwrapList(
-    payload.activity ?? payload.daily_activity ?? payload.trend,
+    nested.activity_by_day ??
+      nested.activity ??
+      nested.daily_activity ??
+      nested.trend,
   );
   const attributionsRaw = unwrapList(
-    payload.attributions ??
-      payload.recent_attributions ??
-      payload.recent_events,
+    nested.recent_attributions ??
+      nested.attributions ??
+      nested.recent_events,
   );
   return {
-    link: { ...link, id: link.id || fallbackId },
-    funnel: { clicks, installs, signups, firstOrders },
+    link: {
+      ...link,
+      id: link.id || fallbackId,
+      created:
+        pickString(details.created_at_label) || link.created || "-",
+    },
+    position: pickString(rep.position, nested.position) || "Sales-rep",
+    funnel: {
+      clicks,
+      installs,
+      signups,
+      firstOrders,
+      rangeLabel: pickString(funnelRaw.range_label, clicksRange) || "Clicks to first order",
+      steps,
+    },
+    kpiHints: {
+      clicks: clicksRange,
+      installs: `${kpiPct(kpis.app_installs)}% of clicks`,
+      signups: `${kpiPct(kpis.sign_ups)}% of installs`,
+      firstOrders: `${kpiPct(kpis.first_orders)}% of sign-ups`,
+    },
     activity: activityRaw.map((item, index) => {
       const row = isRecord(item) ? item : {};
       return {
-        label:
-          pickString(row.label, row.date, row.day) || `Day ${index + 1}`,
-        value: num(row.value ?? row.installs ?? row.count),
+        label: pickString(row.label, row.date, row.day) || `Day ${index + 1}`,
+        value: num(row.total ?? row.value ?? row.installs ?? row.count),
+        peak: Boolean(row.is_peak),
       };
     }),
     attributions: attributionsRaw.map((item) => {
@@ -309,11 +395,23 @@ function mapDetail(raw: unknown, fallbackId: string): RepLinkDetail {
       };
     }),
     ownerHistory:
-      pickString(payload.owner_history, payload.owner_history_label) ||
-      `${link.name.split(" ")[0] || "Rep"} only`,
+      pickString(
+        details.owner_history_label,
+        nested.owner_history_label,
+        nested.owner_history,
+      ) || `${link.name.split(" ")[0] || "Rep"} only`,
     lastClick:
-      pickString(payload.last_click, payload.last_click_at, payload.last_click_label) ||
-      "-",
+      pickString(
+        details.last_click_label,
+        details.last_click_at,
+        nested.last_click_label,
+        nested.last_click_at,
+      ) || "-",
+    deactivatedAtLabel:
+      pickString(nested.deactivated_at_label, nested.deactivated_at) || null,
+    referralTypedCount: num(
+      referral.typed_this_month_count ?? nested.typed_this_month_count,
+    ),
   };
 }
 
@@ -585,16 +683,27 @@ export const useRepLinksStore = create<RepLinksStore>((set, get) => ({
       const fallback = existing ?? MOCK_REP_LINKS[0];
       const detail: RepLinkDetail = {
         link: existing ?? { ...fallback, slug: String(id), id: String(id) },
+        position: "Sales-rep",
         funnel: {
           clicks: fallback.clicks,
           installs: fallback.installs,
           signups: fallback.signups,
           firstOrders: fallback.firstOrders,
+          rangeLabel: "Clicks to first order",
+          steps: [],
+        },
+        kpiHints: {
+          clicks: "Funnel",
+          installs: "0% of clicks",
+          signups: "0% of installs",
+          firstOrders: "0% of sign-ups",
         },
         activity: [],
         attributions: [],
         ownerHistory: `${fallback.name.split(" ")[0]} only`,
         lastClick: "-",
+        deactivatedAtLabel: null,
+        referralTypedCount: 0,
       };
       set({ detail, detailLoading: false });
       return detail;
