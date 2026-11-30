@@ -84,14 +84,7 @@ export default function LeaderboardTab() {
 
     const podiumSource = podium.length ? podium : members.slice(0, 3);
     const podiumMapped = podiumSource.map(mapMember);
-    const podiumIds = new Set(podiumMapped.map((row) => row.id));
-    const restMapped = members
-      .filter((member) => {
-        const rank = num(member.rank);
-        if (rank > 3) return true;
-        return !podiumIds.has(member.id);
-      })
-      .map(mapMember);
+    const restMapped = members.map(mapMember);
 
     return { podiumRows: podiumMapped, restRows: restMapped };
   }, [members, podium]);

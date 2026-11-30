@@ -5,3 +5,5 @@ export * from "./useTargetsStore";
 export * from "./useTeamMembersStore";
 export * from "./useLeaderboardStore";
 export * from "./useWithdrawalsStore";
+export * from "./useRepLinksStore";
+export * from "./useAttributionStore";

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Download, MoreVertical, Plus, Search, Upload } from "lucide-react";
+import { Copy, Download, MoreVertical, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,79 +24,88 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
-import { useSalesTeamsStore } from "@/store/sales/useSalesTeamsStore";
-import { SalesAvatar, StatusPill } from "./SalesPrimitives";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  MOCK_REP_LINKS,
-  MOCK_REP_LINK_STATS,
-  MOCK_TEAM_NAMES,
-  type MockRepLink,
-} from "./salesView";
+  useRepLinksStore,
+  type BulkUploadResult,
+  type RepLinkRow,
+} from "@/store/sales/useRepLinksStore";
+import { PAGE_SIZE } from "@/lib/constant";
+import { useDebounce } from "use-debounce";
+import { SalesAvatar, StatusPill } from "./SalesPrimitives";
+import { MOCK_TEAM_NAMES } from "./salesView";
+import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 
-export function RepLinksTab() {
+export function RepLinksTab({
+  addOpen,
+  onAddOpenChange,
+  bulkOpen,
+  onBulkOpenChange,
+}: {
+  addOpen: boolean;
+  onAddOpenChange: (open: boolean) => void;
+  bulkOpen: boolean;
+  onBulkOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
-  const [links, setLinks] = useState<MockRepLink[]>(MOCK_REP_LINKS);
+  const {
+    links,
+    summary,
+    teams,
+    pagination,
+    loading,
+    fetchLinks,
+    fetchOptions,
+  } = useRepLinksStore();
   const [search, setSearch] = useState("");
   const [team, setTeam] = useState("all");
   const [status, setStatus] = useState("all");
-  const [addOpen, setAddOpen] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [ready, setReady] = useState<MockRepLink | null>(null);
-  const [reassign, setReassign] = useState<MockRepLink | null>(null);
+  const [page, setPage] = useState(1);
+  const [ready, setReady] = useState<RepLinkRow | null>(null);
+  const [reassign, setReassign] = useState<RepLinkRow | null>(null);
+  const [debouncedSearch] = useDebounce(search, 400);
 
-  const filtered = useMemo(() => {
-    return links.filter((link) => {
-      const q = search.trim().toLowerCase();
-      if (q && !`${link.name} ${link.slug} ${link.referralCode}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      if (team !== "all" && link.team !== team) return false;
-      if (status === "active" && link.status !== "Active") return false;
-      if (status === "deactivated" && link.status !== "Deactivated") return false;
-      return true;
+  useEffect(() => {
+    void fetchOptions();
+  }, [fetchOptions]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, team, status]);
+
+  useEffect(() => {
+    void fetchLinks({
+      page,
+      perPage: PAGE_SIZE,
+      search: debouncedSearch,
+      teamId: team,
+      status,
     });
-  }, [links, search, team, status]);
+  }, [fetchLinks, page, debouncedSearch, team, status]);
 
-  const stats = {
-    ...MOCK_REP_LINK_STATS,
-    links: links.length,
-    active: links.filter((l) => l.status === "Active").length,
-    deactivated: links.filter((l) => l.status === "Deactivated").length,
-  };
+  const teamPills = useMemo(() => {
+    if (teams.length) return teams.map((item) => ({ id: String(item.id), name: item.name }));
+    return MOCK_TEAM_NAMES.map((name) => ({ id: name, name }));
+  }, [teams]);
+
+  const stats = summary;
+  const filtered = links;
+  const total = pagination?.total ?? links.length;
+  const lastPage = pagination?.last_page ?? 1;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <p className="text-sm text-[#667085]">
-          Every rep gets one trackable download link. Installs and sign-ups are credited
-          to the rep who shared it.
-        </p>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] text-[#344054]"
-            onClick={() => setBulkOpen(true)}
-          >
-            <Upload className="size-4" />
-            Bulk upload
-          </Button>
-          <Button
-            className="h-9 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90"
-            onClick={() => setAddOpen(true)}
-          >
-            <Plus className="size-4" />
-            Add rep link
-          </Button>
-        </div>
-      </div>
+      <p className="text-sm text-[#667085]">
+        Every rep gets one trackable download link. Installs and sign-ups are credited
+        to the rep who shared it.
+      </p>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <MiniStat title="Rep links" value={String(stats.links)} hint={`${stats.active} active, ${stats.deactivated} deactivated`} />
-        <MiniStat title="Link clicks" value={stats.clicks.toLocaleString()} hint="1 to 17 Nov" />
-        <MiniStat title="App installs" value={stats.installs.toLocaleString()} hint="60% of clicks" />
-        <MiniStat title="Sign-ups" value={stats.signups.toLocaleString()} hint="75% of installs" />
-        <MiniStat title="First orders" value={stats.firstOrders.toLocaleString()} hint="46% of sign-ups" />
+        <MiniStat title="Link clicks" value={stats.clicks.toLocaleString()} hint="Funnel" />
+        <MiniStat title="App installs" value={stats.installs.toLocaleString()} hint={stats.clicks ? `${Math.round((stats.installs / stats.clicks) * 100)}% of clicks` : "0% of clicks"} />
+        <MiniStat title="Sign-ups" value={stats.signups.toLocaleString()} hint={stats.installs ? `${Math.round((stats.signups / stats.installs) * 100)}% of installs` : "0% of installs"} />
+        <MiniStat title="First orders" value={stats.firstOrders.toLocaleString()} hint={stats.signups ? `${Math.round((stats.firstOrders / stats.signups) * 100)}% of sign-ups` : "0% of sign-ups"} />
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -113,9 +122,9 @@ export function RepLinksTab() {
           <Chip active={team === "all"} onClick={() => setTeam("all")}>
             All teams
           </Chip>
-          {MOCK_TEAM_NAMES.map((name) => (
-            <Chip key={name} active={team === name} onClick={() => setTeam(name)}>
-              {name}
+          {teamPills.map((item) => (
+            <Chip key={item.id} active={team === item.id} onClick={() => setTeam(item.id)}>
+              {item.name}
             </Chip>
           ))}
           <Select value={status} onValueChange={setStatus}>
@@ -148,15 +157,27 @@ export function RepLinksTab() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((link) => (
+              {loading && links.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-6">
+                    <Skeleton className="h-10 w-full" />
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-[#667085]">
+                    No rep links
+                  </td>
+                </tr>
+              ) : filtered.map((link) => (
                 <tr
                   key={link.id}
                   className="cursor-pointer border-b border-[#F2F4F7] last:border-0 hover:bg-[#F9FAFB]"
-                  onClick={() => router.push(`/sales/rep-links/${link.slug}`)}
+                  onClick={() => router.push(`/sales/rep-links/${link.id}`)}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <SalesAvatar name={link.name} />
+                      <SalesAvatar name={link.name} src={link.avatarUrl} />
                       <span className="text-[13px] font-medium text-[#101828]">
                         {link.name}
                       </span>
@@ -169,7 +190,7 @@ export function RepLinksTab() {
                       className="inline-flex items-center gap-1 text-[13px] text-primary"
                       onClick={(e) => {
                         e.stopPropagation();
-                        void navigator.clipboard.writeText(`plenti.link/${link.slug}`);
+                        void navigator.clipboard.writeText(link.href || `plenti.link/${link.slug}`);
                         toast.success("Link copied");
                       }}
                     >
@@ -225,13 +246,23 @@ export function RepLinksTab() {
         </div>
         <div className="flex items-center justify-between border-t border-[#E4E6EB] px-4 py-3 text-[12px] text-[#667085]">
           <p>
-            Showing {filtered.length} of {links.length} rep links
+            Showing {filtered.length} of {total} rep links
           </p>
           <div className="flex gap-2">
-            <button className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054]">
+            <button
+              type="button"
+              disabled={page <= 1}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-50"
+              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            >
               Previous
             </button>
-            <button className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054]">
+            <button
+              type="button"
+              disabled={page >= lastPage}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-50"
+              onClick={() => setPage((prev) => prev + 1)}
+            >
               Next
             </button>
           </div>
@@ -240,48 +271,17 @@ export function RepLinksTab() {
 
       <AddRepLinkDrawer
         open={addOpen}
-        onClose={() => setAddOpen(false)}
+        onClose={() => onAddOpenChange(false)}
         onCreated={(link) => {
-          setLinks((prev) => [link, ...prev]);
-          setAddOpen(false);
+          onAddOpenChange(false);
           setReady(link);
         }}
       />
-      <BulkUploadModal open={bulkOpen} onClose={() => setBulkOpen(false)} />
+      <BulkUploadModal open={bulkOpen} onClose={() => onBulkOpenChange(false)} />
       <LinkReadyModal link={ready} onClose={() => setReady(null)} />
       <DeactivateReassignModal
         link={reassign}
         onClose={() => setReassign(null)}
-        onDeactivate={() => {
-          if (!reassign) return;
-          setLinks((prev) =>
-            prev.map((l) =>
-              l.id === reassign.id ? { ...l, status: "Deactivated" } : l,
-            ),
-          );
-          setReassign(null);
-          toast.success("Link deactivated");
-        }}
-        onReactivate={() => {
-          if (!reassign) return;
-          setLinks((prev) =>
-            prev.map((l) =>
-              l.id === reassign.id ? { ...l, status: "Active" } : l,
-            ),
-          );
-          setReassign(null);
-          toast.success("Link reactivated");
-        }}
-        onReassign={(owner) => {
-          if (!reassign) return;
-          setLinks((prev) =>
-            prev.map((l) =>
-              l.id === reassign.id ? { ...l, name: owner, status: "Active" } : l,
-            ),
-          );
-          setReassign(null);
-          toast.success("Link reassigned");
-        }}
       />
     </div>
   );
@@ -327,44 +327,66 @@ function AddRepLinkDrawer({
 }: {
   open: boolean;
   onClose: () => void;
-  onCreated: (link: MockRepLink) => void;
+  onCreated: (link: RepLinkRow) => void;
 }) {
+  const { options, optionsLoading, fetchOptions, createLink, saving } =
+    useRepLinksStore();
   const { teamMembers, fetchTeamMembers } = useTeamMembersStore();
-  const { teams, fetchTeams } = useSalesTeamsStore();
   const [repId, setRepId] = useState("");
   const [slug, setSlug] = useState("");
   const [team, setTeam] = useState("");
   const [market, setMarket] = useState("");
+  const [code, setCode] = useState("");
   const [active, setActive] = useState(true);
 
   useEffect(() => {
-    if (open) {
-      void fetchTeamMembers(1, 100);
-      void fetchTeams();
+    if (!open) return;
+    void fetchOptions();
+    void fetchTeamMembers(1, 100);
+    setRepId("");
+    setSlug("");
+    setTeam("");
+    setMarket("");
+    setCode("");
+    setActive(true);
+  }, [open, fetchOptions, fetchTeamMembers]);
+
+  const reps = options.reps.length
+    ? options.reps
+    : (Array.isArray(teamMembers) ? teamMembers : []).map((m) => ({
+        id: Number(m.id),
+        name: m.name,
+      }));
+  const teams = options.teams.length
+    ? options.teams
+    : MOCK_TEAM_NAMES.map((name, index) => ({ id: index + 1, name }));
+  const markets = options.markets.length
+    ? options.markets
+    : ["Mile 3 Market", "Wuse Market", "Kwari Market"];
+
+  const create = async () => {
+    if (!repId) {
+      toast.error("Choose a sales rep");
+      return;
     }
-  }, [open, fetchTeamMembers, fetchTeams]);
-
-  const members = Array.isArray(teamMembers) ? teamMembers : [];
-  const selected = members.find((m) => String(m.id) === repId);
-
-  const create = () => {
-    const name = selected?.name || "Amara Okonkwo";
-    const linkName =
-      slug.trim() || name.split(" ")[0].toLowerCase().replace(/[^a-z0-9-]/g, "");
-    onCreated({
-      id: `new-${Date.now()}`,
-      name,
-      team: team || "Port Harcourt",
-      slug: linkName,
-      clicks: 0,
-      installs: 0,
-      signups: 0,
-      firstOrders: 0,
-      status: active ? "Active" : "Deactivated",
-      market: market || "Mile 3 Market",
-      created: "Today",
-      referralCode: `${linkName.slice(0, 8).toUpperCase()}24`,
+    const linkSlug = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+    if (!linkSlug) {
+      toast.error("Enter a link name");
+      return;
+    }
+    const created = await createLink({
+      user_id: Number(repId),
+      slug: linkSlug,
+      ...(team ? { sales_team_id: Number(team) } : {}),
+      ...(market ? { market_location: market } : {}),
+      ...(code.trim() ? { code: code.trim() } : {}),
+      is_active: active,
     });
+    if (!created) {
+      toast.error("Could not create rep link");
+      return;
+    }
+    onCreated(created);
   };
 
   return (
@@ -384,16 +406,33 @@ function AddRepLinkDrawer({
         <div className="flex-1 space-y-4 px-5">
           <div>
             <p className="mb-1.5 text-[13px] font-medium text-[#344054]">Sales rep</p>
-            <Select value={repId} onValueChange={setRepId}>
+            <Select
+              value={repId}
+              onValueChange={(id) => {
+                setRepId(id);
+                const rep = reps.find((item) => String(item.id) === id);
+                if (!rep) return;
+                const token =
+                  rep.name.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase() ||
+                  "REP";
+                setCode(`${token}24`);
+              }}
+            >
               <SelectTrigger className="h-10 w-full rounded-lg border-[#E4E6EB] text-[13px] shadow-none">
                 <SelectValue placeholder="Choose a sales rep" />
               </SelectTrigger>
               <SelectContent>
-                {members.map((m) => (
-                  <SelectItem key={m.id} value={String(m.id)}>
-                    {m.name}
+                {optionsLoading && reps.length === 0 ? (
+                  <SelectItem value="loading" disabled>
+                    Loading…
                   </SelectItem>
-                ))}
+                ) : (
+                  reps.map((m) => (
+                    <SelectItem key={m.id} value={String(m.id)}>
+                      {m.name}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -417,13 +456,11 @@ function AddRepLinkDrawer({
                   <SelectValue placeholder="Select team" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(teams.length ? teams.map((t) => t.name) : [...MOCK_TEAM_NAMES]).map(
-                    (name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ),
-                  )}
+                  {teams.map((item) => (
+                    <SelectItem key={item.id} value={String(item.id)}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -434,7 +471,7 @@ function AddRepLinkDrawer({
                   <SelectValue placeholder="Select market" />
                 </SelectTrigger>
                 <SelectContent>
-                  {["Mile 3 Market", "Wuse Market", "Kwari Market"].map((name) => (
+                  {markets.map((name) => (
                     <SelectItem key={name} value={name}>
                       {name}
                     </SelectItem>
@@ -444,8 +481,16 @@ function AddRepLinkDrawer({
             </div>
           </div>
           <div>
-            <p className="text-[13px] font-medium text-[#344054]">Referral code</p>
-            <p className="text-[12px] text-[#667085]">Created after you pick a rep</p>
+            <p className="mb-1.5 text-[13px] font-medium text-[#344054]">Referral code</p>
+            <Input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder={repId ? "Created after you pick a rep" : "Pick a rep first"}
+              className="h-10 rounded-lg border-[#E4E6EB] text-[13px] shadow-none"
+            />
+            <p className="mt-1 text-[12px] text-[#667085]">
+              Backup code customers can type at sign up
+            </p>
           </div>
           <div className="flex items-start justify-between gap-3 rounded-lg border border-[#E4E6EB] px-3 py-3">
             <div>
@@ -467,9 +512,10 @@ function AddRepLinkDrawer({
           </Button>
           <Button
             className="h-10 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90"
-            onClick={create}
+            disabled={saving}
+            onClick={() => void create()}
           >
-            Create link
+            {saving ? "Creating…" : "Create link"}
           </Button>
         </div>
       </DialogContent>
@@ -481,11 +527,11 @@ function LinkReadyModal({
   link,
   onClose,
 }: {
-  link: MockRepLink | null;
+  link: RepLinkRow | null;
   onClose: () => void;
 }) {
   if (!link) return null;
-  const href = `plenti.link/${link.slug}`;
+  const href = link.href || `plenti.link/${link.slug}`;
   return (
     <Dialog open={!!link} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -549,7 +595,40 @@ function LinkReadyModal({
 }
 
 function BulkUploadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [fileName, setFileName] = useState("");
+  const { bulkUpload, downloadBulkTemplate, saving } = useRepLinksStore();
+  const [file, setFile] = useState<File | null>(null);
+  const [skipErrors, setSkipErrors] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const [preview, setPreview] = useState<BulkUploadResult | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setFile(null);
+      setSkipErrors(true);
+      setPreview(null);
+    }
+  }, [open]);
+
+  const runUpload = async (dryRun: boolean) => {
+    if (!file) return;
+    const result = await bulkUpload(file, { dryRun, skipErrors });
+    if (!result) {
+      toast.error("Could not upload rep links");
+      return;
+    }
+    setPreview(result);
+    if (dryRun) {
+      toast.success(result.message || "Dry run complete");
+      return;
+    }
+    if (!result.ok) {
+      toast.error(result.message || "Could not upload rep links");
+      return;
+    }
+    toast.success(result.message || "Rep links uploaded");
+    onClose();
+  };
+
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent showCloseButton={false} className="max-w-[480px] gap-0 rounded-2xl p-0">
@@ -557,7 +636,9 @@ function BulkUploadModal({ open, onClose }: { open: boolean; onClose: () => void
           <DialogTitle className="text-[18px] font-semibold text-[#101828]">
             Bulk upload rep links
           </DialogTitle>
-          <p className="text-[13px] text-[#667085]">Add many reps at once from a CSV file.</p>
+          <p className="text-[13px] text-[#667085]">
+            Add many reps at once from a CSV file or JSON array.
+          </p>
         </div>
         <div className="space-y-3 px-6 py-4">
           <div className="flex items-center justify-between rounded-lg border border-[#E4E6EB] px-3 py-3">
@@ -570,41 +651,79 @@ function BulkUploadModal({ open, onClose }: { open: boolean; onClose: () => void
             <Button
               variant="outline"
               className="h-9 rounded-lg border-[#E4E6EB] text-[13px]"
-              onClick={() => toast.success("Template downloaded")}
+              disabled={downloading}
+              onClick={async () => {
+                setDownloading(true);
+                const ok = await downloadBulkTemplate();
+                setDownloading(false);
+                if (!ok) toast.error("Could not download template");
+              }}
             >
-              Download template
+              {downloading ? "Downloading…" : "Download template"}
             </Button>
           </div>
           <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D0D5DD] bg-[#F9FAFB] text-center">
             <Upload className="mb-2 size-5 text-[#98A2B3]" />
             <p className="text-[13px] font-medium text-[#101828]">
-              Drop a CSV here or browse
+              Drop a CSV or JSON file here or browse
             </p>
             <p className="text-[12px] text-[#667085]">Up to 500 rows per file</p>
             <input
               type="file"
-              accept=".csv"
+              accept=".csv,.json,text/csv,application/json"
               className="hidden"
-              onChange={(e) => setFileName(e.target.files?.[0]?.name || "")}
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                setPreview(null);
+              }}
             />
           </label>
           <p className="text-[12px] text-[#667085]">
-            {fileName || "No file chosen"}
+            {file?.name || "No file chosen"}
           </p>
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-[#E4E6EB] px-3 py-3">
+            <div>
+              <p className="text-[13px] font-medium text-[#101828]">Skip rows with errors</p>
+              <p className="text-[12px] text-[#667085]">
+                Valid rows are still created if some rows fail
+              </p>
+            </div>
+            <Switch checked={skipErrors} onCheckedChange={setSkipErrors} />
+          </div>
+          {preview ? (
+            <div className="rounded-lg border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-3 text-[12px] text-[#344054]">
+              <p className="font-medium text-[#101828]">
+                {preview.dryRun ? "Preview" : "Result"} · {preview.created} created,{" "}
+                {preview.skipped} skipped, {preview.failed} failed
+              </p>
+              {preview.errors.length ? (
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-[#B42318]">
+                  {preview.errors.slice(0, 8).map((error) => (
+                    <li key={error}>{error}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className="flex justify-end gap-2 border-t border-[#E4E6EB] px-6 py-4">
           <Button variant="outline" className="h-10 rounded-lg text-[13px]" onClick={onClose}>
             Cancel
           </Button>
           <Button
-            className="h-10 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90"
-            disabled={!fileName}
-            onClick={() => {
-              toast.success("Upload queued");
-              onClose();
-            }}
+            variant="outline"
+            className="h-10 rounded-lg border-[#E4E6EB] text-[13px] text-[#344054]"
+            disabled={!file || saving}
+            onClick={() => void runUpload(true)}
           >
-            Upload
+            {saving ? "Checking…" : "Preview"}
+          </Button>
+          <Button
+            className="h-10 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90"
+            disabled={!file || saving}
+            onClick={() => void runUpload(false)}
+          >
+            {saving ? "Uploading…" : "Upload"}
           </Button>
         </div>
       </DialogContent>
@@ -615,26 +734,45 @@ function BulkUploadModal({ open, onClose }: { open: boolean; onClose: () => void
 function DeactivateReassignModal({
   link,
   onClose,
-  onDeactivate,
-  onReactivate,
-  onReassign,
 }: {
-  link: MockRepLink | null;
+  link: RepLinkRow | null;
   onClose: () => void;
-  onDeactivate: () => void;
-  onReactivate: () => void;
-  onReassign: (owner: string) => void;
 }) {
+  const { toggleLink, reassignLink, saving, options, fetchOptions } =
+    useRepLinksStore();
+  const { teamMembers, fetchTeamMembers } = useTeamMembersStore();
   const isDeactivated = link?.status === "Deactivated";
   const [mode, setMode] = useState<"deactivate" | "reactivate" | "reassign">(
     isDeactivated ? "reactivate" : "reassign",
   );
-  const [owner, setOwner] = useState("Yusuf Danladi");
+  const [owner, setOwner] = useState("");
 
   useEffect(() => {
     if (!link) return;
     setMode(link.status === "Deactivated" ? "reactivate" : "reassign");
-  }, [link]);
+    setOwner("");
+    void fetchOptions();
+    void fetchTeamMembers(1, 100);
+  }, [link, fetchOptions, fetchTeamMembers]);
+
+  const candidates = useMemo(() => {
+    const fromOptions = options.reps.map((rep) => ({
+      id: String(rep.id),
+      name: rep.name,
+    }));
+    const fromMembers = (Array.isArray(teamMembers) ? teamMembers : []).map(
+      (member) => ({ id: String(member.id), name: member.name }),
+    );
+    const seen = new Set<string>();
+    return [...fromOptions, ...fromMembers].filter((row) => {
+      if (seen.has(row.id)) return false;
+      if (link && (row.id === String(link.userId) || row.name === link.name)) {
+        return false;
+      }
+      seen.add(row.id);
+      return true;
+    });
+  }, [options.reps, teamMembers, link]);
 
   if (!link) return null;
   return (
@@ -692,8 +830,8 @@ function DeactivateReassignModal({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {MOCK_REP_LINKS.map((r) => (
-                        <SelectItem key={r.id} value={r.name}>
+                      {candidates.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
                           {r.name}
                         </SelectItem>
                       ))}
@@ -711,10 +849,32 @@ function DeactivateReassignModal({
           </Button>
           <Button
             className="h-10 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90"
-            onClick={() => {
-              if (mode === "deactivate") onDeactivate();
-              else if (mode === "reactivate") onReactivate();
-              else onReassign(owner);
+            disabled={saving || (mode === "reassign" && !owner)}
+            onClick={async () => {
+              if (!link) return;
+              if (mode === "reassign") {
+                const ok = await reassignLink(link.id, Number(owner));
+                if (!ok) {
+                  toast.error("Could not reassign link");
+                  return;
+                }
+                toast.success("Link reassigned");
+                onClose();
+                return;
+              }
+              const ok = await toggleLink(link.id);
+              if (!ok) {
+                toast.error(
+                  mode === "deactivate"
+                    ? "Could not deactivate link"
+                    : "Could not reactivate link",
+                );
+                return;
+              }
+              toast.success(
+                mode === "deactivate" ? "Link deactivated" : "Link reactivated",
+              );
+              onClose();
             }}
           >
             {mode === "deactivate"
