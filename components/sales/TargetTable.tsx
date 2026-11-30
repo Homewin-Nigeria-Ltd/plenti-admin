@@ -1,7 +1,7 @@
 "use client";
 
 import DataTable from "@/components/common/DataTable";
-import type { SalesTarget } from "@/store/useTargetsStore";
+import type { SalesTarget } from "@/store/sales/useTargetsStore";
 import { format } from "date-fns";
 
 interface TargetTableProps {
@@ -90,7 +90,7 @@ export default function TargetTable({
         <div className="flex items-center gap-2">
           <div className="flex-1 h-2 bg-[#E8EEFF] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#0B1E66] rounded-full"
+              className="h-full bg-primary rounded-full"
               style={{ width: `${target.progress_percentage}%` }}
             />
           </div>

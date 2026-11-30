@@ -1,147 +1,303 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
+import { useDebounce } from "use-debounce";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { PAGE_SIZE } from "@/lib/constant";
+import { useWithdrawalsStore, type Withdrawal } from "@/store/sales/useWithdrawalsStore";
+import { SalesAvatar, StatusPill } from "./SalesPrimitives";
 import { ReviewWithdrawalModal } from "./ReviewWithdrawalModal";
-import { useWithdrawalsStore } from "@/store/useWithdrawalsStore";
-import DataTable from "@/components/common/DataTable";
-import { formatCurrency } from "@/lib/format";
+import {
+  MOCK_WITHDRAWAL_EXTRAS,
+  formatNaira,
+  formatNairaCompact,
+  num,
+  payToDetails,
+  teamNameOf,
+  withdrawalStatusLabel,
+} from "./salesView";
 
-const PAGE_SIZE = 10;
+type StatusFilter = "waiting" | "paid" | "declined" | "all";
 
-function StatusPill({ status }: { status: "Pending" | "Paid" }) {
-  const style =
-    status === "Pending"
-      ? "bg-[#FFF4E6] text-[#FF9500]"
-      : "bg-[#E7F6EC] text-[#12B76A]";
-  return (
-    <span
-      className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${style}`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function WithdrawalRequestsTable() {
+export default function WithdrawalRequestsTable() {
   const [page, setPage] = useState(1);
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [selectedWithdrawal, setSelectedWithdrawal] = useState<any>(null);
-  const { withdrawals, loading, pagination, fetchWithdrawals } =
+  const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebounce(search, 400);
+  const [status, setStatus] = useState<StatusFilter>("waiting");
+  const [selected, setSelected] = useState<Withdrawal | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const { withdrawals, summary, loading, pagination, fetchWithdrawals } =
     useWithdrawalsStore();
 
-  // Fetch withdrawals when page changes
+  const statusParam =
+    status === "waiting"
+      ? "pending"
+      : status === "paid"
+        ? "approved"
+        : status === "declined"
+          ? "rejected"
+          : "";
+
   useEffect(() => {
-    fetchWithdrawals(page, PAGE_SIZE);
-  }, [page]);
+    void fetchWithdrawals({
+      page,
+      perPage: PAGE_SIZE,
+      status: statusParam || undefined,
+      search: debouncedSearch || undefined,
+    });
+  }, [page, statusParam, debouncedSearch, fetchWithdrawals]);
 
-  // Columns for DataTable
-  const columns = [
-    { key: "approved_at", label: "Refund Date" },
-    { key: "user", label: "Staff Name" },
-    { key: "amount", label: "Amount" },
-    { key: "description", label: "Notes" },
-    { key: "status", label: "Order Status" },
-    { key: "actions", label: "Actions" },
-  ];
-
-  // Map API data to DataTable rows
-  const rows = withdrawals.map((w) => {
-    const staffName = w.user?.name?.trim() || "Unknown staff";
-    const staffEmail = w.user?.email?.trim() || "—";
-    const initial = staffName.charAt(0).toUpperCase() || "?";
-
+  const rows = withdrawals.map((w, index) => {
+    const extra = MOCK_WITHDRAWAL_EXTRAS[index % MOCK_WITHDRAWAL_EXTRAS.length];
+    const name = w.user?.name?.trim() || "Unknown";
+    const amount = num(w.amount);
+    const balance = num(w.rep_balance ?? (w as any).balance, extra.balance);
+    const pay = payToDetails(w.pay_to, extra);
+    const requested = w.requested_at_human || extra.requested;
+    const label = withdrawalStatusLabel(
+      w.status,
+      w.display_status,
+      Boolean(w.exceeds_balance),
+    );
+    const team =
+      teamNameOf(w, "") ||
+      (typeof w.team === "string" ? w.team : "") ||
+      "Sales team";
     return {
-    approved_at: w.approved_at ? new Date(w.approved_at).toLocaleString() : "-",
-    user: (
-      <div className="flex items-center gap-3">
-        <Avatar className="size-8">
-          <AvatarFallback className="bg-[#0B1E66] text-xs font-bold text-white">
-            {initial}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-[#101928]">
-            {staffName}
-          </span>
-          <span className="text-xs text-[#667085]">{staffEmail}</span>
-        </div>
-      </div>
-    ),
-    amount: formatCurrency(parseFloat(w.amount)),
-    description: w.description,
-    status: (
-      <span
-        className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${w.status === "approved" ? "bg-[#E7F6EC] text-[#12B76A]" : "bg-[#FFF4E6] text-[#FF9500]"} capitalize`}
-      >
-        {w.status}
-      </span>
-    ),
-    actions: w.status === "pending" && (
-      <button
-        onClick={() => {
-          setSelectedWithdrawal(w);
-          setIsReviewModalOpen(true);
-        }}
-        className="rounded-lg bg-[#EEF1F6] px-4 py-1.5 text-xs font-semibold text-[#0B1E66] hover:bg-[#E6EAF2]"
-      >
-        Review
-      </button>
-    ),
+      raw: w,
+      name,
+      team,
+      amount,
+      balance,
+      bank: pay.bank,
+      accountName: pay.accountName,
+      last4: pay.last4,
+      requested,
+      label,
     };
   });
 
+  const lastPage = pagination?.last_page ?? 1;
+  const paidMonth = summary?.paid_this_month?.month || "November";
+  const declinedMonth = summary?.declined_this_month?.month || paidMonth;
+  const waitHours = num(summary?.average_wait?.hours);
+  const waitTarget = num(summary?.average_wait?.target_hours, 24);
+
   return (
-    <div className="rounded-xl bg-white">
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center">
-            <div className="mb-4 flex justify-center">
-              <div className="size-8 animate-spin rounded-full border-4 border-gray-200 border-t-[#0B1E66]"></div>
-            </div>
-            <p className="text-sm text-gray-500">
-              Loading withdrawal requests...
-            </p>
-          </div>
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center">
-            <p className="text-sm text-gray-500">
-              No withdrawal requests found
-            </p>
-          </div>
-        </div>
-      ) : (
-        <DataTable
-          columns={columns}
-          rows={rows}
-          page={page}
-          pageSize={PAGE_SIZE}
-          total={pagination?.total || 0}
-          pageCount={pagination ? pagination.last_page : 1}
-          onPageChange={setPage}
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          title="Waiting for review"
+          value={loading && !summary ? "-" : String(num(summary?.waiting_for_review?.count))}
+          hint={`${formatNairaCompact(num(summary?.waiting_for_review?.amount))} requested`}
         />
-      )}
+        <Stat
+          title={`Paid in ${paidMonth}`}
+          value={loading && !summary ? "-" : formatNairaCompact(num(summary?.paid_this_month?.amount))}
+          hint={`To ${num(summary?.paid_this_month?.reps_count)} reps`}
+        />
+        <Stat
+          title={`Declined in ${declinedMonth}`}
+          value={loading && !summary ? "-" : String(num(summary?.declined_this_month?.count))}
+          hint="Reps can see the reason"
+        />
+        <Stat
+          title="Average wait"
+          value={loading && !summary ? "-" : `${waitHours} hr${waitHours === 1 ? "" : "s"}`}
+          hint={`Target is under ${waitTarget} hrs`}
+        />
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative max-w-md flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#98A2B3]" />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search rep or reference"
+            className="h-10 rounded-lg border-[#E4E6EB] bg-white pl-9 text-[13px] shadow-none focus-visible:ring-0"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {(
+            [
+              ["waiting", "Waiting"],
+              ["paid", "Paid"],
+              ["declined", "Declined"],
+              ["all", "All"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setStatus(id);
+                setPage(1);
+              }}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-[13px] font-medium",
+                status === id
+                  ? "bg-[#EEF4FF] text-primary"
+                  : "text-[#667085] hover:bg-[#F9FAFB]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+        {loading && rows.length === 0 ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : rows.length === 0 ? (
+          <p className="p-10 text-center text-sm text-[#667085]">
+            No withdrawal requests found
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-left">
+              <thead>
+                <tr className="border-b border-[#E4E6EB] text-[12px] font-medium text-[#667085]">
+                  <th className="px-4 py-3">Sales rep</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Balance</th>
+                  <th className="px-4 py-3">Pay to</th>
+                  <th className="px-4 py-3">Requested</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    key={row.raw.id}
+                    className="border-b border-[#F2F4F7] last:border-0"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <SalesAvatar name={row.name} src={row.raw.user?.avatar_url} />
+                        <div>
+                          <p className="text-[13px] font-medium text-[#101828]">
+                            {row.name}
+                          </p>
+                          <p className="text-[12px] text-[#667085]">{row.team}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">
+                      {formatNaira(row.amount)}
+                    </td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">
+                      {formatNaira(row.balance)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-[13px] font-medium text-[#101828]">{row.bank}</p>
+                      <p className="text-[12px] text-[#667085]">
+                        {row.accountName} · {row.last4}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-[13px] text-[#667085]">
+                      {row.requested}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill
+                        label={row.label}
+                        tone={
+                          row.label === "Paid"
+                            ? "success"
+                            : row.label === "Declined"
+                              ? "danger"
+                              : "warning"
+                        }
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelected(row.raw);
+                          setReviewOpen(true);
+                        }}
+                        className="text-[13px] font-medium text-primary"
+                      >
+                        {row.label === "Paid" || row.label === "Declined"
+                          ? "View"
+                          : "Review"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex justify-end gap-2 border-t border-[#E4E6EB] px-4 py-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            disabled={page >= lastPage}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
       <ReviewWithdrawalModal
-        isOpen={isReviewModalOpen}
+        isOpen={reviewOpen}
         onClose={() => {
-          setIsReviewModalOpen(false);
-          setSelectedWithdrawal(null);
+          setReviewOpen(false);
+          setSelected(null);
         }}
-        withdrawal={selectedWithdrawal}
+        withdrawal={selected}
+        onDone={() =>
+          fetchWithdrawals({
+            page,
+            perPage: PAGE_SIZE,
+            status: statusParam || undefined,
+            search: debouncedSearch || undefined,
+          })
+        }
       />
     </div>
   );
 }
 
-export default WithdrawalRequestsTable;
+function Stat({
+  title,
+  value,
+  hint,
+}: {
+  title: string;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#E4E6EB] bg-white p-4">
+      <p className="text-[13px] text-[#667085]">{title}</p>
+      <p className="mt-2 text-[26px] font-semibold leading-none text-[#101828]">
+        {value}
+      </p>
+      <p className="mt-2 text-[12px] text-[#667085]">{hint}</p>
+    </div>
+  );
+}

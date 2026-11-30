@@ -394,7 +394,9 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
     );
   }
 
-  if (loadingSingle && !singleOrder) {
+  const orderMatchesUrl = singleOrder?.id === selectedId;
+
+  if (loadingSingle || (singleOrder != null && !orderMatchesUrl)) {
     return (
       <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
         <Loader2 className="size-8 animate-spin text-[#2F5BDB]" />

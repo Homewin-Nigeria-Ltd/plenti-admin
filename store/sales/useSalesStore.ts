@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
-import { SalesOverviewResponse, TimePeriod } from "../types/sales";
+import { SalesOverviewResponse, TimePeriod } from "@/types/sales";
 
 interface SalesTrendData {
   [key: string]: any;
@@ -20,6 +20,7 @@ interface SalesStore {
     year?: number,
     userId?: number,
   ) => Promise<void>;
+  exportSales: (params?: Record<string, string>) => Promise<boolean>;
 }
 
 export const useSalesStore = create<SalesStore>((set, get) => ({
@@ -51,7 +52,7 @@ export const useSalesStore = create<SalesStore>((set, get) => ({
       const requestKey = `${period}|${typeof year === "number" ? year : "all"}|${typeof userId === "number" ? userId : "all"}`;
       const res = await api.get("/api/admin/sales/trend", {
         params: {
-          period,
+          period: String(period).toLowerCase(),
           ...(typeof year === "number" ? { year } : {}),
           ...(typeof userId === "number" ? { userId } : {}),
         },
@@ -66,6 +67,37 @@ export const useSalesStore = create<SalesStore>((set, get) => ({
         trendError: error?.message || "Failed to fetch sales trend",
         trendLoading: false,
       });
+    }
+  },
+  exportSales: async (params = {}) => {
+    try {
+      const res = await api.get("/api/admin/sales/export", {
+        params,
+        responseType: "blob",
+        headers: { Accept: "text/csv, application/octet-stream, */*" },
+      });
+      const blob =
+        res.data instanceof Blob
+          ? res.data
+          : new Blob([res.data], { type: "text/csv" });
+      if (blob.type.includes("application/json")) return false;
+      const disposition = res.headers["content-disposition"];
+      const match =
+        typeof disposition === "string"
+          ? disposition.match(/filename="?([^"]+)"?/i)
+          : null;
+      const filename = match?.[1] || `sales-export.${params.format || "csv"}`;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      return true;
+    } catch {
+      return false;
     }
   },
 }));

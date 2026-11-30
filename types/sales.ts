@@ -1,46 +1,139 @@
+export interface SalesOverviewHeader {
+  teams_count: number;
+  reps_count: number;
+  pending_withdrawals_count: number;
+}
+
+export interface SalesOverviewSoldByReps {
+  month: string;
+  previous_month: string;
+  amount: number;
+  previous_period_amount: number;
+  change_percent: number;
+}
+
+export interface SalesOverviewTeamTargetsSummary {
+  achievement_pct: number;
+  achieved_amount: number;
+  target_amount: number;
+}
+
+export interface SalesOverviewOrdersByReps {
+  count: number;
+  all_orders_count: number;
+  share_percent: number;
+}
+
+export interface SalesOverviewCommissionOwed {
+  amount: number;
+  requested_amount: number;
+  pending_requests_count: number;
+}
+
+export interface SalesOverviewTeamTargetRow {
+  id: number;
+  name: string;
+  leader_name: string | null;
+  reps_count: number;
+  achieved_amount: number;
+  target_amount: number;
+  achievement_pct: number;
+  pace_status: string;
+  pace_delta: number;
+}
+
+export interface SalesOverviewTeamTargets {
+  month: string;
+  days_left: number;
+  teams: SalesOverviewTeamTargetRow[];
+}
+
+export interface SalesOverviewDailySalesDay {
+  date: string;
+  label: string;
+  amount: number;
+  orders_count: number;
+  is_today: boolean;
+}
+
+export interface SalesOverviewDailySales {
+  range_label: string;
+  days: SalesOverviewDailySalesDay[];
+}
+
+export interface SalesOverviewSummary {
+  total_sales: {
+    amount: number;
+    transaction_count: number;
+    change_percent: number;
+  };
+  avg_order_value: {
+    amount: number;
+    change_percent: number;
+  };
+  commission_earned: {
+    amount: number;
+    pending_amount: number;
+    change_percent: number;
+  };
+  completed_transactions: {
+    count: number;
+    change_percent: number;
+  };
+}
+
+export interface SalesOverviewLeaderboardEntry {
+  id: number;
+  name: string;
+  avatar_url: string | null;
+  position: string | null;
+  total_achieved: number;
+  change_percent_vs_prev_month: number;
+}
+
+export interface SalesOverviewStaffGroup {
+  total_sales_amount: number;
+  total_bonus_amount: number;
+  members: Array<{
+    id: number;
+    name: string;
+    avatar_url: string | null;
+    position: string | null;
+    total_sales_amount: number;
+    bonus_amount: number;
+  }>;
+}
+
 // API response for /api/admin/sales/overview
 export interface SalesOverviewResponse {
   status: string;
   code: number;
   message: string;
   data: {
-    summary: {
-      total_sales: {
-        amount: number;
-        transaction_count: number;
-        change_percent: number;
-      };
-      avg_order_value: {
-        amount: number;
-        change_percent: number;
-      };
-      commission_earned: {
-        amount: number;
-        pending_amount: number;
-        change_percent: number;
-      };
-      completed_transactions: {
-        count: number;
-        change_percent: number;
-      };
-    };
-    bonus_paid: number;
-    sales_by_category: Array<{
+    header?: SalesOverviewHeader;
+    sold_by_reps?: SalesOverviewSoldByReps;
+    team_targets_summary?: SalesOverviewTeamTargetsSummary;
+    orders_by_reps?: SalesOverviewOrdersByReps;
+    commission_owed?: SalesOverviewCommissionOwed;
+    team_targets?: SalesOverviewTeamTargets;
+    daily_sales?: SalesOverviewDailySales;
+    summary?: SalesOverviewSummary;
+    active_targets?: number;
+    total_target_amount?: number;
+    total_achieved_amount?: number;
+    overall_achievement_pct?: number;
+    active_teams?: number;
+    pending_withdrawals?: number;
+    pending_withdrawal_amount?: number;
+    bonus_paid?: number;
+    sales_by_category?: Array<{
       category: string;
       amount: number;
       percent: number;
     }>;
-    leaderboard: any[];
-    sales_reps: {
-      total_sales_amount: number;
-      total_bonus_amount: number;
-      members: any[];
-    };
-    sales_managers: {
-      total_sales_amount: number;
-      total_bonus_amount: number;
-      members: any[];
-    };
+    leaderboard?: SalesOverviewLeaderboardEntry[];
+    sales_reps?: SalesOverviewStaffGroup;
+    sales_managers?: SalesOverviewStaffGroup;
   };
   timestamp: string;
 }
@@ -139,25 +232,47 @@ export interface TeamMemberCreatedBy {
   avatar_url: string | null;
 }
 
+export interface TeamMemberListTarget {
+  month?: string;
+  achieved_amount?: number;
+  target_amount?: number;
+  achievement_pct?: number;
+}
+
+export interface TeamMemberListTeam {
+  id: number;
+  name: string;
+}
+
 export interface TeamMember {
   id: number;
   name: string;
-  email: string;
-  avatar_url: string | null;
-  department: string;
-  position: string;
-  team_member_role: string;
-  status: string;
-  joined_date: string;
-  created_by: TeamMemberCreatedBy;
-  roles: string[];
+  email?: string;
+  phone?: string | null;
+  avatar_url?: string | null;
+  team?: TeamMemberListTeam | string | null;
+  target?: TeamMemberListTarget;
+  orders_count?: number;
+  commission_amount?: number;
+  department?: string;
+  position?: string;
+  team_member_role?: string;
+  status?: string;
+  joined_date?: string;
+  created_by?: TeamMemberCreatedBy;
+  roles?: string[];
 }
 
 export interface TeamMembersResponse {
+  month?: string;
+  teams?: TeamMemberListTeam[];
   data: TeamMember[];
   current_page: number;
   per_page: number;
   total: number;
+  last_page?: number;
+  from?: number;
+  to?: number;
 }
 
 // Team Member Detail Types
@@ -255,18 +370,73 @@ export interface TeamMemberSalesTrend {
   data: any[];
 }
 
+export interface TeamMemberDetailProfile {
+  id: number;
+  name: string;
+  avatar_url: string | null;
+  status: string;
+  position: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  joined_at: string | null;
+  joined_label: string | null;
+  team: {
+    id?: number;
+    name?: string;
+    leader?: { id?: number; name?: string } | string | null;
+  } | string | null;
+}
+
+export interface TeamMemberDetailKpis {
+  target: {
+    month: string;
+    achieved_amount: number;
+    target_amount: number;
+    achievement_pct: number;
+    bonus_unlocked: boolean;
+    bonus_commission_rate: number | null;
+  };
+  orders: {
+    total: number;
+    in_progress: number;
+  };
+  customers_served: {
+    total: number;
+    new_this_month: number;
+  };
+  commission_balance: {
+    balance: number;
+    requested_amount: number;
+  };
+}
+
+export interface TeamMemberDetailTargetHistory {
+  month: string;
+  year?: number;
+  achieved_amount: number;
+  target_amount: number;
+  achievement_pct: number;
+}
+
 export interface TeamMemberDetailResponse {
   status: string;
   code: number;
   message: string;
   data: {
-    user: TeamMemberDetailUser;
-    summary: TeamMemberSummary;
-    sales_trend: TeamMemberSalesTrend;
-    sales_by_category: any[];
-    recent_orders: any[];
-    targets: TeamMemberTarget[];
-    withdrawals: any[];
+    profile?: TeamMemberDetailProfile;
+    kpis?: TeamMemberDetailKpis;
+    recent_orders?: {
+      total_count?: number;
+      items?: any[];
+    };
+    target_history?: TeamMemberDetailTargetHistory[];
+    user?: TeamMemberDetailUser;
+    summary?: TeamMemberSummary;
+    sales_trend?: TeamMemberSalesTrend;
+    sales_by_category?: any[];
+    targets?: TeamMemberTarget[];
+    withdrawals?: any[];
   };
   timestamp: string;
 }

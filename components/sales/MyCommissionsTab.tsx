@@ -62,7 +62,7 @@ function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     Successful: "bg-[#E7F6EC] text-[#12B76A]",
     Cancelled: "bg-[#FFE4E8] text-[#D42620]",
-    Inactive: "bg-[#E8EEFF] text-[#0B1E66]",
+    Inactive: "bg-[#E8EEFF] text-primary",
   };
 
   return (
@@ -192,7 +192,7 @@ export default function MyCommissionsTab() {
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
       {/* Summary Cards */}
-      <div className="grid gap-6 rounded-xl bg-linear-to-r from-[#0B1E66] to-[#1a2d8f] p-4 sm:p-8">
+      <div className="grid gap-6 rounded-xl bg-linear-to-r from-primary to-primary/80 p-4 sm:p-8">
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 sm:divide-x sm:divide-white/20">
           <SummaryCard
             label="Total Earned"

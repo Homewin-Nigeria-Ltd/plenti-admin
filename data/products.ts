@@ -32,7 +32,15 @@ export type Product = {
   imageUrl: string;
   images?: string[];
   sku?: string | null;
+  slug?: string | null;
   seller?: string | null;
+  brand?: string | null;
+  barcode?: string | null;
+  packSize?: string | null;
+  specifications?: Array<{ name: string; value: string }>;
+  compareAtPrice?: number | null;
+  variants?: string[];
   warehouseName?: string | null;
   updatedAt?: string | null;
+  updatedBy?: string | null;
 };

@@ -79,7 +79,7 @@ export const salesStats: SalesStat[] = [
 
 export const categoryData: CategoryData[] = [
   { name: "FMCG", value: 38, percentage: 38, color: "#FFA500" },
-  { name: "Fashion", value: 30, percentage: 30, color: "#0B1E66" },
+  { name: "Fashion", value: 30, percentage: 30, color: "var(--primary)" },
   { name: "Bundle", value: 24, percentage: 24, color: "#28A745" },
   { name: "Electronics", value: 8, percentage: 8, color: "#D3E9FE" },
 ];

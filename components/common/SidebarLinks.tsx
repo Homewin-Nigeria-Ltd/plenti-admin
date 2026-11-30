@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
+  Tags,
   TrendingUp,
   Users,
   Wallet,
@@ -67,6 +68,12 @@ const NAV_SECTIONS: NavSection[] = [
         name: "Products",
         href: "/product",
         icon: ShoppingBag,
+        permission: "canViewProductManagement",
+      },
+      {
+        name: "Categories",
+        href: "/product/categories",
+        icon: Tags,
         permission: "canViewProductManagement",
       },
       {
@@ -171,8 +178,12 @@ export default function SidebarLinks({ collapsed = false }: SidebarLinksProps) {
   );
 
   const isRouteActive = React.useCallback(
-    (href: string) => {
+    (href: string, exact = false) => {
       const path = hrefPath(href);
+      if (exact) return pathname === path;
+      if (path === "/product") {
+        return pathname === "/product";
+      }
       return pathname === path || pathname.startsWith(`${path}/`);
     },
     [pathname],
@@ -202,14 +213,14 @@ export default function SidebarLinks({ collapsed = false }: SidebarLinksProps) {
                       "flex items-center rounded-lg text-[14px] font-medium h-9 transition-colors",
                       collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
                       isActive
-                        ? "bg-[#EEF2FF] text-[#0B1E66]"
+                        ? "bg-primary/10 text-primary"
                         : "text-[#667085] hover:bg-[#F9FAFB]",
                     )}
                   >
                     <Icon
                       className={cn(
                         "size-[18px] shrink-0",
-                        isActive ? "text-[#0B1E66]" : "text-[#98A2B3]",
+                        isActive ? "text-primary" : "text-[#98A2B3]",
                       )}
                       strokeWidth={1.75}
                     />

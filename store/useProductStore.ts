@@ -5,6 +5,7 @@ import type {
   CreateProductRequest,
   CreateProductResponse,
   ProductState,
+  ProductStatistics,
   PublicCategoriesResponse,
   UpdateProductRequest,
   UpdateProductResponse,
@@ -15,6 +16,11 @@ import { flattenCategoryOptions, resolveCategoryLabels } from "@/lib/mappers/cat
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function numberOrUndef(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 function getApiErrorMessage(err: unknown): string | null {
@@ -48,7 +54,9 @@ export const useProductStore = create<ProductState>((set, get) => ({
   perPage: 20,
   categoryOptions: [],
   categoriesTree: [],
-  lastQuery: { page: 1, categoryId: null, search: "" },
+  lastQuery: { page: 1, perPage: 20, categoryId: null, search: "" },
+  statistics: null,
+  loadingStatistics: false,
 
   fetchCategories: async () => {
     set({ loadingCategories: true, categoriesError: null });
@@ -106,11 +114,54 @@ export const useProductStore = create<ProductState>((set, get) => ({
     }
   },
 
+  fetchProductStatistics: async () => {
+    set({ loadingStatistics: true });
+    try {
+      const { data } = await api.get<{
+        status?: string;
+        data?: ProductStatistics & Record<string, unknown>;
+      }>("/api/admin/products/statistics");
+      const raw = (data?.data ?? data) as Record<string, unknown> | null;
+      if (!raw || typeof raw !== "object") {
+        set({ statistics: null, loadingStatistics: false });
+        return false;
+      }
+      const categories = Array.isArray(raw.categories)
+        ? raw.categories
+        : Array.isArray(raw.by_category)
+          ? raw.by_category
+          : Array.isArray(raw.category_counts)
+            ? raw.category_counts
+            : [];
+      const statistics: ProductStatistics = {
+        total: numberOrUndef(
+          raw.total ?? raw.total_products ?? raw.all ?? raw.products_count,
+        ),
+        published: numberOrUndef(
+          raw.published ?? raw.published_count ?? raw.active,
+        ),
+        unpublished: numberOrUndef(
+          raw.unpublished ?? raw.unpublished_count ?? raw.inactive,
+        ),
+        out_of_stock: numberOrUndef(
+          raw.out_of_stock ?? raw.out_of_stock_count,
+        ),
+        categories: categories as ProductStatistics["categories"],
+      };
+      set({ statistics, loadingStatistics: false });
+      return true;
+    } catch (error: unknown) {
+      console.error("Error fetching product statistics =>", error);
+      set({ statistics: null, loadingStatistics: false });
+      return false;
+    }
+  },
+
   createProduct: async (payload: CreateProductRequest) => {
     set({ creatingProduct: true, createProductError: null });
     try {
       const { data } = await api.post<CreateProductResponse>(
-        "/api/admin/products",
+        "/api/admin/products/create",
         payload
       );
       if (data?.status !== "success") {
@@ -172,17 +223,41 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
   fetchProducts: async (params) => {
     const page = params?.page ?? 1;
+    const perPage = params?.perPage ?? get().perPage ?? 20;
     const categoryIdRaw = params?.categoryId ?? null;
     const categoryId =
       categoryIdRaw && categoryIdRaw > 0 ? categoryIdRaw : null;
     const search = params?.search?.trim() ?? "";
+    const isActive = params?.isActive;
+    const includeInactive = params?.includeInactive;
+    const maxStock = params?.maxStock;
     const append = params?.append === true && page > 1;
-    set({ lastQuery: { page, categoryId, search, append } });
+    set({
+      lastQuery: {
+        page,
+        perPage,
+        categoryId,
+        search,
+        isActive,
+        includeInactive,
+        maxStock,
+        append,
+      },
+    });
     set({ loadingProducts: !append, error: null });
     try {
-      const query: Record<string, string | number> = { page };
+      const query: Record<string, string | number | boolean> = {
+        page,
+        per_page: perPage,
+      };
       if (categoryId != null) query.category_id = categoryId;
       if (search) query.search = search;
+      if (isActive === true || isActive === 1) query.is_active = 1;
+      else if (isActive === false || isActive === 0) query.is_active = 0;
+      if (includeInactive === true || includeInactive === 1) {
+        query.include_inactive = 1;
+      }
+      if (typeof maxStock === "number") query.max_stock = maxStock;
 
       const { data } = await api.get<AdminProductsResponse>(
         "/api/admin/products",

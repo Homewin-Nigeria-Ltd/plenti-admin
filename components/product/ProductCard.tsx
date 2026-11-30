@@ -1,23 +1,16 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { Product } from "@/data/products";
 import { resolveCategoryLabels } from "@/lib/mappers/categories";
 import { productDisplayImages } from "@/lib/mappers/products";
 import { useProductStore } from "@/store/useProductStore";
-import { Ellipsis } from "lucide-react";
 import Image from "next/image";
 import * as React from "react";
 import { toast } from "sonner";
 import { DeleteProductModal } from "./DeleteProductModal";
 import { EditProductModal } from "./EditProductModal";
+import { ProductActionsMenu } from "./ProductActionsMenu";
 import { UnpublishProductModal } from "./UnpublishProductModal";
 import {
   listingBadgeClass,
@@ -57,7 +50,6 @@ export default function ProductCard({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
   const [isUnpublishModalOpen, setIsUnpublishModalOpen] = React.useState(false);
   const isToggling = !!togglingStatusById[String(product.id)];
-  const isActive = product.status !== "Unavailable";
   const badge = productListingBadge(product);
   const stock = productStockLabel(product);
   const imageUrl = productDisplayImages(product)[0] ?? product.imageUrl;
@@ -86,56 +78,21 @@ export default function ProductCard({
       </div>
 
       <div className="absolute right-3 top-3 z-10">
-        {canEditProducts || canDeleteProducts || canPublishProducts ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="size-7 bg-white/90 shadow-sm"
-              >
-                <Ellipsis className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="border-0" align="end">
-              {canEditProducts && (
-                <DropdownMenuItem
-                  onClick={() => setIsEditModalOpen(true)}
-                  className="text-[#0B1E66]"
-                >
-                  Edit
-                </DropdownMenuItem>
-              )}
-              {canPublishProducts && (
-                <DropdownMenuItem
-                  disabled={isToggling}
-                  className={
-                    isActive ? "text-[#DD900D]" : "text-[#0F973D]"
-                  }
-                  onClick={async () => {
-                    if (isActive) {
-                      setIsUnpublishModalOpen(true);
-                      return;
-                    }
-                    const ok = await toggleProductStatus(product.id);
-                    if (ok) toast.success("Product published");
-                    else toast.error("Failed to update product status");
-                  }}
-                >
-                  {isActive ? "Unpublish" : "Publish"}
-                </DropdownMenuItem>
-              )}
-              {canDeleteProducts && (
-                <DropdownMenuItem
-                  className="text-red-500"
-                  onClick={() => setIsDeleteModalOpen(true)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+        <ProductActionsMenu
+          product={product}
+          canEditProducts={canEditProducts}
+          canDeleteProducts={canDeleteProducts}
+          canPublishProducts={canPublishProducts}
+          isPublishing={isToggling}
+          onEdit={() => setIsEditModalOpen(true)}
+          onUnpublish={() => setIsUnpublishModalOpen(true)}
+          onPublish={async () => {
+            const ok = await toggleProductStatus(product.id);
+            if (ok) toast.success("Product published");
+            else toast.error("Failed to update product status");
+          }}
+          onDelete={() => setIsDeleteModalOpen(true)}
+        />
       </div>
 
       <div className="relative h-44 w-full bg-[#F8FAFC]">
@@ -171,6 +128,14 @@ export default function ProductCard({
         isOpen={isEditModalOpen && canEditProducts}
         onClose={() => setIsEditModalOpen(false)}
         product={product}
+        onRequestDelete={
+          canDeleteProducts
+            ? () => {
+                setIsEditModalOpen(false);
+                setIsDeleteModalOpen(true);
+              }
+            : undefined
+        }
       />
 
       <DeleteProductModal

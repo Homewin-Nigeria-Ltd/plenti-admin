@@ -2,19 +2,22 @@ import { create } from "zustand";
 import api from "@/lib/api";
 import type {
   TeamMember,
-  TeamMembersResponse,
+  TeamMemberListTeam,
   TeamMemberDetailResponse,
 } from "@/types/sales";
 import { PAGE_SIZE } from "@/lib/constant";
 
 interface TeamMembersStore {
   teamMembers: TeamMember[];
+  memberTeams: TeamMemberListTeam[];
+  membersMonth: string | null;
   loading: boolean;
   error: string | null;
   pagination: {
     current_page: number;
     per_page: number;
     total: number;
+    last_page?: number;
   } | null;
   memberDetail: TeamMemberDetailResponse["data"] | null;
   detailLoading: boolean;
@@ -30,6 +33,8 @@ interface TeamMembersStore {
 
 export const useTeamMembersStore = create<TeamMembersStore>((set) => ({
   teamMembers: [],
+  memberTeams: [],
+  membersMonth: null,
   loading: false,
   error: null,
   pagination: null,
@@ -44,24 +49,31 @@ export const useTeamMembersStore = create<TeamMembersStore>((set) => ({
         `/api/admin/sales/team-members?per_page=${perPage}&page=${page}${searchParam}`,
       );
 
-      // Handle both nested and flat response structures
-      const responseData = res.data;
-      const dataArray = Array.isArray(responseData.data)
-        ? responseData.data
-        : Array.isArray(responseData.data?.data)
-          ? responseData.data.data
+      const envelope = res.data;
+      const payload =
+        envelope?.data && !Array.isArray(envelope.data)
+          ? envelope.data
+          : envelope;
+      const dataArray = Array.isArray(payload.data)
+        ? payload.data
+        : Array.isArray(envelope.data)
+          ? envelope.data
           : [];
+      const teams = Array.isArray(payload.teams) ? payload.teams : [];
+      const month =
+        typeof payload.month === "string" && payload.month.trim()
+          ? payload.month.trim()
+          : null;
 
       set({
         teamMembers: dataArray,
+        memberTeams: teams,
+        membersMonth: month,
         pagination: {
-          current_page:
-            responseData.current_page ||
-            responseData.data?.current_page ||
-            page,
-          per_page:
-            responseData.per_page || responseData.data?.per_page || perPage,
-          total: responseData.total || responseData.data?.total || 0,
+          current_page: payload.current_page || envelope.current_page || page,
+          per_page: payload.per_page || envelope.per_page || perPage,
+          total: payload.total ?? envelope.total ?? 0,
+          last_page: payload.last_page || envelope.last_page,
         },
         loading: false,
       });
@@ -70,11 +82,13 @@ export const useTeamMembersStore = create<TeamMembersStore>((set) => ({
         error: error?.message || "Failed to fetch team members",
         loading: false,
         teamMembers: [],
+        memberTeams: [],
+        membersMonth: null,
       });
     }
   },
   fetchMemberDetail: async (userId: number) => {
-    set({ detailLoading: true, detailError: null });
+    set({ detailLoading: true, detailError: null, memberDetail: null });
     try {
       const res = await api.get<TeamMemberDetailResponse>(
         `/api/admin/sales/member-detail/${userId}`,

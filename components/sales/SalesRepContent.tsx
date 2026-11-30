@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_SIZE } from "@/lib/constant";
 import { getSalesPermissions } from "@/lib/modulePermissions";
 import { useAccountStore } from "@/store/useAccountStore";
-import { useTargetsStore } from "@/store/useTargetsStore";
+import { useTargetsStore } from "@/store/sales/useTargetsStore";
 
 type TabType = "targets" | "commission";
 
@@ -78,8 +78,8 @@ export default function SalesRepContent() {
                   }}
                   className={`px-4 py-2 text-base font-medium rounded-[3px] transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
-                      ? "text-[#0B1E66] bg-[#E8EEFF]"
-                      : "text-[#808080] hover:text-[#0B1E66]"
+                      ? "text-primary bg-[#E8EEFF]"
+                      : "text-[#808080] hover:text-primary"
                   }`}
                 >
                   {tab.label}
@@ -90,7 +90,7 @@ export default function SalesRepContent() {
             {activeTab === "commission" && canRequestWithdrawal && (
               <button
                 onClick={() => setIsWithdrawalModalOpen(true)}
-                className="flex items-center justify-center gap-2 bg-[#0B1E66] text-white px-4 py-2.5 rounded-md hover:bg-[#0B1E66]/90 transition-colors w-full sm:w-auto shrink-0"
+                className="flex items-center justify-center gap-2 bg-primary text-white px-4 py-2.5 rounded-md hover:bg-primary/90 transition-colors w-full sm:w-auto shrink-0"
               >
                 <span className="text-lg">+</span>
                 <span className="text-md font-medium">Request Withdrawal</span>

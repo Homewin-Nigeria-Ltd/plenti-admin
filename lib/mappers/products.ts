@@ -56,6 +56,37 @@ export function productDisplayImages(product: {
   return [];
 }
 
+function parseSpecifications(
+  raw: unknown,
+): Array<{ name: string; value: string }> {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const record = item as { name?: unknown; value?: unknown; key?: unknown };
+      const name = String(record.name ?? record.key ?? "").trim();
+      const value = String(record.value ?? "").trim();
+      if (!name || !value) return null;
+      return { name, value };
+    })
+    .filter((row): row is { name: string; value: string } => row !== null);
+}
+
+function parseVariants(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (typeof item === "string" && item.trim()) return item.trim();
+      if (!item || typeof item !== "object") return null;
+      const record = item as { name?: unknown; value?: unknown; color?: unknown };
+      const name = String(
+        record.name ?? record.value ?? record.color ?? "",
+      ).trim();
+      return name || null;
+    })
+    .filter((name): name is string => Boolean(name));
+}
+
 function parseBulkTiers(raw: unknown): ProductBulkTier[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -172,13 +203,42 @@ export function mapAdminProductsToUi(
       imageUrl,
       images,
       sku: typeof p.sku === "string" && p.sku.trim() ? p.sku.trim() : null,
+      slug: typeof p.slug === "string" && p.slug.trim() ? p.slug.trim() : null,
       seller: sellerName?.trim() || "Plenti",
+      brand: typeof p.brand === "string" && p.brand.trim() ? p.brand.trim() : null,
+      barcode:
+        typeof p.barcode === "string" && p.barcode.trim() ? p.barcode.trim() : null,
+      packSize:
+        typeof p.pack_size === "string" && p.pack_size.trim()
+          ? p.pack_size.trim()
+          : null,
+      specifications: parseSpecifications(p.specifications),
+      compareAtPrice: (() => {
+        const raw =
+          typeof p.compare_at_price === "string"
+            ? Number(p.compare_at_price)
+            : p.compare_at_price;
+        return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+          ? raw
+          : null;
+      })(),
+      variants: parseVariants(p.variants),
       warehouseName:
         p.warehouse?.name?.trim() || p.warehouse_name?.trim() || "Abuja North",
       updatedAt:
         typeof p.updated_at === "string" && p.updated_at.trim()
           ? p.updated_at
           : null,
+      updatedBy: (() => {
+        const raw = (p as { updated_by?: unknown; editor?: unknown }).updated_by
+          ?? (p as { editor?: unknown }).editor;
+        if (typeof raw === "string" && raw.trim()) return raw.trim();
+        if (raw && typeof raw === "object" && "name" in raw) {
+          const name = (raw as { name?: unknown }).name;
+          if (typeof name === "string" && name.trim()) return name.trim();
+        }
+        return null;
+      })(),
     };
   });
 }
