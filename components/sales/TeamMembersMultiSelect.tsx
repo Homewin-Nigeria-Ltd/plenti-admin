@@ -30,7 +30,7 @@ function getInitials(name: string) {
 }
 
 function convertTeamMembersToOptions(
-  teamMembers: Array<{ id: number; name: string; avatar_url: string | null }>,
+  teamMembers: Array<{ id: number; name: string; avatar_url?: string | null }>,
 ): TeamMemberOption[] {
   return teamMembers.map((member) => ({
     value: String(member.id),

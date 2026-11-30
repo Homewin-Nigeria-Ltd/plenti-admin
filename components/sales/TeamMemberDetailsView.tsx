@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
+import type { TeamMemberDetailResponse } from "@/types/sales";
 import { AssignTargetModal } from "./AssignTargetModal";
 import { SalesAvatar, StatusPill, TargetBar } from "./SalesPrimitives";
 import {
@@ -23,38 +24,68 @@ import {
   withdrawalStatusLabel,
 } from "./salesView";
 
+type MemberDetail = TeamMemberDetailResponse["data"];
+
+type RecentOrderRow = {
+  id: string;
+  customer: string;
+  product: string;
+  amount: number;
+  commission: number;
+  status: string;
+};
+
+type TargetHistoryRow = {
+  month: string;
+  achieved: number;
+  target: number;
+  pct: number;
+};
+
+type MemberWithdrawalRow = {
+  when: string;
+  amount: number;
+  status: string;
+};
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 export default function TeamMemberDetailsView({
   member,
   memberDetail,
 }: {
   member: { name: string; email: string; initial: string; status: string };
-  memberDetail?: any;
+  memberDetail?: MemberDetail;
 }) {
   const router = useRouter();
   const { clearMemberDetail } = useTeamMembersStore();
   const [assignOpen, setAssignOpen] = useState(false);
 
-  const profile = memberDetail?.profile ?? memberDetail?.user ?? {};
+  const profile = asRecord(memberDetail?.profile ?? memberDetail?.user);
   const kpis = memberDetail?.kpis;
-  const userId = num(profile?.id, NaN);
-  const name = pickString(profile?.name, member.name) || "Sales rep";
+  const userId = num(profile.id, NaN);
+  const name = pickString(profile.name, member.name) || "Sales rep";
   const email =
-    pickString(profile?.email, member.email) || MOCK_MEMBER_PROFILE.email;
-  const phone = pickString(profile?.phone) || MOCK_MEMBER_PROFILE.phone;
+    pickString(profile.email, member.email) || MOCK_MEMBER_PROFILE.email;
+  const phone = pickString(profile.phone) || MOCK_MEMBER_PROFILE.phone;
   const location =
-    pickString(profile?.address) || MOCK_MEMBER_PROFILE.location;
+    pickString(profile.address) || MOCK_MEMBER_PROFILE.location;
   const status = capitalizeStatus(
-    pickString(profile?.status, member.status) || "Active",
+    pickString(profile.status, member.status) || "Active",
   );
-  const role = pickString(profile?.position) || "Sales rep";
-  const teamName = profile?.team
+  const role = pickString(profile.position) || "Sales rep";
+  const teamName = profile.team
     ? `${teamNameOf(profile, MOCK_MEMBER_PROFILE.team)} team`
     : MOCK_MEMBER_PROFILE.team;
-  const lead = profile?.team
+  const lead = profile.team
     ? leaderNameOf(profile.team, MOCK_MEMBER_PROFILE.lead)
     : MOCK_MEMBER_PROFILE.lead;
   const joined =
-    pickString(profile?.joined_label) || MOCK_MEMBER_PROFILE.joined;
+    pickString(profile.joined_label) || MOCK_MEMBER_PROFILE.joined;
 
   const targetMonth = pickString(kpis?.target?.month) || "November";
   const achieved = num(
@@ -76,7 +107,7 @@ export default function TeamMemberDetailsView({
   );
   const ordersInProgress = num(kpis?.orders?.in_progress, 2);
   const customers = num(
-    kpis?.customers_served?.total ?? memberDetail?.summary?.customers_served,
+    kpis?.customers_served?.total,
     MOCK_MEMBER_PROFILE.customersServed,
   );
   const newCustomers = num(kpis?.customers_served?.new_this_month, 11);
@@ -91,60 +122,78 @@ export default function TeamMemberDetailsView({
     250_000,
   );
 
-  const recentOrders = useMemo(() => {
-    const items = Array.isArray(memberDetail?.recent_orders?.items)
-      ? memberDetail.recent_orders.items
-      : Array.isArray(memberDetail?.recent_orders)
-        ? memberDetail.recent_orders
+  const recentOrders: RecentOrderRow[] = useMemo(() => {
+    const rawOrders = memberDetail?.recent_orders;
+    const items = Array.isArray(rawOrders?.items)
+      ? rawOrders.items
+      : Array.isArray(rawOrders)
+        ? rawOrders
         : null;
     if (!items) return MOCK_RECENT_ORDERS;
-    return items.map((item: any, i: number) => ({
-      id:
-        pickString(item.order_number, item.reference, item.id) ||
-        MOCK_RECENT_ORDERS[i]?.id ||
-        `ORD-${i + 1}`,
-      customer:
-        pickString(item.customer_name, item.customer, item.user?.name) ||
-        "Customer",
-      product: pickString(item.product, item.items_label, item.description) || "Order",
-      amount: num(item.amount ?? item.total, MOCK_RECENT_ORDERS[i]?.amount),
-      commission: num(item.commission, MOCK_RECENT_ORDERS[i]?.commission ?? 0),
-      status: pickString(item.status, item.display_status) || "Processing",
-    }));
+    return items.map((raw, i): RecentOrderRow => {
+      const item = asRecord(raw);
+      const user = asRecord(item.user);
+      return {
+        id:
+          pickString(item.order_number, item.reference, item.id) ||
+          MOCK_RECENT_ORDERS[i]?.id ||
+          `ORD-${i + 1}`,
+        customer:
+          pickString(item.customer_name, item.customer, user.name) ||
+          "Customer",
+        product:
+          pickString(item.product, item.items_label, item.description) ||
+          "Order",
+        amount: num(item.amount ?? item.total, MOCK_RECENT_ORDERS[i]?.amount),
+        commission: num(item.commission, MOCK_RECENT_ORDERS[i]?.commission ?? 0),
+        status: pickString(item.status, item.display_status) || "Processing",
+      };
+    });
   }, [memberDetail]);
 
-  const history = useMemo(() => {
+  const history: TargetHistoryRow[] = useMemo(() => {
     const rows = Array.isArray(memberDetail?.target_history)
       ? memberDetail.target_history
       : Array.isArray(memberDetail?.targets)
         ? memberDetail.targets
         : null;
     if (!rows) return MOCK_TARGET_HISTORY;
-    return rows.slice(0, 4).map((row: any) => ({
-      month: pickString(row.month, row.period) || "Month",
-      achieved: num(row.achieved_amount),
-      target: num(row.target_amount),
-      pct: num(
-        row.achievement_pct ?? row.progress_percentage,
-        num(row.target_amount)
-          ? Math.round((num(row.achieved_amount) / num(row.target_amount)) * 100)
-          : 0,
-      ),
-    }));
+    return rows.slice(0, 4).map((raw): TargetHistoryRow => {
+      const row = asRecord(raw);
+      return {
+        month: pickString(row.month, row.period) || "Month",
+        achieved: num(row.achieved_amount),
+        target: num(row.target_amount),
+        pct: num(
+          row.achievement_pct ?? row.progress_percentage,
+          num(row.target_amount)
+            ? Math.round(
+                (num(row.achieved_amount) / num(row.target_amount)) * 100,
+              )
+            : 0,
+        ),
+      };
+    });
   }, [memberDetail]);
 
-  const withdrawalRows = useMemo(() => {
+  const withdrawalRows: MemberWithdrawalRow[] = useMemo(() => {
     const rows = Array.isArray(memberDetail?.withdrawals)
       ? memberDetail.withdrawals
       : null;
     if (!rows) return MOCK_MEMBER_WITHDRAWALS;
-    return rows.slice(0, 3).map((row: any) => ({
-      when:
-        relativeTime(row.created_at || row.requested_at || row.paid_at) ||
-        "Recently",
-      amount: num(row.amount),
-      status: withdrawalStatusLabel(row.status || "Waiting"),
-    }));
+    return rows.slice(0, 3).map((raw): MemberWithdrawalRow => {
+      const row = asRecord(raw);
+      return {
+        when:
+          relativeTime(
+            pickString(row.created_at, row.requested_at, row.paid_at) || null,
+          ) || "Recently",
+        amount: num(row.amount),
+        status: withdrawalStatusLabel(
+          pickString(row.status) || "Waiting",
+        ),
+      };
+    });
   }, [memberDetail]);
 
   const recentTotal = num(

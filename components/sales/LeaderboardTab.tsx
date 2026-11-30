@@ -39,11 +39,12 @@ export default function LeaderboardTab() {
   const { podiumRows, restRows } = useMemo(() => {
     const hasApi = members.length > 0 || podium.length > 0;
     if (!hasApi) {
-      const mockRows = MOCK_LEADERBOARD.map((row, index) => ({
+      const mockRows: LeaderboardRow[] = MOCK_LEADERBOARD.map((row, index) => ({
         id: index + 1,
         rank: row.rank,
         rankLabel: row.rank === 1 ? "1st" : row.rank === 2 ? "2nd" : row.rank === 3 ? "3rd" : String(row.rank),
         name: row.name,
+        avatarUrl: null,
         team: row.team,
         sales: row.sales,
         orders: row.orders,
