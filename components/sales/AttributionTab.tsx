@@ -13,11 +13,12 @@ import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useAttributionStore,
+  type AttributionDatePreset,
   type AttributionGrain,
   type AttributionRankBy,
 } from "@/store/sales/useAttributionStore";
+import { useRepLinksStore } from "@/store/sales/useRepLinksStore";
 import { SalesAvatar, Segmented } from "./SalesPrimitives";
-import { MOCK_TEAM_NAMES } from "./salesView";
 
 const FALLBACK_TREND = [
   { label: "27 Oct", value: 42 },
@@ -38,43 +39,64 @@ export function AttributionTab() {
     rows,
     teams,
     markets,
+    reps,
+    pagination,
     loading,
     fetchAttribution,
   } = useAttributionStore();
-  const [range, setRange] = useState("This month");
+  const { options, fetchOptions } = useRepLinksStore();
+  const [datePreset, setDatePreset] = useState<AttributionDatePreset>("this_month");
   const [grain, setGrain] = useState<AttributionGrain>("weekly");
   const [rankBy, setRankBy] = useState<AttributionRankBy>("installs");
-  const [team, setTeam] = useState("All teams");
-  const [market, setMarket] = useState("All markets");
-  const [repsFilter, setRepsFilter] = useState("All reps");
+  const [teamId, setTeamId] = useState("all");
+  const [market, setMarket] = useState("all");
+  const [repId, setRepId] = useState("all");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    void fetchOptions();
+  }, [fetchOptions]);
 
   useEffect(() => {
     void fetchAttribution({
-      period: grain,
+      datePreset,
+      granularity: grain,
       rankBy,
-      team,
+      teamId,
       market,
-      range,
+      repId,
+      page,
+      perPage: 8,
     });
-  }, [fetchAttribution, grain, rankBy, team, market, range]);
+  }, [fetchAttribution, datePreset, grain, rankBy, teamId, market, repId, page]);
 
-  const teamOptions = teams.length ? teams : MOCK_TEAM_NAMES;
-  const marketOptions = markets.length ? markets : ["Mile 3 Market", "Wuse Market", "Kwari Market"];
+  const teamOptions = teams.length
+    ? teams
+    : options.teams.map((team) => ({ id: String(team.id), name: team.name }));
+  const marketOptions = markets.length
+    ? markets
+    : options.markets.map((item) => ({ id: item, name: item }));
+  const repOptions = reps.length
+    ? reps
+    : options.reps.map((rep) => ({ id: String(rep.id), name: rep.name }));
+
+  function changeFilter<T>(setter: (value: T) => void, value: T) {
+    setter(value);
+    setPage(1);
+  }
+
+  const lastPage = pagination?.last_page ?? 1;
+  const total = pagination?.total ?? rows.length;
   const chart = trend.length ? trend : FALLBACK_TREND;
   const stats = funnel;
   const clickToInstall = ratio(stats.installs, stats.clicks);
   const installToSignup = ratio(stats.signups, stats.installs);
   const signupToOrder = ratio(stats.firstOrders, stats.signups);
 
-  const ranked = useMemo(() => {
-    const copy = [...rows];
-    copy.sort((a, b) => {
-      if (rankBy === "signups") return b.signups - a.signups;
-      if (rankBy === "orders") return b.firstOrders - a.firstOrders;
-      return b.installs - a.installs;
-    });
-    return copy.map((row, i) => ({ ...row, rank: i + 1 }));
-  }, [rows, rankBy]);
+  const ranked = useMemo(
+    () => rows.map((row, i) => ({ ...row, rank: row.rank ?? i + 1 })),
+    [rows],
+  );
 
   return (
     <div className="space-y-4">
@@ -84,29 +106,43 @@ export function AttributionTab() {
 
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect
-          value={range}
-          onChange={setRange}
-          options={["This month", "Last 30 days", "1 to 17 Nov"]}
+          value={datePreset}
+          onChange={(value) =>
+            changeFilter(setDatePreset, value as AttributionDatePreset)
+          }
+          options={[
+            { id: "this_month", label: "This month" },
+            { id: "last_30", label: "Last 30 days" },
+          ]}
         />
         <FilterSelect
-          value={repsFilter}
-          onChange={setRepsFilter}
-          options={["All reps"]}
+          value={repId}
+          onChange={(value) => changeFilter(setRepId, value)}
+          options={[
+            { id: "all", label: "All reps" },
+            ...repOptions.map((rep) => ({ id: rep.id, label: rep.name })),
+          ]}
         />
         <FilterSelect
-          value={team}
-          onChange={setTeam}
-          options={["All teams", ...teamOptions]}
+          value={teamId}
+          onChange={(value) => changeFilter(setTeamId, value)}
+          options={[
+            { id: "all", label: "All teams" },
+            ...teamOptions.map((team) => ({ id: team.id, label: team.name })),
+          ]}
         />
         <FilterSelect
           value={market}
-          onChange={setMarket}
-          options={["All markets", ...marketOptions]}
+          onChange={(value) => changeFilter(setMarket, value)}
+          options={[
+            { id: "all", label: "All markets" },
+            ...marketOptions.map((item) => ({ id: item.id, label: item.name })),
+          ]}
         />
         <div className="ml-auto">
           <Segmented
             value={grain}
-            onChange={setGrain}
+            onChange={(value) => changeFilter(setGrain, value)}
             options={[
               { id: "daily", label: "Daily" },
               { id: "weekly", label: "Weekly" },
@@ -136,7 +172,7 @@ export function AttributionTab() {
             <div>
               <h2 className="text-[15px] font-semibold text-[#101828]">Installs over time</h2>
               <p className="text-[12px] text-[#667085]">
-                {grain === "daily" ? "Daily" : grain === "monthly" ? "Monthly" : "Weekly"} · {range}
+                {grain === "daily" ? "Daily" : grain === "monthly" ? "Monthly" : "Weekly"}
               </p>
             </div>
             <p className="text-[12px] text-[#667085]">Last bar is a partial week</p>
@@ -158,11 +194,11 @@ export function AttributionTab() {
             Ranked by
             <Segmented
               value={rankBy}
-              onChange={setRankBy}
+              onChange={(value) => changeFilter(setRankBy, value)}
               options={[
                 { id: "installs", label: "Installs" },
-                { id: "signups", label: "Sign-ups" },
-                { id: "orders", label: "First orders" },
+                { id: "sign_ups", label: "Sign-ups" },
+                { id: "first_orders", label: "First orders" },
               ]}
             />
           </div>
@@ -220,9 +256,29 @@ export function AttributionTab() {
             </tbody>
           </table>
         </div>
-        <p className="border-t border-[#E4E6EB] px-4 py-3 text-[12px] text-[#667085]">
-          Showing {ranked.length} reps
-        </p>
+        <div className="flex items-center justify-between border-t border-[#E4E6EB] px-4 py-3 text-[12px] text-[#667085]">
+          <p>
+            Showing {ranked.length} of {total} reps
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-50"
+              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= lastPage}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-50"
+              onClick={() => setPage((prev) => prev + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );
@@ -235,7 +291,7 @@ function FilterSelect({
 }: {
   value: string;
   onChange: (value: string) => void;
-  options: string[];
+  options: Array<{ id: string; label: string }>;
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
@@ -244,8 +300,8 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
-          <SelectItem key={option} value={option}>
-            {option}
+          <SelectItem key={option.id} value={option.id}>
+            {option.label}
           </SelectItem>
         ))}
       </SelectContent>

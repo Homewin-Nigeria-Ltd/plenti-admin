@@ -4,14 +4,17 @@ import {
   MOCK_ATTRIBUTION_ROWS,
   MOCK_REP_LINK_STATS,
   downloadBlob,
+  monthRange,
   num,
   pickString,
   teamNameOf,
+  toIsoDate,
   unwrapList,
 } from "@/components/sales/salesView";
 
 export type AttributionGrain = "daily" | "weekly" | "monthly";
-export type AttributionRankBy = "installs" | "signups" | "orders";
+export type AttributionRankBy = "installs" | "sign_ups" | "first_orders";
+export type AttributionDatePreset = "this_month" | "last_30";
 
 export type AttributionRow = {
   id: string;
@@ -34,6 +37,11 @@ export type AttributionFunnel = {
   firstOrders: number;
 };
 
+export type AttributionOption = {
+  id: string;
+  name: string;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -50,13 +58,18 @@ function pct(part: number, whole: number): number {
   return Math.round((part / whole) * 100);
 }
 
+function kpiCount(raw: unknown): number {
+  if (isRecord(raw)) return num(raw.count ?? raw.value);
+  return num(raw);
+}
+
 function mapRow(raw: unknown, index: number): AttributionRow {
   const record = isRecord(raw) ? raw : {};
-  const user = isRecord(record.user) ? record.user : {};
-  const clicks = num(record.clicks ?? record.link_clicks);
-  const installs = num(record.installs ?? record.app_installs);
-  const signups = num(record.signups ?? record.sign_ups);
-  const firstOrders = num(record.first_orders ?? record.first_order_count);
+  const user = isRecord(record.user) ? record.user : isRecord(record.rep) ? record.rep : {};
+  const clicks = kpiCount(record.clicks ?? record.link_clicks);
+  const installs = kpiCount(record.installs ?? record.app_installs);
+  const signups = kpiCount(record.signups ?? record.sign_ups);
+  const firstOrders = kpiCount(record.first_orders ?? record.first_order_count);
   return {
     id: String(record.id ?? user.id ?? index + 1),
     rank: num(record.rank, index + 1),
@@ -72,21 +85,87 @@ function mapRow(raw: unknown, index: number): AttributionRow {
   };
 }
 
-type AttributionQuery = {
-  period?: AttributionGrain;
+function mapOptions(raw: unknown): AttributionOption[] {
+  return unwrapList(raw)
+    .map((item) => {
+      if (typeof item === "string" && item.trim()) {
+        return { id: item, name: item };
+      }
+      const row = isRecord(item) ? item : {};
+      const id = pickString(row.id, row.value, row.slug);
+      const name = pickString(row.name, row.label, row.market, row.location);
+      if (!id && !name) return null;
+      return { id: id || name, name: name || id };
+    })
+    .filter((row): row is AttributionOption => row != null);
+}
+
+export function datesFromPreset(preset: AttributionDatePreset): {
+  start_date: string;
+  end_date: string;
+} {
+  if (preset === "last_30") {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(start.getDate() - 29);
+    return { start_date: toIsoDate(start), end_date: toIsoDate(end) };
+  }
+  const range = monthRange();
+  return { start_date: range.start, end_date: range.end };
+}
+
+export type AttributionQuery = {
+  startDate?: string;
+  endDate?: string;
+  datePreset?: AttributionDatePreset;
+  granularity?: AttributionGrain;
   rankBy?: AttributionRankBy;
-  team?: string;
+  repId?: string;
+  teamId?: string;
   market?: string;
-  range?: string;
+  page?: number;
+  perPage?: number;
 };
+
+export function attributionParams(
+  query: AttributionQuery = {},
+): Record<string, string> {
+  const dates = datesFromPreset(query.datePreset ?? "this_month");
+  const start = query.startDate || dates.start_date;
+  const end = query.endDate || dates.end_date;
+  const teamId = query.teamId && query.teamId !== "all" ? query.teamId : "all";
+  const repId = query.repId && query.repId !== "all" ? query.repId : "all";
+  const market =
+    query.market && query.market !== "all" && query.market !== "All markets"
+      ? query.market
+      : "all";
+  return {
+    start_date: start,
+    end_date: end,
+    rep_id: repId,
+    team_id: teamId,
+    market,
+    granularity: query.granularity ?? "weekly",
+    rank_by: query.rankBy ?? "installs",
+    per_page: String(query.perPage ?? 8),
+    page: String(query.page ?? 1),
+  };
+}
 
 interface AttributionStore {
   funnel: AttributionFunnel;
   trend: Array<{ label: string; value: number }>;
   rows: AttributionRow[];
-  teams: string[];
-  markets: string[];
+  teams: AttributionOption[];
+  markets: AttributionOption[];
+  reps: AttributionOption[];
   lastQuery: AttributionQuery;
+  pagination: {
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
+  } | null;
   loading: boolean;
   error: string | null;
   exporting: boolean;
@@ -105,70 +184,109 @@ export const useAttributionStore = create<AttributionStore>((set, get) => ({
   rows: [],
   teams: [],
   markets: [],
+  reps: [],
   lastQuery: {},
+  pagination: null,
   loading: false,
   error: null,
   exporting: false,
   fetchAttribution: async (params = {}) => {
-    set({ loading: true, error: null, lastQuery: params });
+    const merged = { ...get().lastQuery, ...params };
+    set({ loading: true, error: null, lastQuery: merged });
     try {
-      const query = new URLSearchParams();
-      if (params.period) query.set("period", params.period);
-      if (params.rankBy) query.set("rank_by", params.rankBy);
-      if (params.team && params.team !== "All teams") {
-        query.set("team", params.team);
-      }
-      if (params.market && params.market !== "All markets") {
-        query.set("market", params.market);
-      }
-      if (params.range && params.range !== "All reps") {
-        query.set("range", params.range);
-      }
-      const suffix = query.toString() ? `?${query.toString()}` : "";
-      const res = await api.get(`/api/admin/sales/attribution${suffix}`);
+      const query = new URLSearchParams(attributionParams(merged));
+      const res = await api.get(
+        `/api/admin/sales/attribution?${query.toString()}`,
+      );
       const payload = unwrapPayload(res.data);
       const funnelRaw = isRecord(payload.funnel)
         ? payload.funnel
         : isRecord(payload.kpis)
           ? payload.kpis
           : payload;
+      const steps = unwrapList(funnelRaw.steps);
+      const stepCount = (...keys: string[]) => {
+        const step = steps.find(
+          (item) => isRecord(item) && keys.includes(String(item.key)),
+        );
+        return isRecord(step) ? num(step.count) : 0;
+      };
       const trendRaw = unwrapList(
-        payload.trend ?? payload.daily ?? payload.weekly ?? payload.chart,
+        payload.trend ??
+          payload.activity ??
+          payload.activity_by_day ??
+          payload.daily ??
+          payload.weekly ??
+          payload.chart,
       );
-      const rowsRaw = unwrapList(
-        payload.leaderboard ?? payload.rows ?? payload.data,
-      );
-      const teams = unwrapList(payload.teams).map((item) =>
-        typeof item === "string"
-          ? item
-          : pickString(isRecord(item) ? item.name : ""),
-      );
-      const markets = unwrapList(
+      const rowsSource =
+        payload.leaderboard ?? payload.ranked ?? payload.rows ?? payload.data;
+      const rowsRaw = unwrapList(rowsSource);
+      const nested =
+        isRecord(payload.data) && !Array.isArray(payload.data)
+          ? payload.data
+          : payload;
+      const pageSource =
+        isRecord(rowsSource) && !Array.isArray(rowsSource)
+          ? rowsSource
+          : nested;
+      const nextTeams = mapOptions(payload.teams);
+      const nextMarkets = mapOptions(
         payload.markets ?? payload.market_locations,
-      ).map((item) =>
-        typeof item === "string"
-          ? item
-          : pickString(isRecord(item) ? item.name : ""),
       );
+      const nextReps = mapOptions(payload.reps ?? payload.sales_reps);
       set({
         funnel: {
-          clicks: num(funnelRaw.clicks ?? funnelRaw.link_clicks),
-          installs: num(funnelRaw.installs ?? funnelRaw.app_installs),
-          signups: num(funnelRaw.signups ?? funnelRaw.sign_ups),
-          firstOrders: num(
-            funnelRaw.first_orders ?? funnelRaw.first_order_count,
-          ),
+          clicks:
+            funnelRaw.clicks != null || funnelRaw.link_clicks != null
+              ? kpiCount(funnelRaw.clicks ?? funnelRaw.link_clicks)
+              : stepCount("clicks", "link_clicks"),
+          installs:
+            funnelRaw.installs != null || funnelRaw.app_installs != null
+              ? kpiCount(funnelRaw.installs ?? funnelRaw.app_installs)
+              : stepCount("installs", "app_installs"),
+          signups:
+            funnelRaw.signups != null || funnelRaw.sign_ups != null
+              ? kpiCount(funnelRaw.signups ?? funnelRaw.sign_ups)
+              : stepCount("signups", "sign_ups"),
+          firstOrders:
+            funnelRaw.first_orders != null
+              ? kpiCount(funnelRaw.first_orders)
+              : stepCount("first_orders"),
         },
         trend: trendRaw.map((item, index) => {
           const row = isRecord(item) ? item : {};
           return {
-            label: pickString(row.label, row.date, row.period) || `${index + 1}`,
-            value: num(row.value ?? row.installs ?? row.count),
+            label:
+              pickString(row.label, row.date, row.period, row.day, row.week) ||
+              `${index + 1}`,
+            value: num(row.value ?? row.installs ?? row.count ?? row.total),
           };
         }),
         rows: rowsRaw.map(mapRow),
-        teams: teams.filter(Boolean),
-        markets: markets.filter(Boolean),
+        teams: nextTeams.length ? nextTeams : get().teams,
+        markets: nextMarkets.length ? nextMarkets : get().markets,
+        reps: nextReps.length ? nextReps : get().reps,
+        pagination: {
+          current_page: num(
+            pageSource.current_page ??
+              nested.current_page ??
+              payload.current_page,
+            merged.page ?? 1,
+          ),
+          last_page: num(
+            pageSource.last_page ?? nested.last_page ?? payload.last_page,
+            1,
+          ),
+          total: num(
+            pageSource.total ?? nested.total ?? payload.total,
+            rowsRaw.length,
+          ),
+          per_page: num(
+            pageSource.per_page ?? nested.per_page ?? payload.per_page,
+            merged.perPage ?? 8,
+          ),
+        },
         loading: false,
       });
     } catch (error: unknown) {
@@ -177,7 +295,12 @@ export const useAttributionStore = create<AttributionStore>((set, get) => ({
           error instanceof Error
             ? error.message
             : "Failed to fetch attribution",
-        funnel: MOCK_REP_LINK_STATS,
+        funnel: {
+          clicks: MOCK_REP_LINK_STATS.clicks,
+          installs: MOCK_REP_LINK_STATS.installs,
+          signups: MOCK_REP_LINK_STATS.signups,
+          firstOrders: MOCK_REP_LINK_STATS.firstOrders,
+        },
         rows: MOCK_ATTRIBUTION_ROWS.map((row, index) => ({
           id: row.id,
           rank: index + 1,
@@ -197,6 +320,12 @@ export const useAttributionStore = create<AttributionStore>((set, get) => ({
           { label: "10 Nov", value: 71 },
           { label: "17 Nov", value: 64 },
         ],
+        pagination: {
+          current_page: 1,
+          last_page: 1,
+          total: MOCK_ATTRIBUTION_ROWS.length,
+          per_page: 8,
+        },
         loading: false,
       });
     }
@@ -204,16 +333,7 @@ export const useAttributionStore = create<AttributionStore>((set, get) => ({
   exportAttribution: async (params) => {
     set({ exporting: true });
     try {
-      const query = get().lastQuery;
-      const filters = params ?? {
-        ...(query.period ? { period: query.period } : {}),
-        ...(query.rankBy ? { rank_by: query.rankBy } : {}),
-        ...(query.team && query.team !== "All teams" ? { team: query.team } : {}),
-        ...(query.market && query.market !== "All markets"
-          ? { market: query.market }
-          : {}),
-        ...(query.range && query.range !== "All reps" ? { range: query.range } : {}),
-      };
+      const filters = params ?? attributionParams(get().lastQuery);
       const res = await api.get("/api/admin/sales/attribution/export", {
         params: filters,
         responseType: "blob",
