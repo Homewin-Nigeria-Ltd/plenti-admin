@@ -32,6 +32,28 @@ export function productMatchesListingFilter(
   return badge === "Out of stock";
 }
 
+export function productShopHref(product: Product): string | null {
+  const slug = product.slug?.trim() || String(product.id);
+  const base = (
+    process.env.NEXT_PUBLIC_SHOP_URL ||
+    process.env.NEXT_PUBLIC_STORE_URL ||
+    "https://plenti.ng"
+  ).replace(/\/$/, "");
+  if (!slug) return null;
+  return `${base}/products/${encodeURIComponent(slug)}`;
+}
+
+export function listingFilterToQuery(filter: ProductListingFilter): {
+  isActive?: 0 | 1;
+  includeInactive?: 0 | 1;
+  maxStock?: number;
+} {
+  if (filter === "published") return { isActive: 1 };
+  if (filter === "unpublished") return { isActive: 0 };
+  if (filter === "out_of_stock") return { includeInactive: 1, maxStock: 0 };
+  return { includeInactive: 1 };
+}
+
 export function productStockLabel(product: Product): {
   text: string;
   tone: "ok" | "warn" | "danger";

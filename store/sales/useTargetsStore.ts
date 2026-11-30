@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { unwrapItem, unwrapList } from "@/components/sales/salesView";
 
 export type PeriodType = "monthly" | "quarterly" | "yearly";
 
@@ -38,13 +39,16 @@ export interface SalesTarget {
 }
 
 export type CreateTargetPayload = {
-  user_id: number | number[];
+  user_id?: number | number[] | null;
   sales_team_id?: number | null;
   commission_type_id?: number | null;
   target_amount: number;
   period: PeriodType;
   start_date: string;
   end_date: string;
+  measure_by?: "sales_value" | "number_of_orders";
+  bonus_commission_rate?: number | null;
+  notify_by_sms?: boolean;
 };
 
 export type UpdateTargetPayload = Partial<CreateTargetPayload>;
@@ -71,6 +75,14 @@ interface TargetsParams {
   statusBadge?: string;
 }
 
+export type AssignOptions = {
+  teams?: any[];
+  members?: any[];
+  users?: any[];
+  reps?: any[];
+  [key: string]: any;
+};
+
 interface TargetsStore {
   targets: SalesTarget[];
   loading: boolean;
@@ -79,7 +91,13 @@ interface TargetsStore {
   error: string | null;
   pagination: SalesTargetsResponse["data"] | null;
   requestKey: string | null;
+  selectedTarget: SalesTarget | null;
+  assignOptions: AssignOptions | null;
+  targetsLeaderboard: any[];
   fetchTargets: (params?: TargetsParams) => Promise<void>;
+  fetchTarget: (id: number) => Promise<SalesTarget | null>;
+  fetchAssignOptions: () => Promise<void>;
+  fetchTargetsLeaderboard: (period?: string) => Promise<void>;
   createTarget: (payload: CreateTargetPayload) => Promise<boolean>;
   updateTarget: (id: number, payload: UpdateTargetPayload) => Promise<boolean>;
   deleteTarget: (id: number) => Promise<boolean>;
@@ -104,6 +122,9 @@ export const useTargetsStore = create<TargetsStore>((set, get) => ({
   error: null,
   pagination: null,
   requestKey: null,
+  selectedTarget: null,
+  assignOptions: null,
+  targetsLeaderboard: [],
   fetchTargets: async (params = {}) => {
     const {
       page = 1,
@@ -150,6 +171,41 @@ export const useTargetsStore = create<TargetsStore>((set, get) => ({
         error: error?.message || "Failed to fetch sales targets",
         loading: false,
       });
+    }
+  },
+  fetchTarget: async (id: number) => {
+    try {
+      const res = await api.get(`/api/admin/sales/targets/${id}`);
+      const target = unwrapItem<SalesTarget>(res.data);
+      set({ selectedTarget: target });
+      return target;
+    } catch {
+      return null;
+    }
+  },
+  fetchAssignOptions: async () => {
+    try {
+      const res = await api.get("/api/admin/sales/targets/assign-options");
+      const raw = res.data?.data ?? res.data;
+      set({
+        assignOptions:
+          raw && typeof raw === "object" && !Array.isArray(raw)
+            ? raw
+            : { members: unwrapList(res.data) },
+      });
+    } catch {
+      set({ assignOptions: null });
+    }
+  },
+  fetchTargetsLeaderboard: async (period) => {
+    try {
+      const query = new URLSearchParams();
+      if (period) query.set("period", period);
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      const res = await api.get(`/api/admin/sales/targets/leaderboard${suffix}`);
+      set({ targetsLeaderboard: unwrapList(res.data) });
+    } catch {
+      set({ targetsLeaderboard: [] });
     }
   },
   createTarget: async (payload: CreateTargetPayload) => {

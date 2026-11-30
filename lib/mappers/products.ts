@@ -172,6 +172,7 @@ export function mapAdminProductsToUi(
       imageUrl,
       images,
       sku: typeof p.sku === "string" && p.sku.trim() ? p.sku.trim() : null,
+      slug: typeof p.slug === "string" && p.slug.trim() ? p.slug.trim() : null,
       seller: sellerName?.trim() || "Plenti",
       warehouseName:
         p.warehouse?.name?.trim() || p.warehouse_name?.trim() || "Abuja North",

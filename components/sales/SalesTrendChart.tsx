@@ -9,7 +9,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSalesStore } from "@/store/useSalesStore";
+import { useSalesStore } from "@/store/sales/useSalesStore";
 import type { SalesTrendData, TimePeriod } from "@/types/sales";
 import { formatLargeAmount } from "@/lib/formatAmount";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -22,7 +22,7 @@ interface SalesTrendChartProps {
 const chartConfig = {
   value: {
     label: "Sales",
-    color: "#0B1E66",
+    color: "var(--primary)",
   },
 };
 
@@ -127,7 +127,7 @@ export default function SalesTrendChart({
 
         <div className="flex items-center gap-3">
           {/* <select
-            className="h-9 rounded-full border border-[#EAECF0] bg-white px-3 text-sm text-[#0B1E66]"
+            className="h-9 rounded-full border border-[#EAECF0] bg-white px-3 text-sm text-primary"
             value={selectedYear ?? ""}
             onChange={(e) => {
               const year = e.target.value;
@@ -151,7 +151,7 @@ export default function SalesTrendChart({
                   onClick={() => setSelectedPeriod(period)}
                   className={
                     active
-                      ? "rounded-full bg-white shadow-sm px-4 py-1.5 text-[#0B1E66] text-sm font-medium transition-all"
+                      ? "rounded-full bg-white shadow-sm px-4 py-1.5 text-primary text-sm font-medium transition-all"
                       : "rounded-full px-4 py-1.5 text-[#9198AD] text-sm font-medium transition-all hover:text-[#667085]"
                   }
                 >
@@ -184,8 +184,8 @@ export default function SalesTrendChart({
           >
             <defs>
               <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#0B1E66" stopOpacity={0.1} />
-                <stop offset="95%" stopColor="#0B1E66" stopOpacity={0} />
+                <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.1} />
+                <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid
@@ -209,10 +209,10 @@ export default function SalesTrendChart({
             <Area
               type="linear"
               dataKey="value"
-              stroke="#0B1E66"
+              stroke="var(--primary)"
               strokeWidth={2}
               fill="url(#colorValue)"
-              dot={{ fill: "#0B1E66", r: 4 }}
+              dot={{ fill: "var(--primary)", r: 4 }}
               activeDot={{ r: 6 }}
             />
           </AreaChart>

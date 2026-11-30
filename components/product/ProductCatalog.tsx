@@ -20,7 +20,7 @@ import {
   FALLBACK_PUBLISHED_COUNT,
   FALLBACK_UNPUBLISHED_COUNT,
   FALLBACK_VENDOR_PENDING,
-  productMatchesListingFilter,
+  listingFilterToQuery,
   type ProductListingFilter,
 } from "./productManagementView";
 
@@ -31,11 +31,14 @@ export default function ProductCatalog() {
     loadingProducts,
     fetchProducts,
     fetchCategories,
+    fetchProductStatistics,
     categoriesTree,
     currentPage,
     lastPage,
     totalItems,
     perPage,
+    statistics,
+    loadingStatistics,
   } = useProductStore();
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<
     number | null
@@ -64,7 +67,8 @@ export default function ProductCatalog() {
   React.useEffect(() => {
     if (!canViewProducts) return;
     fetchCategories();
-  }, [fetchCategories, canViewProducts]);
+    void fetchProductStatistics();
+  }, [fetchCategories, fetchProductStatistics, canViewProducts]);
 
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat("en-NG", {
@@ -73,14 +77,20 @@ export default function ProductCatalog() {
       minimumFractionDigits: 0,
     }).format(n);
 
-  React.useEffect(() => {
-    if (!canViewProducts) return;
-    fetchProducts({
-      page: 1,
+  const listQuery = React.useMemo(
+    () => ({
       categoryId: selectedCategoryId,
       search: debouncedSearch,
-    });
-  }, [fetchProducts, selectedCategoryId, debouncedSearch, canViewProducts]);
+      perPage: 20,
+      ...listingFilterToQuery(listingFilter),
+    }),
+    [selectedCategoryId, debouncedSearch, listingFilter],
+  );
+
+  React.useEffect(() => {
+    if (!canViewProducts) return;
+    fetchProducts({ page: 1, ...listQuery });
+  }, [fetchProducts, listQuery, canViewProducts]);
 
   const handleSelectedChange = React.useCallback(
     (productId: number, checked: boolean) => {
@@ -117,25 +127,42 @@ export default function ProductCatalog() {
   );
 
   const visibleProducts = React.useMemo(() => {
+    if (sellerFilter === "all") return products;
     return products.filter((product) => {
-      if (!productMatchesListingFilter(product, listingFilter)) return false;
-      if (sellerFilter !== "all") {
-        const seller = (product.seller ?? "Plenti").toLowerCase();
-        if (seller !== sellerFilter.toLowerCase()) return false;
-      }
-      return true;
+      const seller = (product.seller ?? "Plenti").toLowerCase();
+      return seller === sellerFilter.toLowerCase();
     });
-  }, [products, listingFilter, sellerFilter]);
+  }, [products, sellerFilter]);
 
-  const productCountLabel = loadingProducts
+  const statsLoading = loadingStatistics && !statistics;
+  const productCountLabel = statsLoading
     ? "-"
-    : totalItems.toLocaleString("en-US");
-  const publishedLabel = loadingProducts
+    : Number(
+        statistics?.total ?? totalItems,
+      ).toLocaleString("en-US");
+  const publishedLabel = statsLoading
     ? "-"
-    : FALLBACK_PUBLISHED_COUNT.toLocaleString("en-US");
-  const unpublishedLabel = loadingProducts
+    : Number(
+        statistics?.published ?? FALLBACK_PUBLISHED_COUNT,
+      ).toLocaleString("en-US");
+  const unpublishedLabel = statsLoading
     ? "-"
-    : FALLBACK_UNPUBLISHED_COUNT.toLocaleString("en-US");
+    : Number(
+        statistics?.unpublished ?? FALLBACK_UNPUBLISHED_COUNT,
+      ).toLocaleString("en-US");
+  const allCount = statistics?.total ?? totalItems;
+  const categoryCountById = React.useMemo(() => {
+    const map = new Map<number, number>();
+    for (const row of statistics?.categories ?? []) {
+      const count = Number(
+        row.products_count ?? row.count ?? row.total,
+      );
+      if (Number.isFinite(row.id) && Number.isFinite(count)) {
+        map.set(row.id, count);
+      }
+    }
+    return map;
+  }, [statistics]);
 
   const toggleListingFilter = (value: ProductListingFilter) => {
     setListingFilter((prev) => (prev === value ? "all" : value));
@@ -146,8 +173,7 @@ export default function ProductCatalog() {
     setLoadingMore(true);
     await fetchProducts({
       page: currentPage + 1,
-      categoryId: selectedCategoryId,
-      search: debouncedSearch,
+      ...listQuery,
       append: true,
     });
     setLoadingMore(false);
@@ -249,11 +275,12 @@ export default function ProductCatalog() {
                       : "text-[#98A2B3]",
                   )}
                 >
-                  {loadingProducts ? "-" : totalItems.toLocaleString("en-US")}
+                  {statsLoading ? "-" : Number(allCount).toLocaleString("en-US")}
                 </span>
               </button>
               {parentCategories.map((category) => {
                 const active = selectedCategoryId === category.id;
+                const count = categoryCountById.get(category.id);
                 return (
                   <button
                     key={category.id}
@@ -267,6 +294,25 @@ export default function ProductCatalog() {
                     )}
                   >
                     {category.name}
+                    {statsLoading ? (
+                      <span
+                        className={cn(
+                          "text-[12px]",
+                          active ? "text-white/80" : "text-[#98A2B3]",
+                        )}
+                      >
+                        -
+                      </span>
+                    ) : count != null ? (
+                      <span
+                        className={cn(
+                          "text-[12px]",
+                          active ? "text-white/80" : "text-[#98A2B3]",
+                        )}
+                      >
+                        {count.toLocaleString("en-US")}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}

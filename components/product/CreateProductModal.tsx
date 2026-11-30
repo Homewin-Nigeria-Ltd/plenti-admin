@@ -121,8 +121,7 @@ export function CreateProductModal({
   };
 
   const submitProduct = async (mode: "draft" | "publish") => {
-    const resolvedCategoryId = subCategoryId ?? categoryId;
-    if (!resolvedCategoryId) {
+    if (!categoryId) {
       toast.error("Please select a category");
       return;
     }
@@ -152,24 +151,20 @@ export function CreateProductModal({
     }
 
     const compareAtValue = Number(compareAt);
-    let discount = 0;
     if (compareAt.trim() !== "") {
       if (!Number.isFinite(compareAtValue) || compareAtValue <= 0) {
         toast.error("Please enter a valid compare-at price");
         return;
       }
-      if (compareAtValue > price) {
-        discount = Math.round((1 - price / compareAtValue) * 100);
-      }
-    }
-
-    const warehouseId = selectedWarehouseId ?? warehouses[0]?.id ?? null;
-    if (!warehouseId) {
-      toast.error("Please select a warehouse");
-      return;
     }
 
     const isActive = mode === "publish" && visibility === "publish";
+    const specifications = specs
+      .map((row) => ({
+        name: row.key.trim(),
+        value: row.value.trim(),
+      }))
+      .filter((row) => row.name && row.value);
 
     setUploadingImage(true);
     const uploadResult = await uploadImages(selectedFiles, "product");
@@ -181,22 +176,23 @@ export function CreateProductModal({
     }
 
     const ok = await createProduct({
-      name: productName.trim(),
-      description: description.trim(),
-      price,
-      stock: 0,
-      category_id: resolvedCategoryId,
-      is_active: isActive,
       image_urls: uploadResult.urls,
-      bulk_tiers: [{ min_qty: 1, price }],
-      discount_percent: discount,
+      name: productName.trim(),
+      category_id: categoryId,
+      ...(subCategoryId != null ? { sub_category_id: subCategoryId } : {}),
+      ...(brand.trim() ? { brand: brand.trim() } : {}),
+      ...(modelName.trim() ? { pack_size: modelName.trim() } : {}),
+      ...(description.trim() ? { description: description.trim() } : {}),
+      ...(specifications.length ? { specifications } : {}),
+      selling_price: price,
+      ...(compareAt.trim() !== "" && Number.isFinite(compareAtValue)
+        ? { compare_at_price: compareAtValue }
+        : {}),
+      ...(sku.trim() ? { sku: sku.trim() } : {}),
+      ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
       ...(weightValue != null ? { weight: weightValue } : {}),
-      warehouses: [
-        {
-          warehouse_id: warehouseId,
-          quantity: 0,
-        },
-      ],
+      is_active: isActive,
+      stock: 0,
     });
 
     if (!ok) {
@@ -375,7 +371,14 @@ export function CreateProductModal({
                   </div>
                   <p className="text-xs text-[#98A2B3]">
                     Making categories? Categories and sub-categories are managed
-                    in System Config.
+                    under{" "}
+                    <a
+                      href="/product/categories"
+                      className="font-medium text-[#0B1E66] underline-offset-2 hover:underline"
+                    >
+                      Categories
+                    </a>
+                    .
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Brand" htmlFor="brand">

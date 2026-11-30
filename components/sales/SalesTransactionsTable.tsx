@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useSalesTransactionsStore } from "@/store/useSalesTransactionsStore";
+import { useSalesTransactionsStore } from "@/store/sales/useSalesTransactionsStore";
 import DataTable from "@/components/common/DataTable";
 import { useDebounce } from "use-debounce";
 import { PAGE_SIZE } from "@/lib/constant";

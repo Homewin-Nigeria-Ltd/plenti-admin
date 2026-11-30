@@ -45,23 +45,43 @@ export default function DeclineIncomingOrderModal({
     }
   }, [detail, open]);
 
-  if (!detail) return null;
-
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog
+      open={open && !!detail}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <DialogContent
         showCloseButton={false}
-        className="max-h-[90vh] overflow-y-auto w-[95vw] max-w-[520px] rounded-2xl p-0 gap-0"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        className="relative max-h-[90vh] overflow-y-auto w-[95vw] max-w-[520px] rounded-2xl p-0 gap-0"
       >
+        <button
+          type="button"
+          aria-label="Close"
+          disabled={submitting}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }}
+          className="absolute top-4 right-4 z-10 flex size-8 items-center justify-center rounded-full bg-[#F2F4F7] text-[#344054] hover:bg-[#EAECF0] disabled:opacity-60"
+        >
+          <X className="size-4" />
+        </button>
         <div className="px-5 pt-5 pb-4">
-          <span className="size-10 rounded-full bg-[#FEF3F2] text-[#D92D20] inline-flex items-center justify-center mb-3">
-            <X className="size-5" />
+          <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-[#FEF3F2] text-[#D92D20]">
+            <AlertTriangle className="size-5" />
           </span>
           <DialogTitle className="text-[18px] font-semibold text-[#101828]">
-            Decline order {detail.orderNumber}?
+            Decline order {detail?.orderNumber}?
           </DialogTitle>
           <DialogDescription className="text-[13px] text-[#667085] mt-1.5">
-            {detail.customerName} will get an SMS and an in-app message with your
+            {detail?.customerName} will get an SMS and an in-app message with your
             reason. This can&apos;t be undone.
           </DialogDescription>
         </div>
@@ -110,7 +130,7 @@ export default function DeclineIncomingOrderModal({
             />
           </div>
 
-          {detail.paid ? (
+          {detail?.paid ? (
             <div className="rounded-xl bg-[#FFFAEB] border border-[#FEDF89] px-3.5 py-3 text-[12px] text-[#B54708] flex items-start gap-2">
               <AlertTriangle className="size-4 mt-0.5 shrink-0" />
               <p>

@@ -12,7 +12,7 @@ import TeamMembersTable from "./TeamMembersTable";
 import { AssignTargetModal } from "./AssignTargetModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_SIZE } from "@/lib/constant";
-import { useTargetsStore } from "@/store/useTargetsStore";
+import { useTargetsStore } from "@/store/sales/useTargetsStore";
 
 type TabType = "overview" | "targets" | "team" | "leaderboard" | "commissions";
 type CommissionsSubTab = "withdrawal" | "myCommissions";
@@ -61,8 +61,8 @@ export default function SalesManagerContent() {
               }}
               className={`px-4 py-2 text-base font-medium rounded-[3px] transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
-                  ? "text-[#0B1E66] bg-[#E8EEFF]"
-                  : "text-[#808080] hover:text-[#0B1E66]"
+                  ? "text-primary bg-[#E8EEFF]"
+                  : "text-[#808080] hover:text-primary"
               }`}
             >
               {tab.label}
@@ -73,7 +73,7 @@ export default function SalesManagerContent() {
         {activeTab === "targets" && (
           <button
             onClick={() => setIsAssignTargetModalOpen(true)}
-            className="flex items-center justify-center gap-2 bg-[#0B1E66] text-white px-4 py-2.5 rounded-md hover:bg-[#0B1E66]/90 transition-colors w-full sm:w-auto shrink-0"
+            className="flex items-center justify-center gap-2 bg-primary text-white px-4 py-2.5 rounded-md hover:bg-primary/90 transition-colors w-full sm:w-auto shrink-0"
           >
             <Image
               src="/icons/sales/plus-icon.svg"
@@ -125,8 +125,8 @@ export default function SalesManagerContent() {
                 onClick={() => setCommissionsSubTab("withdrawal")}
                 className={`px-4 py-3 font-medium transition-colors whitespace-nowrap ${
                   commissionsSubTab === "withdrawal"
-                    ? "text-[#0B1E66] border-b-2 border-[#0B1E66]"
-                    : "text-[#808080] hover:text-[#0B1E66]"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-[#808080] hover:text-primary"
                 }`}
               >
                 Withdrawal Request
@@ -135,8 +135,8 @@ export default function SalesManagerContent() {
                 onClick={() => setCommissionsSubTab("myCommissions")}
                 className={`px-4 py-3 font-medium transition-colors whitespace-nowrap ${
                   commissionsSubTab === "myCommissions"
-                    ? "text-[#0B1E66] border-b-2 border-[#0B1E66]"
-                    : "text-[#808080] hover:text-[#0B1E66]"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-[#808080] hover:text-primary"
                 }`}
               >
                 My Commissions

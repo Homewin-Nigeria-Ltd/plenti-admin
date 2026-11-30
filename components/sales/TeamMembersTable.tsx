@@ -1,166 +1,282 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { Search } from "lucide-react";
 import { useDebounce } from "use-debounce";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import DataTable from "@/components/common/DataTable";
-import { useTeamMembersStore } from "@/store/useTeamMembersStore";
-import { format } from "date-fns";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { PAGE_SIZE } from "@/lib/constant";
-
-function StatusPill({ status }: { status: string }) {
-  const isActive = status.toLowerCase() === "active";
-  return (
-    <span
-      className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-        isActive ? "bg-[#E7F6EC] text-[#12B76A]" : "bg-gray-100 text-gray-600"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
+import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
+import { useSalesTeamsStore } from "@/store/sales/useSalesTeamsStore";
+import { SalesAvatar, StatusPill, TargetBar } from "./SalesPrimitives";
+import {
+  MOCK_MEMBER_EXTRAS,
+  MOCK_TEAM_NAMES,
+  formatNairaCompact,
+  num,
+  pct,
+  progressTone,
+  teamNameOf,
+} from "./salesView";
 
 export default function TeamMembersTable() {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [debouncedSearch] = useDebounce(search, 500);
+  const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(1);
-
-  const { teamMembers, loading, pagination, fetchTeamMembers } =
-    useTeamMembersStore();
+  const [teamFilter, setTeamFilter] = useState("all");
+  const {
+    teamMembers,
+    memberTeams,
+    membersMonth,
+    loading,
+    pagination,
+    fetchTeamMembers,
+  } = useTeamMembersStore();
+  const { teams, fetchTeams } = useSalesTeamsStore();
 
   useEffect(() => {
-    fetchTeamMembers(page, PAGE_SIZE, debouncedSearch);
+    void fetchTeams();
+  }, [fetchTeams]);
+
+  useEffect(() => {
+    void fetchTeamMembers(page, PAGE_SIZE, debouncedSearch);
   }, [page, debouncedSearch, fetchTeamMembers]);
 
-  const getInitials = (name: string) => {
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2);
-  };
+  const teamChips = memberTeams.length
+    ? memberTeams.map((t) => t.name)
+    : teams.length
+      ? teams.map((t) => t.name)
+      : [...MOCK_TEAM_NAMES];
 
-  const columns = [
-    { key: "dateCreated", label: "Date created", className: "min-w-[180px]" },
-    { key: "name", label: "Name", className: "min-w-[260px]" },
-    { key: "role", label: "Role", className: "min-w-[140px]" },
-    { key: "createdBy", label: "Created By", className: "min-w-[200px]" },
-    { key: "status", label: "Status", className: "min-w-[120px]" },
-  ];
+  const targetMonth =
+    membersMonth ||
+    teamMembers.find((member) => member.target?.month)?.target?.month ||
+    "November";
 
-  const rows = (Array.isArray(teamMembers) ? teamMembers : []).map(
-    (member) => ({
-      dateCreated: (
-        <span className="text-sm text-[#475467]">
-          {format(new Date(member.joined_date), "MMM dd, yyyy")}
-        </span>
-      ),
-      name: (
-        <div className="flex items-center gap-3">
-          <Avatar className="size-8">
-            <AvatarFallback className="bg-[#0B1E66] text-xs font-bold text-white">
-              {getInitials(member.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col">
-            <span className="text-sm font-medium text-[#101928]">
-              {member.name}
-            </span>
-            <span className="text-xs text-[#667085]">{member.email}</span>
-          </div>
-        </div>
-      ),
-      role: (
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-[#101928]">
-            {member.team_member_role ?? ""}
-          </span>
-          <span className="text-xs text-[#667085]">{member.department}</span>
-        </div>
-      ),
-      createdBy: (
-        <div className="flex items-center gap-3">
-          <Avatar className="size-8">
-            <AvatarFallback className="bg-[#0B1E66] text-xs font-bold text-white">
-              {getInitials(member?.created_by?.name || "")}
-            </AvatarFallback>
-          </Avatar>
-          <span className="text-sm font-medium text-[#101928]">
-            {member?.created_by?.name || ""}
-          </span>
-        </div>
-      ),
-      status: <StatusPill status={member.status} />,
-    }),
-  );
+  const rows = useMemo(() => {
+    return (Array.isArray(teamMembers) ? teamMembers : []).map((member, index) => {
+      const extra = MOCK_MEMBER_EXTRAS[index % MOCK_MEMBER_EXTRAS.length];
+      const team = teamNameOf(member, extra.team);
+      const targetBlock = member.target;
+      const target = targetBlock
+        ? num(targetBlock.target_amount)
+        : extra.target;
+      const achieved = targetBlock
+        ? num(targetBlock.achieved_amount)
+        : extra.achieved;
+      const progress = targetBlock
+        ? num(targetBlock.achievement_pct)
+        : pct(achieved, target);
+      const orders =
+        member.orders_count != null ? num(member.orders_count) : extra.orders;
+      const commission =
+        member.commission_amount != null
+          ? num(member.commission_amount)
+          : extra.commission;
+      const status = (member.status || extra.status) as string;
+      return {
+        id: member.id,
+        name: member.name,
+        avatarUrl: member.avatar_url,
+        team,
+        target,
+        achieved,
+        progress,
+        orders,
+        commission,
+        status,
+      };
+    });
+  }, [teamMembers]);
+
+  const visible = rows.filter((row) => {
+    if (teamFilter === "all") return true;
+    return row.team.toLowerCase().includes(teamFilter.toLowerCase());
+  });
+
+  const total = pagination?.total ?? visible.length;
+  const lastPage = pagination?.last_page
+    ? pagination.last_page
+    : pagination
+      ? Math.ceil(pagination.total / (pagination.per_page || PAGE_SIZE))
+      : 1;
 
   return (
-    <div className="space-y-4 rounded-xl bg-white">
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative max-w-md flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#98A2B3]" />
           <Input
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
             }}
-            placeholder="Search"
-            className="h-11 rounded-xl border-[#D0D5DD] pl-10 focus-visible:border-[#D0D5DD] focus-visible:ring-0"
+            placeholder="Search name or phone"
+            className="h-10 rounded-lg border-[#E4E6EB] bg-white pl-9 text-[13px] shadow-none focus-visible:ring-0"
           />
         </div>
-
-        {/* <button
-          type="button"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D0D5DD] text-[#667085]"
-        >
-          <SlidersHorizontal className="size-4" />
-        </button> */}
+        <div className="flex flex-wrap items-center gap-1">
+          <FilterChip
+            active={teamFilter === "all"}
+            onClick={() => setTeamFilter("all")}
+          >
+            All teams
+          </FilterChip>
+          {teamChips.map((name) => (
+            <FilterChip
+              key={name}
+              active={teamFilter === name}
+              onClick={() => setTeamFilter(name)}
+            >
+              {name}
+            </FilterChip>
+          ))}
+        </div>
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center">
-            <div className="mb-4 flex justify-center">
-              <div className="size-8 animate-spin rounded-full border-4 border-gray-200 border-t-[#0B1E66]"></div>
-            </div>
-            <p className="text-sm text-gray-500">Loading team members...</p>
+      <div className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+        {loading && rows.length === 0 ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <p className="p-10 text-center text-sm text-[#667085]">
+            No team members found
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] text-left">
+              <thead>
+                <tr className="border-b border-[#E4E6EB] text-[12px] font-medium text-[#667085]">
+                  <th className="px-4 py-3">Sales rep</th>
+                  <th className="px-4 py-3">Team</th>
+                  <th className="px-4 py-3">{targetMonth} target</th>
+                  <th className="px-4 py-3">Orders</th>
+                  <th className="px-4 py-3">Commission</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="cursor-pointer border-b border-[#F2F4F7] last:border-0 hover:bg-[#F9FAFB]"
+                    onClick={() => router.push(`/sales/team-members/${row.id}`)}
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <SalesAvatar name={row.name} src={row.avatarUrl} />
+                        <span className="text-[13px] font-medium text-[#101828]">
+                          {row.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.team}</td>
+                    <td className="px-4 py-3">
+                      <div className="min-w-44">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-[12px]">
+                          <span className="font-medium text-[#101828]">
+                            {formatNairaCompact(row.achieved)}
+                          </span>
+                          <span
+                            className={
+                              row.progress >= 100
+                                ? "font-medium text-[#027A48]"
+                                : "text-[#667085]"
+                            }
+                          >
+                            {row.progress}%
+                          </span>
+                        </div>
+                        <TargetBar
+                          pct={row.progress}
+                          color={
+                            row.progress >= 100
+                              ? "#12B76A"
+                              : progressTone(row.progress, "on_pace")
+                          }
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.orders}</td>
+                    <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">
+                      {formatNairaCompact(row.commission)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill
+                        label={row.status || "Active"}
+                        tone={
+                          row.status?.toLowerCase() === "active"
+                            ? "success"
+                            : "neutral"
+                        }
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-[13px] font-medium text-primary">
+                        View
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex items-center justify-between border-t border-[#E4E6EB] px-4 py-3 text-[12px] text-[#667085]">
+          <p>
+            Showing {visible.length} of {total} reps
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= lastPage}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg border border-[#E4E6EB] px-3 py-1.5 text-[13px] text-[#344054] disabled:opacity-40"
+            >
+              Next
+            </button>
           </div>
         </div>
-      ) : rows.length === 0 ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center">
-            <p className="text-sm text-gray-500">No team members found</p>
-          </div>
-        </div>
-      ) : (
-        <DataTable
-          columns={columns}
-          rows={rows}
-          page={page}
-          pageSize={PAGE_SIZE || 0}
-          total={pagination?.total || 0}
-          pageCount={
-            pagination?.total
-              ? Math.ceil(pagination.total / (pagination.per_page || PAGE_SIZE))
-              : 1
-          }
-          onPageChange={setPage}
-          onRowClick={(_, rowIndex) => {
-            const arr = Array.isArray(teamMembers) ? teamMembers : [];
-            const selectedMember = arr[rowIndex];
-            if (selectedMember) {
-              router.push(`/sales/team-members/${selectedMember.id}`);
-            }
-          }}
-        />
-      )}
+      </div>
     </div>
+  );
+}
+
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-lg px-3 py-1.5 text-[13px] font-medium",
+        active ? "bg-[#EEF4FF] text-primary" : "text-[#667085] hover:bg-[#F9FAFB]",
+      )}
+    >
+      {children}
+    </button>
   );
 }

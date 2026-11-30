@@ -22,20 +22,21 @@ export type PublicCategoriesResponse = {
 };
 
 export type CreateProductRequest = {
-  name: string;
-  description: string;
-  price: number;
-  stock: number;
-  category_id: number;
-  is_active: boolean;
   image_urls: string[];
-  bulk_tiers: ProductBulkTier[];
-  discount_percent?: number;
+  name: string;
+  category_id: number;
+  sub_category_id?: number | null;
+  brand?: string;
+  pack_size?: string;
+  description?: string;
+  specifications?: Array<{ name: string; value: string }>;
+  selling_price: number;
+  compare_at_price?: number;
+  sku?: string;
+  barcode?: string;
   weight?: number | null;
-  warehouses?: Array<{
-    warehouse_id: number;
-    quantity: number;
-  }>;
+  is_active: boolean;
+  stock?: number;
 };
 
 export type CreateProductResponse = {
@@ -104,6 +105,33 @@ export type UpdateProductResponse = {
   };
 };
 
+export type ProductListQuery = {
+  page?: number;
+  perPage?: number;
+  categoryId?: number | null;
+  search?: string;
+  isActive?: boolean | 0 | 1;
+  includeInactive?: boolean | 0 | 1;
+  maxStock?: number;
+  append?: boolean;
+};
+
+export type ProductStatisticsCategory = {
+  id: number;
+  name?: string;
+  count?: number;
+  products_count?: number;
+  total?: number;
+};
+
+export type ProductStatistics = {
+  total?: number;
+  published?: number;
+  unpublished?: number;
+  out_of_stock?: number;
+  categories?: ProductStatisticsCategory[];
+};
+
 export type ProductState = {
   products: Product[];
   loadingProducts: boolean;
@@ -124,25 +152,18 @@ export type ProductState = {
   perPage: number;
   categoryOptions: Array<{ id: number; name: string }>;
   categoriesTree: AdminCategory[];
-  lastQuery: {
-    page: number;
-    categoryId: number | null;
-    search: string;
-    append?: boolean;
-  };
+  lastQuery: ProductListQuery;
+  statistics: ProductStatistics | null;
+  loadingStatistics: boolean;
 
   fetchCategories: () => Promise<boolean>;
+  fetchProductStatistics: () => Promise<boolean>;
   createProduct: (payload: CreateProductRequest) => Promise<boolean>;
   updateProduct: (
     productId: string | number,
     patch: UpdateProductRequest
   ) => Promise<boolean>;
-  fetchProducts: (params?: {
-    page?: number;
-    categoryId?: number | null;
-    search?: string;
-    append?: boolean;
-  }) => Promise<boolean>;
+  fetchProducts: (params?: ProductListQuery) => Promise<boolean>;
 
   toggleProductStatus: (productId: string | number) => Promise<boolean>;
   deleteProduct: (productId: string | number) => Promise<boolean>;

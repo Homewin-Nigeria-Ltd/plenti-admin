@@ -223,7 +223,12 @@ export const useOrderStore = create<OrderState>((set) => ({
 
   fetchSingleOrders: async (id, options) => {
     const silent = options?.silent === true;
-    if (!silent) set({ loadingSingle: true });
+    if (!silent) {
+      set((state) => ({
+        loadingSingle: true,
+        singleOrder: state.singleOrder?.id === id ? state.singleOrder : null,
+      }));
+    }
     try {
       const { data: body } = await api.get<{ status?: string; data?: Order } | Order>(
         `${ORDERS_API.getOrder}/${id}`,

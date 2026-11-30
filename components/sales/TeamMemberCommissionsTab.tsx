@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import DataTable from "@/components/common/DataTable";
-import { useWithdrawalsStore } from "@/store/useWithdrawalsStore";
+import { useWithdrawalsStore } from "@/store/sales/useWithdrawalsStore";
 import { formatLargeAmount } from "@/lib/formatAmount";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -67,7 +67,7 @@ export default function TeamMemberCommissionsTab({
   useEffect(() => {
     if (typeof userId === "number") {
       void fetchCommissionStats(userId);
-      void fetchWithdrawals(1, 10, userId);
+      void fetchWithdrawals({ page: 1, perPage: 10, userId });
     }
   }, [userId, fetchWithdrawals, fetchCommissionStats]);
 
@@ -188,7 +188,7 @@ export default function TeamMemberCommissionsTab({
   return (
     <div className="space-y-5">
       {statsLoading && !commissionStats ? (
-        <div className="relative overflow-hidden rounded-xl bg-[#0B1E66] p-8">
+        <div className="relative overflow-hidden rounded-xl bg-primary p-8">
           <div className="grid gap-8 md:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-24 w-full rounded bg-white/10" />
@@ -196,7 +196,7 @@ export default function TeamMemberCommissionsTab({
           </div>
         </div>
       ) : (
-        <div className="relative overflow-hidden rounded-xl bg-[#0B1E66] p-8">
+        <div className="relative overflow-hidden rounded-xl bg-primary p-8">
           <div className="pointer-events-none absolute -right-10 -top-14 size-56 rounded-full bg-white/10" />
           <div className="pointer-events-none absolute right-12 -top-8 size-40 rounded-full bg-white/10" />
 

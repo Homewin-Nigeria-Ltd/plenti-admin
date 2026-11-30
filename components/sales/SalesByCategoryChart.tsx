@@ -37,7 +37,7 @@ export default function SalesByCategoryChart({
   return (
     <div className="rounded-[25px] border border-[#EAECF0] bg-white p-6">
       <div className="mb-4">
-        <h3 className="text-[25px] font-semibold text-[#0B1E66] leading-tight">
+        <h3 className="text-[25px] font-semibold text-primary leading-tight">
           Sales by Category
         </h3>
         <p className="text-[15px] text-[#808080]">Based on the user purchase</p>
@@ -90,7 +90,7 @@ export default function SalesByCategoryChart({
                   {item.name}
                 </span>
               </div>
-              <span className="text-[23px] font-bold text-[#0B1E66]">
+              <span className="text-[23px] font-bold text-primary">
                 {item.percentage}%
               </span>
             </div>

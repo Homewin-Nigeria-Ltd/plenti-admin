@@ -142,7 +142,7 @@ export default function Sidebar({
           )}
         >
           {collapsed ? (
-            <div className="size-8 rounded-lg bg-[#0B1E66] text-white flex items-center justify-center text-xs font-semibold">
+            <div className="size-8 rounded-lg bg-primary text-white flex items-center justify-center text-xs font-semibold">
               P
             </div>
           ) : (

@@ -1,19 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
 import Image from "next/image";
 import type { Product } from "@/data/products";
-import { Pencil } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EditProductModal } from "./EditProductModal";
 import { DeleteProductModal } from "./DeleteProductModal";
+import { ProductActionsMenu } from "./ProductActionsMenu";
 import { UnpublishProductModal } from "./UnpublishProductModal";
 import { toast } from "sonner";
 import { resolveCategoryLabels } from "@/lib/mappers/categories";
@@ -126,7 +119,6 @@ export default function ProductTable({
                 productDisplayImages(product)[0] ?? product.imageUrl;
               const badge = productListingBadge(product);
               const stock = productStockLabel(product);
-              const isActive = product.status !== "Unavailable";
 
               return (
                 <tr
@@ -194,67 +186,28 @@ export default function ProductTable({
                     {productUpdatedLabel(product)}
                   </td>
                   <td className="px-3 py-3 text-right">
-                    {canEditProducts ||
-                    canDeleteProducts ||
-                    canPublishProducts ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-[#667085]"
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="border-0">
-                          {canEditProducts && (
-                            <DropdownMenuItem
-                              className="text-[#0B1E66]"
-                              onClick={() => {
-                                setSelectedProduct(product);
-                                setIsEditModalOpen(true);
-                              }}
-                            >
-                              Edit
-                            </DropdownMenuItem>
-                          )}
-                          {canPublishProducts && (
-                            <DropdownMenuItem
-                              disabled={!!togglingStatusById[String(product.id)]}
-                              className={
-                                isActive ? "text-[#DD900D]" : "text-[#0F973D]"
-                              }
-                              onClick={async () => {
-                                if (isActive) {
-                                  setProductToUnpublish(product);
-                                  return;
-                                }
-                                const ok = await toggleProductStatus(product.id);
-                                if (ok) toast.success("Product published");
-                                else
-                                  toast.error("Failed to update product status");
-                              }}
-                            >
-                              {isActive ? "Unpublish" : "Publish"}
-                            </DropdownMenuItem>
-                          )}
-                          {canDeleteProducts && (
-                            <DropdownMenuItem
-                              className="text-red-500"
-                              onClick={() => {
-                                setProductToDelete(product);
-                                setIsDeleteModalOpen(true);
-                              }}
-                            >
-                              Delete
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <span className="text-[#98A2B3]">-</span>
-                    )}
+                    <ProductActionsMenu
+                      product={product}
+                      canEditProducts={canEditProducts}
+                      canDeleteProducts={canDeleteProducts}
+                      canPublishProducts={canPublishProducts}
+                      isPublishing={!!togglingStatusById[String(product.id)]}
+                      triggerClassName="bg-transparent shadow-none"
+                      onEdit={() => {
+                        setSelectedProduct(product);
+                        setIsEditModalOpen(true);
+                      }}
+                      onUnpublish={() => setProductToUnpublish(product)}
+                      onPublish={async () => {
+                        const ok = await toggleProductStatus(product.id);
+                        if (ok) toast.success("Product published");
+                        else toast.error("Failed to update product status");
+                      }}
+                      onDelete={() => {
+                        setProductToDelete(product);
+                        setIsDeleteModalOpen(true);
+                      }}
+                    />
                   </td>
                 </tr>
               );

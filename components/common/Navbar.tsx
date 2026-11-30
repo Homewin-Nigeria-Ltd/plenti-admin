@@ -46,10 +46,15 @@ const Navbar = ({ onMenuClick }: NavbarProps) => {
   const account = useAccountStore((state) => state.account);
   const segments = pathname.split("/").filter(Boolean);
   const section = segments[0] || "dashboard";
-  const matchedLink = links.find((l) => {
-    const path = l.href.split("?")[0];
-    return pathname === path || pathname.startsWith(`${path}/`);
-  });
+  const matchedLink = [...links]
+    .sort(
+      (a, b) =>
+        b.href.split("?")[0].length - a.href.split("?")[0].length,
+    )
+    .find((l) => {
+      const path = l.href.split("?")[0];
+      return pathname === path || pathname.startsWith(`${path}/`);
+    });
   const isSingleUserPage =
     pathname.startsWith("/user/") && pathname !== "/user";
   const isRiderSection = pathname === "/rider" || pathname.startsWith("/rider/");

@@ -11,7 +11,7 @@ import Select, {
   type MultiValueRemoveProps,
   type OptionProps,
 } from "react-select";
-import { useTeamMembersStore } from "@/store/useTeamMembersStore";
+import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 
 export type TeamMemberOption = {
   value: string;
@@ -59,7 +59,7 @@ function TeamMemberOptionRow(props: OptionProps<TeamMemberOption, true>) {
           <span className="text-[15px] text-[#1D2939]">{data.label}</span>
         </div>
 
-        {isSelected && <Check className="size-5 text-[#0B1E66]" />}
+        {isSelected && <Check className="size-5 text-primary" />}
       </div>
     </components.Option>
   );

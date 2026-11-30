@@ -67,8 +67,8 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8 bg-[#0B1E66]">
-                      <AvatarFallback className="bg-[#0B1E66] text-white text-[15px] font-semibold">
+                    <Avatar className="h-8 w-8 bg-primary">
+                      <AvatarFallback className="bg-primary text-white text-[15px] font-semibold">
                         {order.customerInitial}
                       </AvatarFallback>
                     </Avatar>
