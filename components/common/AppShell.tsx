@@ -46,7 +46,15 @@ export default function AppShell({
             pathname === "/dashboard" ||
             pathname.startsWith("/dashboard/") ||
             pathname === "/order" ||
-            pathname.startsWith("/order/")
+            pathname.startsWith("/order/") ||
+            pathname === "/configuration" ||
+            pathname.startsWith("/configuration/") ||
+            pathname === "/inventory" ||
+            pathname.startsWith("/inventory/") ||
+            pathname === "/marketing" ||
+            pathname.startsWith("/marketing/") ||
+            pathname === "/finance" ||
+            pathname.startsWith("/finance/")
               ? "bg-[#F7F8FA]"
               : "bg-white",
           )}

@@ -17,7 +17,14 @@ export const INVENTORY_API = {
   auditLog: "/api/admin/inventory/audit-log",
   lowStockAlerts: "/api/admin/inventory/low-stock-alerts",
   restockRecommendations: "/api/admin/restock-recommendations",
+  suppliers: "/api/admin/inventory/suppliers",
+  stockByWarehouse: "/api/admin/inventory/stock-by-warehouse",
+  newStock: "/api/admin/inventory/new-stock",
 } as const;
+
+export function inventorySupplierPath(id: string | number): string {
+  return `/api/admin/inventory/suppliers/${id}`;
+}
 
 export function inventoryTransferApprovePath(transferId: number | string): string {
   return `/api/admin/inventory/transfer/${transferId}/approve`;

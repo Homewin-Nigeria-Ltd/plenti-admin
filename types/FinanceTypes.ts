@@ -12,7 +12,10 @@ export type RefundFilter =
   | "all"
   | "awaiting-approval"
   | "awaiting-processing"
-  | "rejected";
+  | "rejected"
+  | "waiting"
+  | "approved"
+  | "paid";
 
 export type RefundMetrics = {
   awaiting_approval: number;
@@ -20,18 +23,26 @@ export type RefundMetrics = {
   approved: number;
   rejected: number;
   total: number;
+  total_refunded: number;
+  pending_count: number;
+  approved_count: number;
+  rejected_count: number;
 };
 
 export type Refund = {
   id: number | string;
   refundId: number | string;
   orderId?: string;
+  order_key?: string;
   customerName: string;
   customerEmail: string;
   amount: number;
   status: string;
   reason?: string;
   requestedAt?: string;
+  requested_by?: string;
+  refund_method?: string;
+  agreement_id?: number;
 };
 
 export type RefundDetail = {
@@ -158,6 +169,108 @@ export type FinanceOverview = {
   transactionPagination: TransactionPagination | null;
 };
 
+export type RefundOrderItem = {
+  id: number;
+  name: string;
+  amount: number;
+  kind?: string;
+  quantity?: number;
+};
+
+export type RefundOrderHit = {
+  id: number;
+  order_key: string;
+  total: number;
+  customer_name: string;
+  payment_method?: string;
+  payment_reference?: string;
+  card_last4?: string;
+  status?: string;
+  paid_at?: string;
+  ticket?: string;
+  items?: RefundOrderItem[];
+};
+
+export type RefundOrderDetail = {
+  order_id: number;
+  order_key: string;
+  refundable_amount: number;
+  customer_name?: string;
+  status?: string;
+  payment_method?: string;
+  payment_reference?: string;
+  card_last4?: string;
+  paid_at?: string;
+  ticket?: string;
+  existing_refunds: unknown[];
+  items?: RefundOrderItem[];
+};
+
+export type VendorSettlement = {
+  id: number;
+  vendor_id: number;
+  vendor_name: string;
+  amount: number;
+  status: string;
+  sales?: number;
+  commission?: number;
+  refunds?: number;
+  net?: number;
+  reference?: string;
+  reconciled?: string;
+  bank_name?: string;
+  account_number?: string;
+};
+
+export type VendorSettlementMetrics = {
+  total_settled: number;
+  pending_amount: number;
+  failed_count: number;
+  on_hold_amount?: number;
+};
+
+export type FinanceVendor = {
+  id: number;
+  name: string;
+  bank_name: string;
+  bank_code?: string;
+  account_number: string;
+  account_name?: string;
+  account_verified: boolean;
+};
+
+export type FinanceBank = {
+  code: string;
+  name: string;
+};
+
+export type PayLaterAgreement = {
+  id: number;
+  agreement_code: string;
+  customer_name: string;
+  total_amount: number;
+  installment_count: number;
+  status: string;
+  order_key?: string;
+  seller_name?: string;
+  commission?: number;
+  to_seller?: number;
+  delivered_at?: string;
+};
+
+export type PayLaterOverview = {
+  total_agreements: number;
+  active_agreements: number;
+  default_rate: number;
+  total_disbursed: number;
+};
+
+export type FinancePagination = {
+  page: number;
+  per_page: number;
+  total: number;
+};
+
 export type FinanceState = {
   /** Refunds list */
   refunds: Refund[];
@@ -182,6 +295,27 @@ export type FinanceState = {
   transactionsError: string | null;
   exportingTransactions: boolean;
 
+  refundOrders: RefundOrderHit[];
+  refundOrderDetail: RefundOrderDetail | null;
+  creatingRefund: boolean;
+  exportingRefunds: boolean;
+
+  settlements: VendorSettlement[];
+  settlementMetrics: VendorSettlementMetrics | null;
+  settlementPagination: FinancePagination | null;
+  loadingSettlements: boolean;
+  settlementActing: boolean;
+
+  vendors: FinanceVendor[];
+  banks: FinanceBank[];
+  loadingVendors: boolean;
+
+  payLaterAgreements: PayLaterAgreement[];
+  payLaterOverview: PayLaterOverview | null;
+  payLaterPagination: FinancePagination | null;
+  loadingPayLater: boolean;
+  payLaterActing: boolean;
+
   fetchRefunds: (
     page?: number,
     pageSize?: number,
@@ -190,12 +324,78 @@ export type FinanceState = {
   ) => Promise<boolean>;
   fetchRefundMetrics: () => Promise<boolean>;
   fetchRefundDetail: (id: number | string) => Promise<RefundDetail | null>;
-  approveRefund: (id: number | string) => Promise<boolean>;
+  approveRefund: (id: number | string, notes?: string) => Promise<boolean>;
   rejectRefund: (id: number | string, reason: string) => Promise<boolean>;
   markRefundProcessed: (id: number | string) => Promise<boolean>;
+  processRefund: (id: number | string, channel?: string) => Promise<boolean>;
+  createRefund: (payload: {
+    order_id: number;
+    amount: number;
+    reason: string;
+    refund_method: string;
+  }) => Promise<boolean>;
+  searchRefundOrders: (q: string) => Promise<RefundOrderHit[]>;
+  fetchRefundOrder: (orderKey: string) => Promise<RefundOrderDetail | null>;
+  exportRefunds: (params?: {
+    status?: string;
+    from?: string;
+    to?: string;
+    format?: string;
+  }) => Promise<boolean>;
+  updateRefundStatus: (
+    id: number | string,
+    status: string,
+    notes?: string,
+  ) => Promise<boolean>;
   fetchFinanceOverview: (
     filter?: "month" | "week" | "year"
   ) => Promise<boolean>;
   fetchTransactions: (page?: number, pageSize?: number) => Promise<boolean>;
   exportTransactions: () => Promise<boolean>;
+
+  fetchSettlements: (extra?: {
+    status?: string;
+    vendor_id?: number;
+    page?: number;
+    search?: string;
+  }) => Promise<boolean>;
+  fetchSettlementMetrics: () => Promise<boolean>;
+  createSettlement: (payload: {
+    vendor_id: number;
+    amount: number;
+    notes?: string;
+  }) => Promise<boolean>;
+  approveSettlement: (id: number | string, notes?: string) => Promise<boolean>;
+  rejectSettlement: (id: number | string, reason: string) => Promise<boolean>;
+  retrySettlement: (id: number | string, notes?: string) => Promise<boolean>;
+  processSettlement: (id: number | string, gateway?: string) => Promise<boolean>;
+  reconcileSettlement: (
+    id: number | string,
+    payload: { reference: string; settled_amount: number },
+  ) => Promise<boolean>;
+  fetchVendors: (search?: string) => Promise<boolean>;
+  fetchBanks: () => Promise<boolean>;
+  validateVendorAccount: (
+    vendorId: number | string,
+    payload: { bank_code: string; account_number: string },
+  ) => Promise<{ valid: boolean; account_name?: string } | null>;
+  updateVendor: (
+    vendorId: number | string,
+    payload: { bank_code?: string; account_number?: string; account_name?: string },
+  ) => Promise<boolean>;
+
+  fetchPayLaterAgreements: (extra?: {
+    status?: string;
+    search?: string;
+    page?: number;
+  }) => Promise<boolean>;
+  fetchPayLaterOverview: () => Promise<boolean>;
+  resolvePayLaterInvoice: (
+    id: number | string,
+    payload: { invoice_id?: number; resolution: string; notes?: string },
+  ) => Promise<boolean>;
+  requestPayLaterPlanChange: (
+    id: number | string,
+    payload: { new_installment_count: number; reason: string },
+  ) => Promise<boolean>;
 };

@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -270,9 +269,7 @@ export default function CategoryContent({
                     </td>
                   ) : (
                     <td className="px-4 py-3 text-[13px] text-[#344054]">
-                      {row.commission_rate == null
-                        ? "-"
-                        : `${row.commission_rate}%`}
+                      -
                     </td>
                   )}
                   <td className="px-4 py-3 text-[13px] text-[#667085]">
@@ -282,59 +279,57 @@ export default function CategoryContent({
                     {formatDate(row.created_at)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {canEditProducts || canDeleteProducts ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="size-7 bg-transparent shadow-none"
-                            aria-label={`Actions for ${row.name}`}
-                          >
-                            <Ellipsis className="size-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          className="w-44 rounded-xl border border-[#EAECF0] bg-white p-1 shadow-lg"
+                    <div className="flex items-center justify-end gap-1">
+                      {canEditProducts ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-8 px-2 text-[13px] font-medium text-primary hover:bg-primary/10 hover:text-primary"
+                          onClick={() => handleEdit(row.id)}
                         >
-                          {canEditProducts ? (
-                            <DropdownMenuItem
-                              className="gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#344054]"
-                              onSelect={() => handleEdit(row.id)}
+                          <Pencil className="size-3.5" />
+                          Edit
+                        </Button>
+                      ) : null}
+                      {canDeleteProducts ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-7 bg-transparent shadow-none"
+                              aria-label={`Actions for ${row.name}`}
                             >
-                              <Pencil className="size-4 text-[#667085]" />
-                              Edit
+                              <Ellipsis className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-44 rounded-xl border border-[#EAECF0] bg-white p-1 shadow-lg"
+                          >
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={Boolean(deletingById[row.id])}
+                              className="gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#D92D20] focus:text-[#D92D20]"
+                              onSelect={() => {
+                                setDeleteProducts(false);
+                                setDeleteSubcategories(false);
+                                setPendingDelete({
+                                  id: row.id,
+                                  name: row.name,
+                                });
+                              }}
+                            >
+                              <Trash2 className="size-4 text-[#D92D20]" />
+                              Delete
                             </DropdownMenuItem>
-                          ) : null}
-                          {canDeleteProducts ? (
-                            <>
-                              {canEditProducts ? (
-                                <DropdownMenuSeparator className="my-1 bg-[#F2F4F7]" />
-                              ) : null}
-                              <DropdownMenuItem
-                                variant="destructive"
-                                disabled={Boolean(deletingById[row.id])}
-                                className="gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#D92D20] focus:text-[#D92D20]"
-                                onSelect={() => {
-                                  setDeleteProducts(false);
-                                  setDeleteSubcategories(false);
-                                  setPendingDelete({
-                                    id: row.id,
-                                    name: row.name,
-                                  });
-                                }}
-                              >
-                                <Trash2 className="size-4 text-[#D92D20]" />
-                                Delete
-                              </DropdownMenuItem>
-                            </>
-                          ) : null}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <span className="text-[#98A2B3]">-</span>
-                    )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : null}
+                      {!canEditProducts && !canDeleteProducts ? (
+                        <span className="text-[#98A2B3]">-</span>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -59,6 +59,43 @@ export function categoryImageUrl(
   return category.image_url?.trim() || category.image?.trim() || null;
 }
 
+function asCount(value: unknown): number {
+  if (value == null || value === "") return 0;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function asOptionalBool(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (value === 1 || value === "1" || value === "true") return true;
+  if (value === 0 || value === "0" || value === "false") return false;
+  return fallback;
+}
+
+export function normalizeAdminCategory(raw: AdminCategory): AdminCategory {
+  const record = raw as AdminCategory & Record<string, unknown>;
+  return {
+    ...raw,
+    products_count: asCount(record.products_count ?? record.product_count),
+    vendors_count: asCount(
+      record.vendors_count ?? record.vendor_count ?? record.vendors,
+    ),
+    is_visible: asOptionalBool(
+      record.is_visible ?? record.visible ?? record.visible_in_shop,
+      true,
+    ),
+    subcategories: Array.isArray(raw.subcategories)
+      ? raw.subcategories.map((sub) =>
+          normalizeAdminCategory(sub as AdminCategory),
+        )
+      : [],
+  };
+}
+
+export function formatCategoryCount(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
 function parseCommission(raw: unknown): number | null {
   if (raw == null || raw === "") return null;
   const value = Number(raw);

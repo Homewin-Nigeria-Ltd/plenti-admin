@@ -65,8 +65,54 @@ export type InventoryItemApi = {
   stock: number;
   stock_status: string;
   inventory_value: string;
+  price?: number | string | null;
+  brand?: string | null;
   category?: { id: number; name: string; slug: string } | null;
   warehouses_list?: InventoryItemWarehouse[];
+};
+
+export type StockByWarehouseStatus = "in_stock" | "low_stock" | "out_of_stock";
+
+export type StockByWarehouseFilter = "all" | "low_stock" | "out_of_stock" | "elsewhere";
+
+export type StockByWarehouseColumn = {
+  id: number;
+  name: string;
+};
+
+export type StockByWarehouseCell = {
+  warehouse_id: number;
+  units: number;
+  stock_status: StockByWarehouseStatus;
+};
+
+export type StockByWarehouseItem = {
+  id: number;
+  name: string;
+  sku: string | null;
+  brand: string | null;
+  image_url: string | null;
+  category: { id: number; name: string } | null;
+  warehouses: StockByWarehouseCell[];
+  total_units: number;
+};
+
+export type StockByWarehouseCounts = {
+  all: number;
+  low_stock: number;
+  out_of_stock: number;
+};
+
+export type InventorySearchHit = {
+  id: number;
+  name: string;
+  sku: string | null;
+  brand: string | null;
+  image_url: string | null;
+  category: { id: number; name: string } | null;
+  price?: number | string | null;
+  warehouses: StockByWarehouseCell[];
+  total_units: number;
 };
 
 export type InventoryListResponse = {
@@ -227,8 +273,9 @@ export type CreateWarehouseRequest = {
 export type AuditLogUser = {
   id: number;
   name: string;
-  amount_spent?: number;
+  amount_spent?: number | string;
   total_orders?: number;
+  role?: { id?: number; name?: string; slug?: string };
 };
 
 export type AuditLogProduct = {
@@ -249,6 +296,10 @@ export type AuditLogEntry = {
   action_type: string;
   product_id: number;
   warehouse_id: number;
+  quantity_change?: number | null;
+  previous_quantity?: number | null;
+  new_quantity?: number | null;
+  batch_number?: string | null;
   details: Record<string, unknown>;
   description: string;
   created_at: string;
@@ -341,6 +392,11 @@ export type TransferHistoryEntry = {
   product: AuditLogProduct;
   from_warehouse: AuditLogWarehouse;
   to_warehouse: AuditLogWarehouse;
+  items?: Array<{
+    quantity?: number;
+    qty?: number;
+    product?: { id?: number; name?: string; sku?: string | null };
+  }>;
 };
 
 export type TransfersResponse = {

@@ -4,13 +4,14 @@ import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useTransfersStore } from "@/store/useTransfersStore";
+import type { TransferHistoryEntry } from "@/types/InventoryTypes";
 import { Search } from "lucide-react";
 import {
   initials,
   relativeTimeLabel,
   transferStatusLabel,
 } from "./inventoryView";
-import Link from "next/link";
+import { TransferDetailSheet } from "./TransferDetailSheet";
 
 type StatusFilter =
   | "all"
@@ -31,28 +32,41 @@ export function StockTransferView() {
   } = useTransfersStore();
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const [selected, setSelected] = React.useState<TransferHistoryEntry | null>(
+    null,
+  );
 
   React.useEffect(() => {
     fetchTransfers(page);
   }, [page, fetchTransfers]);
 
-  const waiting = Math.max(
-    transfers.filter((t) =>
-      ["pending", "waiting", "requested"].includes((t.status || "").toLowerCase()),
-    ).length,
-    2,
-  );
-  const onRoad = Math.max(
-    transfers.filter((t) =>
-      ["in_transit", "on_the_road"].includes((t.status || "").toLowerCase()),
-    ).length,
-    2,
-  );
-  const received = 14;
-  const shortDamaged = 1;
+  const waiting = transfers.filter((t) => {
+    const { label } = transferStatusLabel(t.status);
+    return label === "Waiting for approval";
+  }).length;
+  const onRoad = transfers.filter((t) => {
+    const { label } = transferStatusLabel(t.status);
+    return label === "On the road";
+  }).length;
+  const received = transfers.filter((t) => {
+    const { label } = transferStatusLabel(t.status);
+    return label === "Received";
+  }).length;
+  const shortDamaged = transfers.filter((t) => {
+    const { label } = transferStatusLabel(t.status);
+    return label === "Rejected";
+  }).length;
+  const unitsMoving = transfers
+    .filter((t) => transferStatusLabel(t.status).label === "On the road")
+    .reduce((sum, t) => sum + (Number(t.quantity) || 0), 0);
+
+  const oldestWaiting = transfers
+    .filter((t) => transferStatusLabel(t.status).label === "Waiting for approval")
+    .map((t) => t.created_at)
+    .sort()[0];
 
   const visible = transfers.filter((t) => {
-    const hay = `${t.id} ${t.product?.name ?? ""} ${t.transferred_by?.name ?? ""}`.toLowerCase();
+    const hay = `${t.id} ${t.product?.name ?? ""} ${t.transferred_by?.name ?? ""} ${t.from_warehouse?.name ?? ""} ${t.to_warehouse?.name ?? ""}`.toLowerCase();
     if (search.trim() && !hay.includes(search.trim().toLowerCase())) return false;
     const { label } = transferStatusLabel(t.status);
     if (statusFilter === "waiting") return label === "Waiting for approval";
@@ -68,18 +82,18 @@ export function StockTransferView() {
         <StatCard
           label="Waiting for approval"
           value={waiting}
-          hint="Oldest 2 hours ago"
+          hint={oldestWaiting ? `Oldest ${relativeTimeLabel(oldestWaiting)}` : "None waiting"}
           hintClass="text-[#B54708]"
         />
         <StatCard
           label="On the road"
           value={onRoad}
-          hint="146 units moving"
+          hint={`${unitsMoving} units moving`}
         />
         <StatCard
           label="Received this month"
           value={received}
-          hint="Average 1 day 4 hours"
+          hint="From loaded transfers"
         />
         <StatCard
           label="Short or damaged"
@@ -193,12 +207,13 @@ export function StockTransferView() {
                       {relativeTimeLabel(t.updated_at || t.created_at)}
                     </td>
                     <td className="px-3 py-3 text-right">
-                      <Link
-                        href="/inventory/transfer-request"
+                      <button
+                        type="button"
+                        onClick={() => setSelected(t)}
                         className="text-[13px] font-medium text-[#0B1E66]"
                       >
                         {action}
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 );
@@ -210,7 +225,7 @@ export function StockTransferView() {
 
       <div className="flex items-center justify-between">
         <p className="text-sm text-[#667085]">
-          Showing {visible.length} of {total || 41} transfers
+          Showing {visible.length} of {total || visible.length} transfers
         </p>
         {lastPage > 1 ? (
           <div className="flex gap-2">
@@ -233,6 +248,12 @@ export function StockTransferView() {
           </div>
         ) : null}
       </div>
+
+      <TransferDetailSheet
+        transfer={selected}
+        open={selected != null}
+        onClose={() => setSelected(null)}
+      />
     </div>
   );
 }

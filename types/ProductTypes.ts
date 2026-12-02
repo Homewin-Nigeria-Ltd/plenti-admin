@@ -8,6 +8,9 @@ export type AdminCategory = {
   image_url?: string | null;
   parent_id: number | null;
   commission_rate?: number | string | null;
+  products_count?: number;
+  vendors_count?: number;
+  is_visible?: boolean;
   created_at: string | null;
   updated_at: string | null;
   created_by: number | null;

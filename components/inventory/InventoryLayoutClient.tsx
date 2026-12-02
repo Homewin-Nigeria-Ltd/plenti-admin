@@ -12,30 +12,52 @@ import { InventoryTabNav } from "./InventoryTabNav";
 import { NewStockTransferModal } from "./NewStockTransferModal";
 import { AddNewStockModal } from "./AddNewStockModal";
 import { useInventoryStore } from "@/store/useInventoryStore";
+import { useSuppliersStore } from "@/store/useSuppliersStore";
 import { cn } from "@/lib/utils";
 
 export function InventoryLayoutClient() {
-  const { fetchWarehouses, fetchInventoryStatistics, warehouses, statistics } =
-    useInventoryStore();
+  const {
+    fetchWarehouses,
+    fetchInventoryStatistics,
+    fetchStockByWarehouse,
+    warehouses,
+    stockWarehouses,
+    stockCounts,
+    statistics,
+    selectedWarehouseId,
+    setSelectedWarehouseId,
+    newTransferOpen,
+    setNewTransferOpen,
+  } = useInventoryStore();
 
   const pathname = usePathname();
   const refreshTransfers = useTransfersStore((s) => s.refreshTransfers);
   const fetchTransfers = useTransfersStore((s) => s.fetchTransfers);
   const transfers = useTransfersStore((s) => s.transfers);
-  const [isNewTransferModalOpen, setIsNewTransferModalOpen] =
-    React.useState(false);
   const [isAddStockModalOpen, setIsAddStockModalOpen] = React.useState(false);
   const [stockAlertsCount, setStockAlertsCount] = React.useState<number | null>(
     null,
   );
 
   const hideChrome = pathname.includes("/inventory/warehouse");
+  const isSuppliers = pathname.startsWith("/inventory/suppliers");
+  const isStockTab = pathname === "/inventory";
+  const setCreateOpen = useSuppliersStore((s) => s.setCreateOpen);
 
   React.useEffect(() => {
     fetchWarehouses({ per_page: 100 });
     fetchInventoryStatistics();
     fetchTransfers(1);
-  }, [fetchWarehouses, fetchInventoryStatistics, fetchTransfers]);
+    if (pathname === "/inventory") {
+      void fetchStockByWarehouse({ page: 1, stock_status: "all" });
+    }
+  }, [
+    pathname,
+    fetchWarehouses,
+    fetchInventoryStatistics,
+    fetchTransfers,
+    fetchStockByWarehouse,
+  ]);
 
   React.useEffect(() => {
     api
@@ -48,8 +70,12 @@ export function InventoryLayoutClient() {
       .catch(() => setStockAlertsCount(3));
   }, []);
 
-  const warehouseCount = warehouses.length || 3;
-  const productCount = statistics?.total_products ?? 3262;
+  const warehouseColumns =
+    stockWarehouses.length > 0
+      ? stockWarehouses
+      : warehouses.map((wh) => ({ id: wh.id, name: wh.name }));
+  const warehouseCount = warehouseColumns.length || warehouses.length || 3;
+  const productCount = statistics?.total_products ?? stockCounts.all ?? 3262;
   const waitingCount =
     transfers.filter((t) => {
       const status = (t.status || "").toLowerCase();
@@ -68,28 +94,63 @@ export function InventoryLayoutClient() {
             Inventory Management
           </h1>
           <p className="mt-1 text-sm text-[#667085]">
-            {productCount.toLocaleString("en-US")} products across{" "}
-            {warehouseCount} warehouses · updated live
+            {isSuppliers
+              ? "Businesses you buy stock from"
+              : `${productCount.toLocaleString("en-US")} products across ${warehouseCount} warehouses · updated live`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] font-medium text-[#344054]"
-            onClick={() => setIsNewTransferModalOpen(true)}
-          >
-            <ArrowRightLeft className="size-3.5" />
-            New Stock Transfer
-          </Button>
-          <Button
-            className="h-9 rounded-lg bg-[#0B1E66] text-[13px] font-medium text-white hover:bg-[#0B1E66]/90"
-            onClick={() => setIsAddStockModalOpen(true)}
-          >
-            <Plus className="size-3.5" />
-            Add New Stock
-          </Button>
+          {isSuppliers ? (
+            <Button
+              className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-3.5" />
+              Add supplier
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] font-medium text-[#344054]"
+                onClick={() => setNewTransferOpen(true)}
+              >
+                <ArrowRightLeft className="size-3.5" />
+                New Stock Transfer
+              </Button>
+              <Button
+                className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+                onClick={() => setIsAddStockModalOpen(true)}
+              >
+                <Plus className="size-3.5" />
+                Add New Stock
+              </Button>
+            </>
+          )}
         </div>
       </div>
+
+      {isStockTab ? (
+        <div className="-mx-1 overflow-x-auto">
+          <div className="flex min-w-max items-center gap-1 px-1">
+            <WarehouseChip
+              active={selectedWarehouseId === "all"}
+              onClick={() => setSelectedWarehouseId("all")}
+            >
+              All warehouses
+            </WarehouseChip>
+            {warehouseColumns.map((wh) => (
+              <WarehouseChip
+                key={wh.id}
+                active={selectedWarehouseId === String(wh.id)}
+                onClick={() => setSelectedWarehouseId(String(wh.id))}
+              >
+                {wh.name}
+              </WarehouseChip>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <InventoryTabNav
         stockAlertsCount={stockAlertsCount}
@@ -97,11 +158,12 @@ export function InventoryLayoutClient() {
       />
 
       <NewStockTransferModal
-        isOpen={isNewTransferModalOpen}
-        onClose={() => setIsNewTransferModalOpen(false)}
+        isOpen={newTransferOpen}
+        onClose={() => setNewTransferOpen(false)}
         onSuccess={() => {
-          setIsNewTransferModalOpen(false);
+          setNewTransferOpen(false);
           refreshTransfers();
+          void fetchStockByWarehouse({ page: 1, stock_status: "all" });
         }}
       />
       <AddNewStockModal
@@ -109,5 +171,30 @@ export function InventoryLayoutClient() {
         onClose={() => setIsAddStockModalOpen(false)}
       />
     </div>
+  );
+}
+
+function WarehouseChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap",
+        active
+          ? "bg-primary text-white"
+          : "text-[#667085] hover:bg-[#F2F4F7]",
+      )}
+    >
+      {children}
+    </button>
   );
 }

@@ -9,3 +9,7 @@ export function categoryPath(id: number) {
 export function categoryDeleteCheckPath(id: number) {
   return `${categoryPath(id)}/delete-check`;
 }
+
+export function categoryToggleVisibilityPath(id: number) {
+  return `${categoryPath(id)}/toggle-visibility`;
+}
