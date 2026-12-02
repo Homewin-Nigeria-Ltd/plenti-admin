@@ -15,7 +15,6 @@ import {
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
-  Tags,
   TrendingUp,
   Users,
   Wallet,
@@ -68,12 +67,6 @@ const NAV_SECTIONS: NavSection[] = [
         name: "Products",
         href: "/product",
         icon: ShoppingBag,
-        permission: "canViewProductManagement",
-      },
-      {
-        name: "Categories",
-        href: "/product/categories",
-        icon: Tags,
         permission: "canViewProductManagement",
       },
       {

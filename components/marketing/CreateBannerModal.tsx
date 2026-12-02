@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import {
   Dialog,
   DialogContent,
@@ -12,437 +11,526 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Upload, X } from "lucide-react";
+import { Check, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { useMarketingStore } from "@/store/useMarketingStore";
 import { useFilePreview } from "@/lib/useFilePreview";
 import { uploadImage } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+import type { Banner } from "@/types/MarketingTypes";
 
 type CreateBannerModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  banner?: Banner | null;
 };
 
-const BANNER_TYPES = ["Main", "In Page", "Full-Page"] as const;
-const LINK_TYPES = [
-  { value: "url", label: "URL" },
-  { value: "category", label: "Category" },
-] as const;
+function placementKey(value: string, position: number): string {
+  return `${value}::${position}`;
+}
 
-const initialFormData = {
-  title: "",
-  subheading: "",
-  description: "",
-  image_url: "",
-  link_type: "url" as "url" | "category",
-  link_url: "",
-  link_id: "" as string,
-  screen_location: "",
-  banner_type: "In Page",
-  is_active: true,
-};
+function parsePlacementKey(key: string): { value: string; position: number } | null {
+  const idx = key.lastIndexOf("::");
+  if (idx < 0) return null;
+  const value = key.slice(0, idx);
+  const position = Number(key.slice(idx + 2));
+  if (!value || !Number.isFinite(position)) return null;
+  return { value, position };
+}
 
-export function CreateBannerModal({ isOpen, onClose }: CreateBannerModalProps) {
-  const { createBanner, creatingBanner } = useMarketingStore();
-  const [formData, setFormData] = React.useState(initialFormData);
+function isAllAudience(value: string): boolean {
+  return ["all", "all_customers", "everyone"].includes(value.trim().toLowerCase());
+}
+
+function toDateTimeLocal(iso?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(1).replace(/\.0$/, "")} MB`;
+}
+
+function useImageMeta(file: File | null) {
+  const [meta, setMeta] = React.useState<{ width: number; height: number } | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    if (!file) {
+      setMeta(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      setMeta({ width: img.naturalWidth, height: img.naturalHeight });
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      setMeta(null);
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return meta;
+}
+
+export function CreateBannerModal({ isOpen, onClose, banner = null }: CreateBannerModalProps) {
+  const {
+    createBanner,
+    updateBanner,
+    creatingBanner,
+    updatingBanner,
+    fetchBannerOptions,
+    bannerOptions,
+  } = useMarketingStore();
+  const isEdit = Boolean(banner);
+  const [title, setTitle] = React.useState("");
+  const [placement, setPlacement] = React.useState("");
+  const [linkType, setLinkType] = React.useState("");
+  const [linkUrl, setLinkUrl] = React.useState("");
+  const [startsAt, setStartsAt] = React.useState("");
+  const [endsAt, setEndsAt] = React.useState("");
+  const [audiences, setAudiences] = React.useState<string[]>([]);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
-  const [uploadingImage, setUploadingImage] = React.useState(false);
-  const [isDragging, setIsDragging] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const previewUrl = useFilePreview(selectedFile);
+  const imageMeta = useImageMeta(selectedFile);
 
-  const handleClose = () => {
-    setFormData(initialFormData);
+  const reset = () => {
+    setTitle("");
+    setPlacement("");
+    setLinkType("");
+    setLinkUrl("");
+    setStartsAt("");
+    setEndsAt("");
+    setAudiences([]);
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    void fetchBannerOptions();
+    if (banner) {
+      setTitle(banner.title ?? "");
+      setLinkType(banner.link_type ?? "");
+      setLinkUrl(banner.link_url || banner.redirect_url || "");
+      setStartsAt(toDateTimeLocal(banner.starts_at));
+      setEndsAt(toDateTimeLocal(banner.ends_at));
+      setAudiences(banner.target_cities ?? []);
+      setPlacement(
+        placementKey(banner.screen_location || banner.slot || "home", banner.position || 1),
+      );
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    reset();
+  }, [isOpen, banner, fetchBannerOptions]);
+
+  const placements = bannerOptions.placements;
+  const linkTypes = bannerOptions.link_type_options;
+  const audienceOptions = bannerOptions.audiences;
+  const hasAllAudience = audienceOptions.some((item) => isAllAudience(item.value));
+
+  React.useEffect(() => {
+    if (!placements.length) return;
+    setPlacement((current) => {
+      if (current && placements.some((item) => placementKey(item.value, item.position) === current)) {
+        return current;
+      }
+      const first = placements[0];
+      return first ? placementKey(first.value, first.position) : "";
+    });
+  }, [placements]);
+
+  const handleClose = () => {
+    reset();
     onClose();
   };
 
-  const handleFileSelect = (file: File) => {
-    if (file.type.startsWith("image/")) {
-      setSelectedFile(file);
-    } else {
-      toast.error("Please select a valid image (PNG/JPG).");
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handleFileSelect(file);
-  };
-
-  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleFileSelect(file);
-  };
-
-  const handleClearSelectedFile = () => {
-    setSelectedFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const title = formData.title.trim();
-    if (!title) {
-      toast.error("Title is required");
+  const handleFile = (file: File | undefined | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Choose a JPG or PNG image");
       return;
     }
-    if (!selectedFile) {
-      toast.error("Please upload a banner image");
+    setSelectedFile(file);
+  };
+
+  const submit = async (asDraft: boolean) => {
+    if (!title.trim()) {
+      toast.error("Enter a banner name");
       return;
     }
-
-    setUploadingImage(true);
-    const uploadResult = await uploadImage(selectedFile, "banner");
-    setUploadingImage(false);
-
-    if (!uploadResult.ok) {
-      toast.error(uploadResult.error);
+    if (!linkType) {
+      toast.error("Choose what tapping opens");
       return;
     }
-    const imageUrl = uploadResult.url;
-
+    let imageUrl = banner?.image_url ?? "";
+    if (selectedFile) {
+      setUploading(true);
+      const uploaded = await uploadImage(selectedFile, "banners");
+      setUploading(false);
+      if (!uploaded.ok) {
+        toast.error(uploaded.error);
+        return;
+      }
+      imageUrl = uploaded.url;
+    }
+    if (!imageUrl) {
+      toast.error("Add a banner image");
+      return;
+    }
+    const url = linkUrl.trim();
+    const selected = parsePlacementKey(placement);
+    const startIso = startsAt ? new Date(startsAt).toISOString() : null;
+    const endIso = endsAt ? new Date(endsAt).toISOString() : null;
+    const targetCities = audiences.filter((item) => !isAllAudience(item));
     const payload = {
-      title,
-      subheading: formData.subheading.trim() || null,
-      description: formData.description.trim() || null,
+      title: title.trim(),
       image_url: imageUrl,
-      link_type: formData.link_type,
-      link_url:
-        formData.link_type === "url" ? formData.link_url.trim() || null : null,
-      link_id:
-        formData.link_type === "category" && formData.link_id
-          ? Number(formData.link_id)
-          : null,
-      screen_location: formData.screen_location.trim() || null,
-      banner_type: formData.banner_type,
-      is_active: formData.is_active,
+      link_type: linkType,
+      link_url: linkType === "none" ? null : url || null,
+      screen_location: selected?.value ?? null,
+      position: selected?.position ?? null,
+      is_active: !asDraft,
+      start_date: startIso,
+      end_date: endIso,
+      target_cities: targetCities,
+      slot: selected?.value,
+      redirect_url: linkType === "none" ? null : url || null,
+      starts_at: startIso,
+      ends_at: endIso,
     };
-
-    const ok = await createBanner(payload);
+    const ok = banner
+      ? await updateBanner(banner.id, payload)
+      : await createBanner(payload);
     if (!ok) {
-      toast.error("Failed to create banner");
+      toast.error(banner ? "Failed to update banner" : "Failed to create banner");
       return;
     }
-
-    toast.success("Banner created successfully");
+    toast.success(
+      banner
+        ? "Banner updated"
+        : asDraft
+          ? "Banner saved as draft"
+          : "Banner scheduled",
+    );
     handleClose();
   };
+
+  const toggleAudience = (value: string) => {
+    if (isAllAudience(value)) {
+      setAudiences([]);
+      return;
+    }
+    setAudiences((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev.filter((item) => !isAllAudience(item)), value],
+    );
+  };
+
+  const allCustomers = audiences.length === 0;
+  const saving = creatingBanner || updatingBanner || uploading;
+  const imageSrc = previewUrl || banner?.image_url || "";
+  const hasImage = Boolean(selectedFile || banner?.image_url);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent
-        className="w-full max-w-[calc(100%-2rem)] sm:max-w-[600px] max-h-[90vh] overflow-y-auto"
         showCloseButton={false}
+        className="max-h-[92vh] w-[95vw] max-w-[920px] sm:max-w-[920px] overflow-y-auto p-0"
       >
-        <DialogHeader className="relative pb-4">
-          <DialogTitle className="text-lg sm:text-xl font-bold text-[#101928] mb-2 pr-10">
-            Create New Banner
+        <DialogHeader className="relative border-b border-[#EAECF0] px-6 py-5">
+            <DialogTitle className="text-[18px] font-semibold text-[#101828]">
+            {isEdit ? "Edit banner" : "New banner"}
           </DialogTitle>
-          <DialogDescription className="text-[#667085] text-sm font-normal pr-10">
-            Add a promotional banner with link and placement options
+          <DialogDescription className="text-[13px] text-[#667085]">
+            Shown in the customer app
           </DialogDescription>
-
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close dialog"
-            className="absolute top-0 right-0 flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full hover:bg-[#E8EEFF]/80 transition-colors"
+            className="absolute top-5 right-5 size-8 rounded-full bg-primary/10 flex items-center justify-center"
+            aria-label="Close"
           >
-            <X color="#0B1E66" size={18} />
+            <X className="size-4 text-primary" />
           </button>
         </DialogHeader>
 
-        <form
-          id="create-banner-form"
-          onSubmit={handleSubmit}
-          className="space-y-5"
-        >
-          <div className="space-y-2">
-            <Label htmlFor="title" className="text-[#101928] font-medium">
-              Title <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="title"
-              placeholder="e.g. Staging Launch"
-              value={formData.title}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, title: e.target.value }))
-              }
-              className="focus-visible:ring-0 h-[48px]"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="subheading" className="text-[#101928] font-medium">
-              Subheading
-            </Label>
-            <Input
-              id="subheading"
-              placeholder="e.g. Welcome to the new dashboard"
-              value={formData.subheading}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, subheading: e.target.value }))
-              }
-              className="focus-visible:ring-0 h-[48px]"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="description" className="text-[#101928] font-medium">
-              Description
-            </Label>
-            <textarea
-              id="description"
-              placeholder="Optional description"
-              value={formData.description}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  description: e.target.value,
-                }))
-              }
-              className="w-full min-h-[80px] rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-0 focus-visible:border-ring resize-none"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label className="text-[#101928] font-medium">
-              Banner image <span className="text-red-500">*</span>
-            </Label>
-            <div
-              onDrop={handleDrop}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
-                isDragging
-                  ? "border-primary bg-primary/5"
-                  : "border-neutral-200 bg-neutral-50"
-              }`}
-            >
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                onChange={handleFileInput}
-                className="hidden"
-                id="banner-file-upload"
-                ref={fileInputRef}
-              />
-              <label
-                htmlFor="banner-file-upload"
-                className="cursor-pointer flex flex-col items-center gap-3"
-              >
-                {previewUrl ? (
-                  <div className="w-full">
-                    <div className="relative mx-auto w-full max-w-[320px]">
-                      <div className="relative w-full aspect-2/1 rounded-md border border-neutral-200 overflow-hidden bg-neutral-100">
-                        <Image
-                          src={previewUrl}
-                          alt="Banner preview"
-                          fill
-                          sizes="320px"
-                          className="object-cover"
-                          unoptimized
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleClearSelectedFile();
-                        }}
-                        className="absolute -top-2 -right-2 size-8 rounded-full bg-white border border-neutral-200 flex items-center justify-center shadow-sm hover:bg-neutral-50"
-                        aria-label="Remove image"
-                      >
-                        <X size={16} color="#0B1E66" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <Upload className="size-12 text-[#1F3A78]" />
-                )}
-                <div>
-                  <p className="font-medium text-[#101928]">
-                    {selectedFile
-                      ? selectedFile.name
-                      : "Click or drag image to upload"}
-                  </p>
-                  <p className="text-sm text-[#667085] mt-0.5">
-                    PNG, JPG or WebP
-                  </p>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="link_type" className="text-[#101928] font-medium">
-                Link type
+        <div className="grid gap-6 px-6 py-5 lg:grid-cols-[1fr_220px]">
+          <div className="space-y-4">
+            <div>
+              <Label className="text-[13px] font-medium">
+                Banner image <span className="text-[#D92D20]">*</span>
               </Label>
-              <Select
-                value={formData.link_type}
-                onValueChange={(value: "url" | "category") =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    link_type: value,
-                    link_url: value === "url" ? prev.link_url : "",
-                    link_id: value === "category" ? prev.link_id : "",
-                  }))
-                }
-              >
-                <SelectTrigger
-                  id="link_type"
-                  className="w-full focus-visible:ring-0 h-[48px]"
+              {hasImage ? (
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-[#EAECF0] bg-white px-3 py-3">
+                  <div
+                    className="size-12 shrink-0 overflow-hidden rounded-lg bg-[#F2F4F7]"
+                    style={
+                      imageSrc
+                        ? {
+                            backgroundImage: `url(${imageSrc})`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : undefined
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium text-[#101828]">
+                      {selectedFile?.name || "Current image"}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[#667085]">
+                      {selectedFile && imageMeta
+                        ? `${imageMeta.width} × ${imageMeta.height} · ${formatFileSize(selectedFile.size)}`
+                        : "Replace to change this image"}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-lg"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Replace
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleFile(e.dataTransfer.files[0]);
+                  }}
+                  className="mt-2 flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-[#D0D5DD] bg-[#F9FAFB] px-4 py-8 text-center"
                 >
-                  <SelectValue placeholder="Link type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {LINK_TYPES.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  <Upload className="mb-2 size-5 text-[#667085]" />
+                  <p className="text-[13px] text-[#344054]">Drop an image or browse</p>
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+              />
+              <p className="mt-2 text-[12px] text-[#98A2B3]">
+                {bannerOptions.image_hint ||
+                  "1200 × 400 or larger, JPG or PNG, under 2 MB. Keep text inside the middle 80%."}
+              </p>
             </div>
 
-            {formData.link_type === "url" ? (
-              <div className="space-y-2">
-                <Label
-                  htmlFor="link_url"
-                  className="text-[#101928] font-medium"
+            <div>
+              <Label className="text-[13px]">
+                Name <span className="text-[#D92D20]">*</span>
+              </Label>
+              <Input
+                className="mt-1.5 h-11 rounded-lg"
+                placeholder="Enter name"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <p className="mt-1 text-[12px] text-[#98A2B3]">Only admins see this</p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label className="text-[13px]">Where it shows</Label>
+                <select
+                  value={placement}
+                  onChange={(e) => setPlacement(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-[13px]"
                 >
-                  Link URL
+                  {placements.map((option) => (
+                    <option
+                      key={placementKey(option.value, option.position)}
+                      value={placementKey(option.value, option.position)}
+                    >
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label className="text-[13px]">
+                  Tapping opens <span className="text-[#D92D20]">*</span>
+                </Label>
+                <select
+                  value={linkType}
+                  onChange={(e) => {
+                    setLinkType(e.target.value);
+                    setLinkUrl("");
+                  }}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-[13px]"
+                >
+                  <option value="">Choose a screen</option>
+                  {linkTypes.map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {linkType && linkType !== "none" ? (
+              <div>
+                <Label className="text-[13px]">
+                  {linkType === "category" ? "Category link" : "Link"}
                 </Label>
                 <Input
-                  id="link_url"
-                  type="url"
-                  placeholder="https://sujimoto.com"
-                  value={formData.link_url}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      link_url: e.target.value,
-                    }))
+                  className="mt-1.5 h-11 rounded-lg"
+                  placeholder={
+                    linkType === "category"
+                      ? "Enter category link"
+                      : "Enter link"
                   }
-                  className="focus-visible:ring-0 h-[48px]"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
                 />
               </div>
-            ) : (
-              <div className="space-y-2">
-                <Label htmlFor="link_id" className="text-[#101928] font-medium">
-                  Category ID
-                </Label>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label className="text-[13px]">Starts</Label>
                 <Input
-                  id="link_id"
-                  type="number"
-                  placeholder="e.g. 1"
-                  value={formData.link_id}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      link_id: e.target.value,
-                    }))
-                  }
-                  className="focus-visible:ring-0 h-[48px]"
+                  type="datetime-local"
+                  className="mt-1.5 h-11 rounded-lg"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
                 />
               </div>
-            )}
+              <div>
+                <Label className="text-[13px]">Ends</Label>
+                <Input
+                  type="datetime-local"
+                  className="mt-1.5 h-11 rounded-lg"
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-[13px]">Who sees it</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {!hasAllAudience ? (
+                  <button
+                    type="button"
+                    onClick={() => setAudiences([])}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[12px] font-medium",
+                      allCustomers
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-[#EAECF0] text-[#344054]",
+                    )}
+                  >
+                    {allCustomers ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+                    All customers
+                  </button>
+                ) : null}
+                {audienceOptions.map((item) => {
+                  const selected = isAllAudience(item.value)
+                    ? allCustomers
+                    : audiences.includes(item.value);
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => toggleAudience(item.value)}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[12px] font-medium",
+                        selected
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-[#EAECF0] text-[#344054]",
+                      )}
+                    >
+                      {selected ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <Label
-              htmlFor="screen_location"
-              className="text-[#101928] font-medium"
-            >
-              Screen location
-            </Label>
-            <Input
-              id="screen_location"
-              placeholder="e.g. Homepage"
-              value={formData.screen_location}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  screen_location: e.target.value,
-                }))
-              }
-              className="focus-visible:ring-0 h-[48px]"
-            />
+          <div className="hidden lg:block">
+            <p className="mb-2 text-[12px] font-medium text-[#667085]">Preview</p>
+            <div className="mx-auto w-[196px] overflow-hidden rounded-[32px] border-[8px] border-[#101828] bg-[#F2F4F7]">
+              <div className="bg-white px-3 pt-2.5 pb-2">
+                <div className="flex items-center justify-between text-[10px] font-medium text-[#101828]">
+                  <span>9:41</span>
+                  <span>Plenti</span>
+                </div>
+                <div className="mt-2 flex h-7 items-center rounded-full bg-[#F2F4F7] px-3 text-[10px] text-[#98A2B3]">
+                  Search
+                </div>
+              </div>
+              <div className="space-y-2 px-2 pb-3 pt-2">
+                <div
+                  className="h-[86px] overflow-hidden rounded-xl bg-[#C7D2FE]"
+                  style={
+                    imageSrc
+                      ? {
+                          backgroundImage: `url(${imageSrc})`,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center",
+                        }
+                      : undefined
+                  }
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-16 rounded-xl bg-[#E4E6EB]" />
+                  <div className="h-16 rounded-xl bg-[#E4E6EB]" />
+                  <div className="h-16 rounded-xl bg-[#E4E6EB]" />
+                  <div className="h-16 rounded-xl bg-[#E4E6EB]" />
+                </div>
+              </div>
+            </div>
           </div>
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="banner_type" className="text-[#101928] font-medium">
-              Banner type
-            </Label>
-            <Select
-              value={formData.banner_type}
-              onValueChange={(value) =>
-                setFormData((prev) => ({ ...prev, banner_type: value }))
-              }
-            >
-              <SelectTrigger
-                id="banner_type"
-                className="w-full focus-visible:ring-0 h-[48px]"
-              >
-                <SelectValue placeholder="Select banner type" />
-              </SelectTrigger>
-              <SelectContent>
-                {BANNER_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {type}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-input p-4">
-            <Label htmlFor="is_active" className="text-[#101928] font-medium">
-              Active
-            </Label>
-            <Switch
-              id="is_active"
-              checked={formData.is_active}
-              onCheckedChange={(checked) =>
-                setFormData((prev) => ({ ...prev, is_active: checked }))
-              }
-            />
-          </div>
-
-          <div className="pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAECF0] px-6 py-4">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-10"
+            disabled={saving}
+            onClick={() => submit(true)}
+          >
+            Save as draft
+          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-10 rounded-lg" onClick={handleClose}>
+              Cancel
+            </Button>
             <Button
-              type="submit"
-              form="create-banner-form"
-              className="bg-[#1F3A78] hover:bg-[#1F3A78]/90 text-white w-full h-[52px] text-base font-medium"
-              disabled={creatingBanner || uploadingImage}
+              type="button"
+              className="h-10 rounded-lg btn-primary"
+              disabled={saving}
+              onClick={() => submit(false)}
             >
-              {uploadingImage
-                ? "Uploading image…"
-                : creatingBanner
-                ? "Creating…"
-                : "Create Banner"}
+              {saving ? "Saving…" : isEdit ? "Save banner" : "Schedule banner"}
             </Button>
           </div>
-        </form>
+        </div>
       </DialogContent>
     </Dialog>
   );

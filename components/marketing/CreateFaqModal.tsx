@@ -11,154 +11,216 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { useMarketingStore } from "@/store/useMarketingStore";
-import type { CreateFaqRequest } from "@/types/MarketingTypes";
+import type { Faq } from "@/types/MarketingTypes";
 
 type CreateFaqModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  faq?: Faq | null;
 };
 
-export function CreateFaqModal({ isOpen, onClose }: CreateFaqModalProps) {
-  const { createFaq, creatingFaq } = useMarketingStore();
+export function CreateFaqModal({ isOpen, onClose, faq = null }: CreateFaqModalProps) {
+  const {
+    createFaq,
+    updateFaq,
+    creatingFaq,
+    updatingFaq,
+    faqSections,
+    fetchFaqSections,
+  } = useMarketingStore();
+  const isEdit = Boolean(faq);
+  const [sectionId, setSectionId] = React.useState("");
   const [question, setQuestion] = React.useState("");
   const [answer, setAnswer] = React.useState("");
-  const [category, setCategory] = React.useState("");
+  const [published, setPublished] = React.useState(true);
+  const [chatbot, setChatbot] = React.useState(true);
 
-  const resetForm = () => {
+  React.useEffect(() => {
+    if (!isOpen) return;
+    void fetchFaqSections();
+    if (faq) {
+      setSectionId(faq.section_id ? String(faq.section_id) : "");
+      setQuestion(faq.question ?? "");
+      setAnswer(faq.answer ?? "");
+      setPublished(faq.show_in_help_screen ?? faq.is_published ?? true);
+      setChatbot(faq.used_by_chatbot ?? true);
+      return;
+    }
+    reset();
+  }, [isOpen, faq, fetchFaqSections]);
+
+  React.useEffect(() => {
+    if (isOpen && !faq && !sectionId && faqSections[0]) {
+      setSectionId(String(faqSections[0].id));
+    }
+  }, [isOpen, faq, faqSections, sectionId]);
+
+  const reset = () => {
     setQuestion("");
     setAnswer("");
-    setCategory("");
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const questionTrim = question.trim();
-    if (!questionTrim) {
-      toast.error("Please enter a question");
-      return;
-    }
-    const answerTrim = answer.trim();
-    if (!answerTrim) {
-      toast.error("Please enter an answer");
-      return;
-    }
-    const categoryTrim = category.trim();
-    if (!categoryTrim) {
-      toast.error("Please enter a category");
-      return;
-    }
-
-    const ok = await createFaq({
-      question: questionTrim,
-      answer: answerTrim,
-      category: categoryTrim,
-    });
-
-    if (!ok) {
-      toast.error("Failed to create FAQ");
-      return;
-    }
-
-    toast.success("FAQ created successfully");
-    resetForm();
-    onClose();
+    setPublished(true);
+    setChatbot(true);
   };
 
   const handleClose = () => {
-    resetForm();
+    reset();
     onClose();
   };
 
-  return (
-    <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[600px] max-h-[90dvh] overflow-y-auto" showCloseButton={false}>
-        <DialogHeader className="relative pb-4">
-          <DialogTitle className="text-lg sm:text-xl font-bold text-[#101928] mb-2 pr-10">
-            Create FAQ
-          </DialogTitle>
-          <DialogDescription className="text-[#667085] text-sm font-normal pr-10">
-            Add a new frequently asked question
-          </DialogDescription>
+  const submit = async (asDraft: boolean) => {
+    if (!sectionId) {
+      toast.error("Choose a section");
+      return;
+    }
+    if (!question.trim()) {
+      toast.error("Enter a question");
+      return;
+    }
+    if (!answer.trim()) {
+      toast.error("Write the answer");
+      return;
+    }
+    const payload = {
+      section_id: Number(sectionId),
+      question: question.trim(),
+      answer: answer.trim(),
+      category: faqSections.find((s) => s.id === Number(sectionId))?.title,
+      is_published: asDraft ? false : published,
+      show_in_help_screen: asDraft ? false : published,
+      used_by_chatbot: chatbot,
+    };
+    const ok = faq
+      ? await updateFaq(faq.id, payload)
+      : await createFaq(payload);
+    if (!ok) {
+      toast.error("Failed to save question");
+      return;
+    }
+    toast.success(
+      faq
+        ? "Question updated"
+        : asDraft
+          ? "Saved as draft"
+          : "Answer published",
+    );
+    handleClose();
+  };
 
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[92vh] w-[95vw] max-w-[920px] sm:max-w-[920px] overflow-y-auto p-0"
+      >
+        <DialogHeader className="relative border-b border-[#EAECF0] px-6 py-5">
+            <DialogTitle className="text-[18px] font-semibold text-[#101828]">
+            {isEdit ? "Edit question" : "Add question"}
+          </DialogTitle>
+          <DialogDescription className="text-[13px] text-[#667085]">
+            Write it the way a customer would ask it
+          </DialogDescription>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close dialog"
-            className="absolute top-0 right-0 flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full hover:bg-[#E8EEFF]/80 transition-colors"
+            className="absolute top-5 right-5 size-8 rounded-full bg-primary/10 flex items-center justify-center"
+            aria-label="Close"
           >
-            <X color="#0B1E66" size={18} />
+            <X className="size-4 text-primary" />
           </button>
         </DialogHeader>
 
-        <form
-          id="create-faq-form"
-          onSubmit={handleSubmit}
-          className="space-y-6"
-        >
-          <div className="space-y-2">
-            <Label
-              htmlFor="faq-question"
-              className="text-[#101928] font-medium"
+        <div className="space-y-4 px-6 py-5">
+          <div>
+            <Label className="text-[13px]">
+              Section <span className="text-[#D92D20]">*</span>
+            </Label>
+            <select
+              value={sectionId}
+              onChange={(e) => setSectionId(e.target.value)}
+              className="mt-1.5 h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-[13px]"
             >
-              Question
+              <option value="">Choose section</option>
+              {faqSections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label className="text-[13px]">
+              Question <span className="text-[#D92D20]">*</span>
             </Label>
             <Input
-              id="faq-question"
-              placeholder="e.g. How do I track my order?"
+              className="mt-1.5 h-11 rounded-lg"
+              placeholder="Enter question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="focus-visible:ring-0 h-[48px]"
-              required
             />
           </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="faq-answer" className="text-[#101928] font-medium">
-              Answer
+          <div>
+            <Label className="text-[13px]">
+              Answer <span className="text-[#D92D20]">*</span>
             </Label>
-            <textarea
-              id="faq-answer"
-              placeholder="Enter the answer"
+            <Textarea
+              className="mt-1.5 min-h-[140px] resize-none rounded-xl"
+              placeholder="Write the answer"
+              maxLength={600}
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              rows={4}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 min-h-[100px]"
-              required
             />
+            <p className="mt-1 text-right text-[12px] text-[#98A2B3]">
+              {answer.length} / 600
+            </p>
           </div>
+          <label className="flex items-center justify-between gap-3 text-[13px] text-[#344054]">
+            Show in the app&apos;s Help screen
+            <Switch checked={published} onCheckedChange={setPublished} />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-[13px] text-[#344054]">
+            <span>
+              Let the chatbot use this answer
+              <span className="mt-0.5 block text-[12px] text-[#98A2B3]">
+                It may reword it to fit the conversation
+              </span>
+            </span>
+            <Switch checked={chatbot} onCheckedChange={setChatbot} />
+          </label>
+        </div>
 
-          <div className="space-y-2">
-            <Label
-              htmlFor="faq-category"
-              className="text-[#101928] font-medium"
-            >
-              Category
-            </Label>
-            <Input
-              id="faq-category"
-              placeholder="e.g. Shipping"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="focus-visible:ring-0 h-[48px]"
-              required
-            />
-          </div>
-
-          <div className="pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAECF0] px-6 py-4">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-10"
+            disabled={creatingFaq || updatingFaq}
+            onClick={() => submit(true)}
+          >
+            Save as draft
+          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-10 rounded-lg" onClick={handleClose}>
+              Cancel
+            </Button>
             <Button
-              type="submit"
-              form="create-faq-form"
-              className="bg-[#1F3A78] hover:bg-[#1F3A78]/90 text-white w-full h-[52px] text-base font-medium"
-              disabled={creatingFaq}
+              type="button"
+              className="h-10 rounded-lg btn-primary"
+              disabled={creatingFaq || updatingFaq}
+              onClick={() => submit(false)}
             >
-              {creatingFaq ? "Creating…" : "Create FAQ"}
+              {creatingFaq || updatingFaq
+                ? "Saving…"
+                : isEdit
+                  ? "Save answer"
+                  : "Publish answer"}
             </Button>
           </div>
-        </form>
+        </div>
       </DialogContent>
     </Dialog>
   );

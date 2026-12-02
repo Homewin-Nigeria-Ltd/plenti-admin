@@ -4,11 +4,41 @@ export type UpdateProfileRequest = {
   avatar_url?: string | null;
 };
 
+export type AccountBusinessSettings = {
+  logo_url: string | null;
+  business_name: string;
+  display_name: string;
+  support_phone: string;
+  support_email: string;
+  head_office: string;
+  currency: string;
+  time_zone: string;
+  date_format: string;
+};
+
+export type SaveAccountSettingsRequest = {
+  business?: Partial<AccountBusinessSettings>;
+  account?: {
+    name?: string;
+    email?: string;
+  };
+};
+
 /** Body for PUT {{base_url}}/api/admin/account-settings/password */
 export type UpdatePasswordRequest = {
   current_password: string;
   new_password: string;
   new_password_confirmation: string;
+};
+
+/** GET {{base_url}}/api/admin/account-settings/sessions */
+export type AccountSession = {
+  id: number;
+  device: string | null;
+  ip_address: string | null;
+  last_used_at: string | null;
+  signed_in_at: string;
+  is_current: boolean;
 };
 
 /** Logged-in admin account from GET {{base_url}}/api/admin/account-settings */

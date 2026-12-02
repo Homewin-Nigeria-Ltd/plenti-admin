@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ChevronRight, Plus, Search, X } from "lucide-react";
+import { ChevronRight, Plus, Search, Warehouse, X } from "lucide-react";
 import { toast } from "sonner";
 import { useProductStore } from "@/store/useProductStore";
 import { useInventoryStore } from "@/store/useInventoryStore";
@@ -26,7 +26,9 @@ import { useAccountStore } from "@/store/useAccountStore";
 import api from "@/lib/api";
 import { INVENTORY_API } from "@/data/inventory";
 import { cn } from "@/lib/utils";
-import { MOCK_SUPPLIERS, naira } from "./inventoryView";
+import { localNgPhone, naira } from "./inventoryView";
+import { useSuppliersStore } from "@/store/useSuppliersStore";
+import { SupplierFormModal } from "./SupplierFormModal";
 
 function getApiErrorMessage(err: unknown): string | null {
   if (typeof err !== "object" || err === null) return null;
@@ -78,7 +80,8 @@ export function AddNewStockModal({
   warehouseId: warehouseIdProp,
 }: AddNewStockModalProps) {
   const { products, fetchProducts, loadingProducts } = useProductStore();
-  const { warehouses, fetchWarehouses, fetchInventory } = useInventoryStore();
+  const { warehouses, fetchWarehouses, fetchStockByWarehouse } =
+    useInventoryStore();
   const account = useAccountStore((s) => s.account);
 
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
@@ -102,9 +105,14 @@ export function AddNewStockModal({
   const [amountPaid, setAmountPaid] = React.useState("");
   const [balanceDue, setBalanceDue] = React.useState("");
   const [showErrors, setShowErrors] = React.useState(false);
+  const [newSupplierOpen, setNewSupplierOpen] = React.useState(false);
+  const {
+    suppliers,
+    fetchSuppliers,
+  } = useSuppliersStore();
 
-  const selectedSupplier = MOCK_SUPPLIERS.find((s) => s.id === supplierId);
-  const filteredSuppliers = MOCK_SUPPLIERS.filter((s) =>
+  const selectedSupplier = suppliers.find((s) => s.id === supplierId);
+  const filteredSuppliers = suppliers.filter((s) =>
     s.name.toLowerCase().includes(supplierQuery.toLowerCase()),
   );
   const warehouseName =
@@ -115,7 +123,8 @@ export function AddNewStockModal({
     if (!isOpen) return;
     fetchProducts({ page: 1, categoryId: null, search: "" });
     fetchWarehouses({ per_page: 100 });
-  }, [isOpen, fetchProducts, fetchWarehouses]);
+    void fetchSuppliers();
+  }, [isOpen, fetchProducts, fetchWarehouses, fetchSuppliers]);
 
   React.useEffect(() => {
     if (isOpen && warehouseIdProp) setWarehouseId(String(warehouseIdProp));
@@ -139,6 +148,7 @@ export function AddNewStockModal({
     setAmountPaid("");
     setBalanceDue("");
     setShowErrors(false);
+    setNewSupplierOpen(false);
   }, [isOpen, warehouseIdProp]);
 
   const lineTotals = lines.map((line) => {
@@ -193,27 +203,65 @@ export function AddNewStockModal({
   };
 
   const saveStock = async () => {
+    if (!invoiceNumber.trim()) {
+      toast.error("Please enter an invoice number");
+      return;
+    }
+    if (!invoiceAmount || Number(invoiceAmount) < 0) {
+      toast.error("Please enter the invoice amount");
+      return;
+    }
     setSaving(true);
     try {
-      for (const line of lines) {
-        const { data } = await api.patch<{
-          status?: string;
-          message?: string;
-        }>(`${INVENTORY_API.adjustStock}/${line.productId}/adjust-stock`, {
+      const payment_status =
+        payment === "full" ? "paid" : payment === "part" ? "partial" : "unpaid";
+      const amount = Number(invoiceAmount) || productsTotal;
+      const receivedAt = receivedOn
+        ? receivedOn.length === 16
+          ? `${receivedOn}:00+01:00`
+          : receivedOn
+        : undefined;
+      const { data } = await api.post<{
+        status?: string;
+        message?: string;
+      }>(INVENTORY_API.newStock, {
+        warehouse_id: Number(warehouseId),
+        supplier_id: Number(supplierId),
+        truck_number: truckNumber.trim(),
+        ...(driverName.trim() ? { driver_name: driverName.trim() } : {}),
+        ...(receivedAt ? { received_at: receivedAt } : {}),
+        ...(description.trim()
+          ? { delivery_description: description.trim() }
+          : {}),
+        products: lines.map((line) => ({
           product_id: Number(line.productId),
-          warehouse_id: Number(warehouseId),
-          quantity: Number(line.quantity),
-        });
-        if (data?.status !== "success") {
-          toast.error(data?.message || `Failed to add stock for ${line.name}`);
-          setSaving(false);
-          return;
-        }
+          quantity_received: Number(line.quantity),
+          unit_cost: Number(line.unitCost) || 0,
+          damaged: Number(line.damaged) || 0,
+        })),
+        invoice_number: invoiceNumber.trim(),
+        ...(invoiceDate ? { invoice_date: invoiceDate } : {}),
+        invoice_amount: amount,
+        payment_status,
+        amount_paid:
+          payment === "full"
+            ? amount
+            : payment === "part"
+              ? Number(amountPaid) || 0
+              : 0,
+        ...(payment === "part" && balanceDue
+          ? { balance_due_date: balanceDue }
+          : {}),
+      });
+      if (data?.status !== "success") {
+        toast.error(data?.message || "Failed to add stock");
+        setSaving(false);
+        return;
       }
       toast.success(
-        `Added ${unitsTotal} units to ${warehouseName} and wrote 2 entries to the audit log`,
+        `Added ${unitsTotal} units to ${warehouseName} and wrote ${lines.length} entries to the audit log`,
       );
-      fetchInventory({ page: 1, search: "" });
+      void fetchStockByWarehouse({ page: 1, stock_status: "all" });
       onClose();
     } catch (error) {
       toast.error(getApiErrorMessage(error) ?? "Failed to add stock");
@@ -251,6 +299,7 @@ export function AddNewStockModal({
   );
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="flex max-h-[92vh] w-[95vw] max-w-[760px]! flex-col gap-0 p-0 sm:max-w-[760px]!"
@@ -275,41 +324,42 @@ export function AddNewStockModal({
           >
             <X size={16} color="#344054" />
           </button>
-          <ol className="mt-4 flex gap-4 text-[12px] font-medium">
-            {(
-              [
-                [1, "Delivery"],
-                [2, "Products"],
-                [3, "Invoice & confirm"],
-              ] as const
-            ).map(([n, label]) => (
-              <li
-                key={n}
-                className={cn(
-                  "flex items-center gap-2",
-                  step === n
-                    ? "text-[#0B1E66]"
-                    : step > n
-                      ? "text-[#027A48]"
-                      : "text-[#98A2B3]",
-                )}
-              >
-                <span
+          <div className="mt-4">
+            <ol className="flex text-[12px] font-medium">
+              {(
+                [
+                  [1, "Delivery"],
+                  [2, "Products"],
+                  [3, "Invoice & confirm"],
+                ] as const
+              ).map(([n, label]) => (
+                <li
+                  key={n}
                   className={cn(
-                    "flex size-5 items-center justify-center rounded-full text-[11px]",
+                    "min-w-0 flex-1",
                     step === n
-                      ? "bg-[#0B1E66] text-white"
+                      ? "text-[#0B1E66]"
                       : step > n
-                        ? "bg-[#ECFDF3] text-[#027A48]"
-                        : "bg-[#F2F4F7] text-[#667085]",
+                        ? "text-[#0B1E66]"
+                        : "text-[#98A2B3]",
                   )}
                 >
-                  {n}
-                </span>
-                {label}
-              </li>
-            ))}
-          </ol>
+                  {n} · {label}
+                </li>
+              ))}
+            </ol>
+            <div className="mt-2 flex gap-1.5">
+              {([1, 2, 3] as const).map((n) => (
+                <div
+                  key={n}
+                  className={cn(
+                    "h-1 flex-1 rounded-full",
+                    n <= step ? "bg-[#0B1E66]" : "bg-[#EAECF0]",
+                  )}
+                />
+              ))}
+            </div>
+          </div>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
@@ -318,6 +368,7 @@ export function AddNewStockModal({
               <Field label="Warehouse receiving the stock" required>
                 <Select value={warehouseId} onValueChange={setWarehouseId}>
                   <SelectTrigger className="h-10 w-full! rounded-lg border-[#EAECF0]">
+                    <Warehouse className="size-4 shrink-0 text-[#98A2B3]" />
                     <SelectValue placeholder="Choose a warehouse" />
                   </SelectTrigger>
                   <SelectContent>
@@ -350,8 +401,8 @@ export function AddNewStockModal({
                   </div>
                   <button
                     type="button"
-                    className="shrink-0 text-sm font-medium text-[#0B1E66]"
-                    onClick={() => toast.info("New supplier is coming soon")}
+                    className="shrink-0 text-sm font-medium text-primary"
+                    onClick={() => setNewSupplierOpen(true)}
                   >
                     + New supplier
                   </button>
@@ -371,26 +422,27 @@ export function AddNewStockModal({
                         {s.name}
                       </button>
                     ))}
+                    {filteredSuppliers.length === 0 ? (
+                      <p className="px-3 py-2 text-sm text-[#667085]">
+                        No suppliers match
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
                 {selectedSupplier ? (
-                  <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] p-3 text-xs text-[#344054] sm:grid-cols-3">
-                    <div>
-                      <p className="text-[#98A2B3]">Contact</p>
-                      <p className="font-medium">{selectedSupplier.contact}</p>
-                    </div>
+                  <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] p-3 text-xs text-[#344054] sm:grid-cols-2">
                     <div>
                       <p className="text-[#98A2B3]">Phone</p>
-                      <p className="font-medium">{selectedSupplier.phone}</p>
+                      <p className="font-medium">
+                        {localNgPhone(selectedSupplier.phone)}
+                      </p>
                     </div>
                     <div>
                       <p className="text-[#98A2B3]">Address</p>
-                      <p className="font-medium">{selectedSupplier.address}</p>
+                      <p className="font-medium">
+                        {selectedSupplier.address || "-"}
+                      </p>
                     </div>
-                    <p className="sm:col-span-3 text-[#667085]">
-                      Past deliveries {selectedSupplier.pastDeliveries} · last on{" "}
-                      {selectedSupplier.lastOn}
-                    </p>
                   </div>
                 ) : null}
               </Field>
@@ -834,6 +886,15 @@ export function AddNewStockModal({
         </div>
       </DialogContent>
     </Dialog>
+    <SupplierFormModal
+      open={newSupplierOpen}
+      onClose={() => setNewSupplierOpen(false)}
+      onCreated={(created) => {
+        setSupplierId(created.id);
+        setSupplierQuery("");
+      }}
+    />
+    </>
   );
 }
 

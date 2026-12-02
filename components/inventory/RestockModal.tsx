@@ -78,8 +78,13 @@ export function RestockModal({
   onSuccess,
   warehouseId: warehouseIdProp,
 }: RestockModalProps) {
-  const { warehouses, loadingWarehouses, fetchWarehouses, fetchInventory } =
-    useInventoryStore();
+  const {
+    warehouses,
+    loadingWarehouses,
+    fetchWarehouses,
+    fetchInventory,
+    fetchStockByWarehouse,
+  } = useInventoryStore();
 
   const isWarehouseDetail = warehouseIdProp != null && String(warehouseIdProp).trim() !== "";
 
@@ -122,6 +127,7 @@ export function RestockModal({
       if (data?.status === "success") {
         toast.success("Stock adjusted successfully");
         fetchInventory({ page: 1, search: "" });
+        void fetchStockByWarehouse({ page: 1 });
         onSuccess();
         formWithWarehouse.reset({ warehouse_id: "", quantity: 1 });
         formQuantityOnly.reset({ quantity: 1 });

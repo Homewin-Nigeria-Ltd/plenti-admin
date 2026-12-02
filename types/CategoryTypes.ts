@@ -26,6 +26,12 @@ export type CategoryListResponse = {
         items?: AdminCategory[];
         categories?: AdminCategory[];
       };
+  pagination?: {
+    current_page?: number;
+    per_page?: number;
+    last_page?: number;
+    total?: number;
+  };
 };
 
 export type CategoryMutationResponse = {
@@ -89,5 +95,13 @@ export type CategoryState = {
   deleteCategory: (
     id: number,
     options?: { delete_products?: boolean; delete_subcategories?: boolean },
+  ) => Promise<boolean>;
+  togglingVisibilityId: number | null;
+  toggleCategoryVisibility: (id: number) => Promise<boolean>;
+  detailCategory: AdminCategory | null;
+  loadingDetail: boolean;
+  fetchCategoryById: (
+    id: number,
+    params?: { page?: number; per_page?: number },
   ) => Promise<boolean>;
 };

@@ -36,7 +36,7 @@ import { Ellipsis, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 const STATUS_STYLES: Record<FlashSaleStatus, string> = {
-  scheduled: "bg-[#E8EEFF] text-[#0B1E66]",
+  scheduled: "bg-primary/10 text-primary",
   running: "bg-green-100 text-green-700",
   ended: "bg-gray-100 text-gray-700",
   off: "bg-red-100 text-red-700",
@@ -94,7 +94,7 @@ export function FlashSaleDetailsModal({
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent
-          className="w-full max-w-[calc(100%-2rem)] sm:max-w-[640px] max-h-[90dvh] overflow-y-auto"
+          className="w-[95vw] max-w-[920px] sm:max-w-[920px] max-h-[90dvh] overflow-y-auto"
           showCloseButton={false}
         >
           <DialogHeader>
@@ -122,14 +122,14 @@ export function FlashSaleDetailsModal({
                   <DropdownMenuContent className="border-0 rounded-[12px] p-2 min-w-[160px]">
                     <DropdownMenuItem
                       onSelect={() => onEditClick?.()}
-                      className="text-[#0B1E66] text-sm font-medium"
+                      className="text-primary text-sm font-medium"
                     >
                       Edit
                     </DropdownMenuItem>
                     {canEndNow ? (
                       <DropdownMenuItem
                         onSelect={() => setConfirm("end")}
-                        className="text-[#0B1E66] text-sm font-medium"
+                        className="text-primary text-sm font-medium"
                       >
                         End now
                       </DropdownMenuItem>
@@ -146,9 +146,9 @@ export function FlashSaleDetailsModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close dialog"
-                  className="flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full"
+                  className="flex items-center justify-center size-8 bg-primary/10 rounded-full"
                 >
-                  <X color="#0B1E66" size={18} />
+                  <X className="text-primary" size={18} />
                 </button>
               </div>
             </div>
@@ -191,7 +191,7 @@ export function FlashSaleDetailsModal({
                       <span className="text-sm text-[#101928] truncate">
                         {flashSaleItemName(item)}
                       </span>
-                      <span className="text-sm font-medium text-[#0B1E66] shrink-0">
+                      <span className="text-sm font-medium text-primary shrink-0">
                         {item.discount_percent}%
                       </span>
                     </li>
@@ -211,7 +211,7 @@ export function FlashSaleDetailsModal({
       >
         <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-center text-[#0B1E66] text-[18px]">
+            <AlertDialogTitle className="text-center text-primary text-[18px]">
               {confirm === "end"
                 ? `End ${sale.name} now?`
                 : `Delete ${sale.name}?`}
@@ -245,7 +245,7 @@ export function FlashSaleDetailsModal({
             </Button>
             <AlertDialogCancel
               disabled={savingFlashSale || deleting}
-              className="rounded-[8px] h-[52px] bg-[#0B1E66] text-white hover:bg-[#0B1E66] hover:text-white"
+              className="rounded-[8px] h-[52px] btn-primary"
               onClick={() => setConfirm(null)}
             >
               Close

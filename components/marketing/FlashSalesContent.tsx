@@ -16,7 +16,7 @@ import Image from "next/image";
 import * as React from "react";
 
 const STATUS_STYLES: Record<FlashSaleStatus, string> = {
-  scheduled: "bg-[#E8EEFF] text-[#0B1E66]",
+  scheduled: "bg-primary/10 text-primary",
   running: "bg-green-100 text-green-700",
   ended: "bg-gray-100 text-gray-700",
   off: "bg-red-100 text-red-700",
@@ -108,7 +108,7 @@ export default function FlashSalesContent() {
             : "No flash sales yet"}
         </p>
       ) : (
-        <div className="min-w-0 overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-[#EAECF0] bg-white">
           <DataTable
             columns={columns}
             rows={rows}

@@ -77,7 +77,7 @@ export function FaqDetailsModal({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent
-        className="w-full max-w-[calc(100%-2rem)] sm:max-w-[700px]"
+        className="w-[95vw] max-w-[920px] sm:max-w-[920px]"
         showCloseButton={false}
       >
         <DialogHeader>
@@ -105,7 +105,7 @@ export function FaqDetailsModal({
               </DropdownMenuTrigger>
               <DropdownMenuContent className="border-0 rounded-[12px] p-2 min-w-[180px]">
                 <DropdownMenuItem
-                  className="text-[#0B1E66] text-[14px] font-medium"
+                  className="text-primary text-[14px] font-medium"
                   onSelect={(e) => {
                     e.preventDefault();
                     onEditClick?.();
@@ -129,9 +129,9 @@ export function FaqDetailsModal({
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full hover:bg-[#E8EEFF]/80 transition-colors"
+              className="flex items-center justify-center size-8 bg-primary/10 rounded-full hover:bg-primary/15 transition-colors"
             >
-              <X color="#0B1E66" size={18} />
+              <X className="text-primary" size={18} />
             </button>
             </div>
           </div>
@@ -161,7 +161,7 @@ export function FaqDetailsModal({
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-center text-[#0B1E66] text-[18px]">
+            <AlertDialogTitle className="text-center text-primary text-[18px]">
               Are you sure you want to delete this FAQ?
             </AlertDialogTitle>
             <AlertDialogDescription className="sr-only">
@@ -171,7 +171,7 @@ export function FaqDetailsModal({
           <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
             <AlertDialogCancel
               disabled={deletingFaq}
-              className="rounded-[8px] h-12 border border-[#0B1E66] bg-transparent text-[#0B1E66] hover:bg-gray-50"
+              className="rounded-[8px] h-12 border border-primary bg-transparent text-primary hover:bg-gray-50"
             >
               Cancel
             </AlertDialogCancel>
