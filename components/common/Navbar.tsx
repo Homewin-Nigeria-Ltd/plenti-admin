@@ -176,7 +176,9 @@ const Navbar = ({ onMenuClick }: NavbarProps) => {
               aria-label="Account menu"
             >
               <Avatar className="size-8">
-                <AvatarImage src={account?.avatar_url || ""} />
+                {account?.avatar_url ? (
+                  <AvatarImage src={account.avatar_url} alt={account.name} />
+                ) : null}
                 <AvatarFallback className="bg-[#F79009] text-white text-xs font-medium">
                   {account?.name?.[0] || ""}
                 </AvatarFallback>

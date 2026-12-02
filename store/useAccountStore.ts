@@ -26,6 +26,7 @@ type AccountState = {
   updatingPassword: boolean;
   updatePasswordError: string | null;
   uploadingAvatar: boolean;
+  deletingAvatar: boolean;
   sessions: AccountSession[];
   loadingSessions: boolean;
   sessionsError: string | null;
@@ -37,6 +38,7 @@ type AccountState = {
   updateProfile: (payload: UpdateProfileRequest) => Promise<boolean>;
   updatePassword: (payload: UpdatePasswordRequest) => Promise<boolean>;
   uploadAvatar: (file: File) => Promise<UploadAvatarResult>;
+  deleteAvatar: () => Promise<boolean>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,6 +97,27 @@ function mapBusiness(raw: unknown): AccountBusinessSettings | null {
   };
 }
 
+function pickAvatarUrl(raw: unknown): string | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.avatar_url === "string" && raw.avatar_url.trim()) {
+    return raw.avatar_url.trim();
+  }
+  if (
+    typeof raw.avatar_storage_url === "string" &&
+    raw.avatar_storage_url.trim()
+  ) {
+    return raw.avatar_storage_url.trim();
+  }
+  if (typeof raw.avatar === "string" && raw.avatar.trim()) {
+    return raw.avatar.trim();
+  }
+  if (typeof raw.url === "string" && raw.url.trim()) return raw.url.trim();
+  if (isRecord(raw.data)) return pickAvatarUrl(raw.data);
+  if (isRecord(raw.account)) return pickAvatarUrl(raw.account);
+  if (isRecord(raw.user)) return pickAvatarUrl(raw.user);
+  return null;
+}
+
 function mapAccountUser(raw: unknown): AccountSettingsUser | null {
   if (!isRecord(raw)) return null;
   const source = isRecord(raw.account)
@@ -115,6 +138,7 @@ function mapAccountUser(raw: unknown): AccountSettingsUser | null {
     ...(source as unknown as AccountSettingsUser),
     name: name || email,
     email,
+    avatar_url: pickAvatarUrl(source) ?? pickAvatarUrl(raw),
   };
 }
 
@@ -149,6 +173,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
   updatingPassword: false,
   updatePasswordError: null,
   uploadingAvatar: false,
+  deletingAvatar: false,
   sessions: [],
   loadingSessions: true,
   sessionsError: null,
@@ -356,48 +381,77 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     try {
       const formData = new FormData();
       formData.set("avatar", file);
-
-      const res = await fetch("/api/upload/avatar", {
+      const res = await fetch("/api/proxy/api/admin/account-settings/avatar", {
         method: "POST",
         body: formData,
       });
-
-      const json = (await res.json().catch(() => null)) as {
-        status?: string;
-        message?: string;
-        data?: { avatar_url?: string };
-        errors?: Record<string, string[]>;
-      } | null;
-
-      if (!res.ok) {
-        const message =
-          (typeof json?.message === "string" && json.message) ||
-          json?.errors?.avatar?.[0] ||
-          "Failed to upload avatar";
-        return { ok: false, message };
+      const data = (await res.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.location.href = "/login";
+        return { ok: false, message: "Unauthorized" };
       }
-
-      if (json?.status !== "success" || !json?.data?.avatar_url) {
+      const ok =
+        res.ok &&
+        (data == null ||
+          data.status === "success" ||
+          data.success === true ||
+          pickAvatarUrl(data) != null);
+      const avatar_url = pickAvatarUrl(data);
+      if (!ok) {
         return {
           ok: false,
           message:
-            (typeof json?.message === "string" && json.message) ||
+            (typeof data?.message === "string" && data.message) ||
             "Failed to upload avatar",
         };
       }
-
-      const avatar_url = json.data.avatar_url;
-      const account = get().account;
-      if (account) {
-        set({ account: { ...account, avatar_url } });
+      if (avatar_url) {
+        const account = get().account;
+        if (account) set({ account: { ...account, avatar_url } });
+        return { ok: true, avatar_url };
       }
-      return { ok: true, avatar_url };
+      await get().fetchAccountSettings();
+      const refreshed = get().account?.avatar_url;
+      if (refreshed) return { ok: true, avatar_url: refreshed };
+      return {
+        ok: false,
+        message:
+          (typeof data?.message === "string" && data.message) ||
+          "Failed to upload avatar",
+      };
     } catch (error: unknown) {
       const message = getApiErrorMessage(error) ?? "Failed to upload avatar";
       console.error("Error uploading avatar =>", error);
       return { ok: false, message };
     } finally {
       set({ uploadingAvatar: false });
+    }
+  },
+
+  deleteAvatar: async () => {
+    set({ deletingAvatar: true });
+    try {
+      const { data } = await api.delete<{
+        status?: string;
+        success?: boolean;
+        message?: string;
+      }>("/api/admin/account-settings/avatar");
+      const ok =
+        data?.status === "success" ||
+        data?.success === true ||
+        data == null;
+      if (!ok) return false;
+      const account = get().account;
+      if (account) set({ account: { ...account, avatar_url: null } });
+      return true;
+    } catch (error: unknown) {
+      console.error("Error deleting avatar =>", error);
+      return false;
+    } finally {
+      set({ deletingAvatar: false });
     }
   },
 }));
