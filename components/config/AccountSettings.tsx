@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   Laptop,
+  Loader2,
   Mail,
   MapPin,
   Monitor,
@@ -159,7 +160,6 @@ function accountForm(
 export default function AccountSettings() {
   const {
     account,
-    loadingAccount,
     fetchAccountSettings,
     fetchSessions,
     deleteSession,
@@ -169,16 +169,29 @@ export default function AccountSettings() {
     businessSettings,
     saveAccountSettings,
     updatingProfile,
+    uploadAvatar,
+    uploadingAvatar,
+    deleteAvatar,
+    deletingAvatar,
   } = useAccountStore();
   const [form, setForm] = React.useState<FormState>(accountForm(""));
   const [saved, setSaved] = React.useState<FormState>(accountForm(""));
   const [logoUrl, setLogoUrl] = React.useState<string | null>(null);
   const [passwordOpen, setPasswordOpen] = React.useState(false);
+  const [pageReady, setPageReady] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const avatarRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    void fetchAccountSettings();
+    let cancelled = false;
+    void (async () => {
+      await fetchAccountSettings();
+      if (!cancelled) setPageReady(true);
+    })();
     void fetchSessions();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAccountSettings, fetchSessions]);
 
   React.useEffect(() => {
@@ -200,8 +213,7 @@ export default function AccountSettings() {
     (account?.roles ?? []).some((role) =>
       /super[-_\s]?admin/i.test(`${role.slug ?? ""} ${role.name ?? ""}`),
     );
-  const dirty =
-    JSON.stringify(form) !== JSON.stringify(saved) || logoUrl != null;
+  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -209,9 +221,12 @@ export default function AccountSettings() {
 
   const handleDiscard = () => {
     setForm(saved);
-    if (logoUrl) URL.revokeObjectURL(logoUrl);
-    setLogoUrl(null);
+    if (logoUrl?.startsWith("blob:")) {
+      URL.revokeObjectURL(logoUrl);
+      setLogoUrl(null);
+    }
     if (fileRef.current) fileRef.current.value = "";
+    if (avatarRef.current) avatarRef.current.value = "";
   };
 
   const handleSave = async () => {
@@ -268,27 +283,67 @@ export default function AccountSettings() {
     toast.success("Settings saved");
   };
 
-  const handleLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const uploadSelectedImage = async (
+    file: File | undefined,
+    input: HTMLInputElement | null,
+  ) => {
+    if (input) input.value = "";
     if (!file || !file.type.startsWith("image/")) {
       if (file) toast.error("Please select a PNG or JPG.");
       return;
     }
-    if (logoUrl) URL.revokeObjectURL(logoUrl);
-    setLogoUrl(URL.createObjectURL(file));
+    const preview = URL.createObjectURL(file);
+    if (logoUrl?.startsWith("blob:")) URL.revokeObjectURL(logoUrl);
+    setLogoUrl(preview);
+    const result = await uploadAvatar(file);
+    if (result.ok) {
+      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
+      setLogoUrl(result.avatar_url);
+      toast.success("Avatar updated");
+      return;
+    }
+    toast.error(result.message);
   };
+
+  const handleLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void uploadSelectedImage(event.target.files?.[0], fileRef.current);
+  };
+
+  const handleAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void uploadSelectedImage(event.target.files?.[0], avatarRef.current);
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (logoUrl?.startsWith("blob:")) URL.revokeObjectURL(logoUrl);
+    setLogoUrl(null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (avatarRef.current) avatarRef.current.value = "";
+    const ok = await deleteAvatar();
+    if (ok) {
+      toast.success("Avatar removed");
+      return;
+    }
+    toast.error("Could not remove avatar");
+  };
+
+  const accountInitials = (form.name || account?.name || "A")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
 
   const logoLetter = (form.customerName || form.businessName || "P")
     .trim()
     .charAt(0)
     .toUpperCase();
+  const avatarSrc =
+    logoUrl || account?.avatar_url || businessSettings?.logo_url || null;
 
-  if (loadingAccount && !account) {
+  if (!pageReady) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
+      <div className="flex min-h-[360px] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
       </div>
     );
   }
@@ -330,18 +385,28 @@ export default function AccountSettings() {
           Business
         </h2>
         <div className="mb-5 flex items-center gap-4">
-          <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary text-xl font-semibold text-white">
-            {logoUrl || businessSettings?.logo_url ? (
+          <button
+            type="button"
+            className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary text-xl font-semibold text-white disabled:opacity-70"
+            disabled={!canEditBusiness || uploadingAvatar || deletingAvatar}
+            onClick={() => fileRef.current?.click()}
+          >
+            {avatarSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={logoUrl || businessSettings?.logo_url || ""}
-                alt="Business logo"
+                src={avatarSrc}
+                alt="Account avatar"
                 className="size-full object-cover"
               />
             ) : (
               logoLetter
             )}
-          </div>
+            {uploadingAvatar ? (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/40">
+                <Loader2 className="size-5 animate-spin text-white" />
+              </span>
+            ) : null}
+          </button>
           <div>
             <p className="text-[13px] text-[#667085]">
               Logo · shows in the app, emails and invoices
@@ -357,22 +422,23 @@ export default function AccountSettings() {
               <button
                 type="button"
                 className="text-[13px] font-medium text-primary disabled:text-[#98A2B3]"
-                disabled={!canEditBusiness}
+                disabled={!canEditBusiness || uploadingAvatar || deletingAvatar}
                 onClick={() => fileRef.current?.click()}
               >
-                Upload new
+                {uploadingAvatar ? "Uploading…" : "Upload new"}
               </button>
               <button
                 type="button"
                 className="text-[13px] font-medium text-[#667085] disabled:text-[#98A2B3]"
-                disabled={!canEditBusiness}
-                onClick={() => {
-                  if (logoUrl) URL.revokeObjectURL(logoUrl);
-                  setLogoUrl(null);
-                  if (fileRef.current) fileRef.current.value = "";
-                }}
+                disabled={
+                  !canEditBusiness ||
+                  uploadingAvatar ||
+                  deletingAvatar ||
+                  !avatarSrc
+                }
+                onClick={() => void handleRemoveAvatar()}
               >
-                Remove
+                {deletingAvatar ? "Removing…" : "Remove"}
               </button>
             </div>
           </div>
@@ -482,6 +548,62 @@ export default function AccountSettings() {
         <h2 className="mb-4 text-[15px] font-semibold text-[#101828]">
           Your account
         </h2>
+        <div className="mb-5 flex items-center gap-4">
+          <button
+            type="button"
+            className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#EEF2FF] text-lg font-semibold text-primary disabled:opacity-70"
+            disabled={uploadingAvatar || deletingAvatar}
+            onClick={() => avatarRef.current?.click()}
+          >
+            {avatarSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarSrc}
+                alt="Account avatar"
+                className="size-full object-cover"
+              />
+            ) : (
+              accountInitials || "A"
+            )}
+            {uploadingAvatar ? (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/40">
+                <Loader2 className="size-5 animate-spin text-white" />
+              </span>
+            ) : null}
+          </button>
+          <div>
+            <p className="text-[13px] text-[#667085]">
+              Photo · shown to your team
+            </p>
+            <div className="mt-1.5 flex items-center gap-3">
+              <input
+                ref={avatarRef}
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                className="hidden"
+                onChange={handleAvatar}
+              />
+              <button
+                type="button"
+                className="text-[13px] font-medium text-primary disabled:text-[#98A2B3]"
+                disabled={uploadingAvatar || deletingAvatar}
+                onClick={() => avatarRef.current?.click()}
+              >
+                {uploadingAvatar ? "Uploading…" : "Upload new"}
+              </button>
+              <button
+                type="button"
+                className="text-[13px] font-medium text-[#667085] disabled:text-[#98A2B3]"
+                disabled={
+                  !avatarSrc || uploadingAvatar || deletingAvatar
+                }
+                onClick={() => void handleRemoveAvatar()}
+              >
+                {deletingAvatar ? "Removing…" : "Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Name">
             <Input

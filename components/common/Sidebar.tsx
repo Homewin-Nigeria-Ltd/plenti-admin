@@ -188,7 +188,9 @@ export default function Sidebar({
               aria-label="Account menu"
             >
               <Avatar className="size-9 shrink-0">
-                <AvatarImage src={account?.avatar_url || ""} />
+                {account?.avatar_url ? (
+                  <AvatarImage src={account.avatar_url} alt={account.name} />
+                ) : null}
                 <AvatarFallback className="bg-[#F79009] text-white text-sm font-medium">
                   {account?.name?.[0] || ""}
                 </AvatarFallback>
