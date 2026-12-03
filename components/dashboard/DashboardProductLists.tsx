@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { formatCompactNaira, parseNumeric } from "@/lib/mappers/dashboard";
 import type { DashboardTopProduct } from "@/types/DashboardTypes";
@@ -21,77 +21,6 @@ type StockRow = {
   time: string;
 };
 
-const DUMMY_TOP: DashboardTopProduct[] = [
-  {
-    name: "Samsung Galaxy A15 128GB",
-    category_name: "Phones",
-    total_income: "2399000",
-    units_sold: "48",
-  },
-  {
-    name: "Hisense 43\" Smart TV",
-    category_name: "Electronics",
-    total_income: "1645000",
-    units_sold: "22",
-  },
-  {
-    name: "Ofada rice 50kg bag",
-    category_name: "Groceries",
-    total_income: "980000",
-    units_sold: "61",
-  },
-  {
-    name: "Thermocool 150L Chest Freezer",
-    category_name: "Appliances",
-    total_income: "776000",
-    units_sold: "9",
-  },
-  {
-    name: "Oraimo FreePods 4",
-    category_name: "Accessories",
-    total_income: "412000",
-    units_sold: "33",
-  },
-];
-
-const DUMMY_STOCK: StockRow[] = [
-  {
-    id: "dummy-stock-1",
-    name: "Samsung Galaxy A15 128GB",
-    detail: "Primeline Electronics → Abuja North · recorded by Bola A.",
-    amount: "+120 units",
-    time: "9:40 AM",
-  },
-  {
-    id: "dummy-stock-2",
-    name: "Ofada rice 50kg bag",
-    detail: "Kolade Agro Farms → Kano Main · recorded by Yusuf K.",
-    amount: "+60 bags",
-    time: "8:15 AM",
-  },
-  {
-    id: "dummy-stock-3",
-    name: "Thermocool 150L Chest Freezer",
-    detail: "Coolhaus Appliances → Port Harcourt · recorded by Bola A.",
-    amount: "+18 units",
-    time: "Yesterday",
-  },
-  {
-    id: "dummy-stock-4",
-    name: "Hisense 43\" Smart TV",
-    detail: "Bluepeak Distributors → Abuja North · recorded by Ngozi E.",
-    amount: "+40 units",
-    time: "Yesterday",
-  },
-  {
-    id: "dummy-stock-5",
-    name: "Hisense 43\" Smart TV",
-    detail: "Bluepeak Distributors → Abuja North · recorded by Ngozi E.",
-    amount: "+40 units",
-    time: "Yesterday",
-  },
-];
-
 function stockTime(value?: string) {
   if (!value) return "—";
   const date = new Date(value);
@@ -105,17 +34,14 @@ export default function DashboardProductLists({
   recentStocks = [],
 }: DashboardProductListsProps) {
   const router = useRouter();
-  const top = (products && products.length > 0 ? products : DUMMY_TOP).slice(0, 5);
-  const recent: StockRow[] =
-    recentStocks.length > 0
-      ? recentStocks.slice(0, 5).map((item) => ({
-          id: String(item.id),
-          name: item.name,
-          detail: [item.category, item.sku].filter(Boolean).join(" · "),
-          amount: `+${item.stock} units`,
-          time: stockTime(item.last_updated),
-        }))
-      : DUMMY_STOCK;
+  const top = (products ?? []).slice(0, 5);
+  const recent: StockRow[] = recentStocks.slice(0, 5).map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    detail: [item.category, item.sku].filter(Boolean).join(" · "),
+    amount: `+${item.stock} units`,
+    time: stockTime(item.last_updated),
+  }));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -125,6 +51,9 @@ export default function DashboardProductLists({
           <span className="text-[12px] text-[#667085]">Past month</span>
         </div>
         <div className="divide-y divide-[#E4E6EB]">
+            {top.length === 0 ? (
+              <p className="py-8 text-center text-[13px] text-[#667085]">No product sales yet</p>
+            ) : null}
             {top.map((product) => (
               <div key={product.name} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="size-9 rounded-lg bg-[#F2F4F7] overflow-hidden shrink-0">
@@ -172,6 +101,9 @@ export default function DashboardProductLists({
           </button>
         </div>
         <div className="divide-y divide-[#E4E6EB]">
+          {recent.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-[#667085]">No recent stock intake</p>
+          ) : null}
           {recent.map((item) => (
             <div key={item.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
               <span className="size-8 rounded-lg bg-[#ECFDF3] text-[#12B76A] inline-flex items-center justify-center shrink-0">

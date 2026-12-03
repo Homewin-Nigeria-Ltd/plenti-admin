@@ -1,8 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import {
-  MOCK_REP_LINK_STATS,
-  MOCK_REP_LINKS,
   type MockRepLink,
   num,
   pickString,
@@ -644,14 +642,9 @@ export const useRepLinksStore = create<RepLinksStore>((set, get) => ({
       set({
         error:
           error instanceof Error ? error.message : "Failed to fetch rep links",
-        links: MOCK_REP_LINKS,
-        summary: MOCK_REP_LINK_STATS,
-        pagination: {
-          current_page: 1,
-          last_page: 1,
-          total: MOCK_REP_LINKS.length,
-          per_page: perPage,
-        },
+        links: [],
+        summary: EMPTY_SUMMARY,
+        pagination: null,
         loading: false,
       });
     }
@@ -679,34 +672,8 @@ export const useRepLinksStore = create<RepLinksStore>((set, get) => ({
       set({ detail, detailLoading: false });
       return detail;
     } catch {
-      const existing = get().links.find((row) => row.id === String(id) || row.slug === String(id));
-      const fallback = existing ?? MOCK_REP_LINKS[0];
-      const detail: RepLinkDetail = {
-        link: existing ?? { ...fallback, slug: String(id), id: String(id) },
-        position: "Sales-rep",
-        funnel: {
-          clicks: fallback.clicks,
-          installs: fallback.installs,
-          signups: fallback.signups,
-          firstOrders: fallback.firstOrders,
-          rangeLabel: "Clicks to first order",
-          steps: [],
-        },
-        kpiHints: {
-          clicks: "Funnel",
-          installs: "0% of clicks",
-          signups: "0% of installs",
-          firstOrders: "0% of sign-ups",
-        },
-        activity: [],
-        attributions: [],
-        ownerHistory: `${fallback.name.split(" ")[0]} only`,
-        lastClick: "-",
-        deactivatedAtLabel: null,
-        referralTypedCount: 0,
-      };
-      set({ detail, detailLoading: false });
-      return detail;
+      set({ detail: null, detailLoading: false });
+      return null;
     }
   },
   createLink: async (payload) => {

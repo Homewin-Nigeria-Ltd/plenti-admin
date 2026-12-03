@@ -8,9 +8,6 @@ import { cn } from "@/lib/utils";
 import { DailySalesChart } from "./DailySalesChart";
 import { SalesAvatar, TargetBar } from "./SalesPrimitives";
 import {
-  MOCK_DAILY_SALES,
-  MOCK_OVERVIEW,
-  MOCK_TEAM_TARGETS,
   currentMonthLabel,
   daysLeftInMonth,
   formatNairaCompact,
@@ -84,39 +81,32 @@ export default function OverviewTab() {
     ? num(overview.team_targets.days_left)
     : daysLeftInMonth();
 
-  const sold = soldByReps ? num(soldByReps.amount) : MOCK_OVERVIEW.sold;
-  const soldChange = soldByReps
-    ? num(soldByReps.change_percent)
-    : MOCK_OVERVIEW.soldChange;
+  const sold = soldByReps ? num(soldByReps.amount) : null;
+  const soldChange = soldByReps ? num(soldByReps.change_percent) : null;
 
   const teamSummary = overview?.team_targets_summary;
   const ordersByReps = overview?.orders_by_reps;
   const commissionOwed = overview?.commission_owed;
 
-  const orders = ordersByReps ? num(ordersByReps.count) : MOCK_OVERVIEW.orders;
-  const ordersShare = ordersByReps
-    ? num(ordersByReps.share_percent)
-    : MOCK_OVERVIEW.ordersShare;
-  const commission = commissionOwed
-    ? num(commissionOwed.amount)
-    : MOCK_OVERVIEW.commissionOwed;
+  const orders = ordersByReps ? num(ordersByReps.count) : null;
+  const ordersShare = ordersByReps ? num(ordersByReps.share_percent) : null;
+  const commission = commissionOwed ? num(commissionOwed.amount) : null;
   const requested = commissionOwed
     ? num(commissionOwed.requested_amount)
-    : MOCK_OVERVIEW.commissionRequested;
+    : null;
 
   const teamCards = useMemo(() => {
     const apiTeams = overview?.team_targets?.teams;
     if (Array.isArray(apiTeams) && apiTeams.length > 0) {
-      return apiTeams.map((team, index) => {
-        const mock = MOCK_TEAM_TARGETS[index] ?? MOCK_TEAM_TARGETS[0];
+      return apiTeams.map((team) => {
         const achieved = num(team.achieved_amount);
         const target = num(team.target_amount);
         const apiPace = paceFromApi(team.pace_status);
         const computed = teamPace(achieved, target, dayOfMonth, daysInMonth);
         return {
-          id: team.id ?? mock.id,
-          name: pickString(team.name) || mock.name,
-          leader: leaderNameOf(team, mock.leader),
+          id: team.id ?? pickString(team.name),
+          name: pickString(team.name) || "-",
+          leader: leaderNameOf(team, "-"),
           reps: num(team.reps_count),
           achieved,
           target,
@@ -127,18 +117,16 @@ export default function OverviewTab() {
       });
     }
 
-    return MOCK_TEAM_TARGETS;
+    return [];
   }, [overview, dayOfMonth, daysInMonth]);
 
-  const teamPct = teamSummary
-    ? num(teamSummary.achievement_pct)
-    : MOCK_OVERVIEW.teamTargetPct;
+  const teamPct = teamSummary ? num(teamSummary.achievement_pct) : null;
   const teamTotals = teamSummary
     ? {
         achieved: num(teamSummary.achieved_amount),
         target: num(teamSummary.target_amount),
       }
-    : { achieved: MOCK_OVERVIEW.teamAchieved, target: MOCK_OVERVIEW.teamTarget };
+    : null;
 
   const dailyData = useMemo(() => {
     const days = overview?.daily_sales?.days;
@@ -159,22 +147,7 @@ export default function OverviewTab() {
       }));
     }
 
-    const start = new Date();
-    start.setDate(start.getDate() - 29);
-    return Array.from({ length: 30 }, (_, i) => {
-      const day = new Date(start);
-      day.setDate(start.getDate() + i);
-      return {
-        label:
-          i === 0
-            ? day.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
-            : i === 29
-              ? "Today"
-              : String(i + 1),
-        value: MOCK_DAILY_SALES[i],
-        isToday: i === 29,
-      };
-    });
+    return [];
   }, [overview, trend]);
 
   const rangeLabel =
@@ -188,30 +161,44 @@ export default function OverviewTab() {
         <OverviewStatCard
           title={`Sold by reps - ${month}`}
           icon={FileText}
-          value={formatNairaCompact(sold)}
-          hint={`${soldChange >= 0 ? "+" : ""}${soldChange}% on ${prevMonth} at this point`}
-          hintClass={soldChange >= 0 ? "text-[#027A48]" : "text-[#B42318]"}
+          value={sold == null ? "-" : formatNairaCompact(sold)}
+          hint={
+            soldChange == null
+              ? "-"
+              : `${soldChange >= 0 ? "+" : ""}${soldChange}% on ${prevMonth} at this point`
+          }
+          hintClass={
+            soldChange != null && soldChange < 0
+              ? "text-[#B42318]"
+              : "text-[#027A48]"
+          }
           loading={loadingCards}
         />
         <OverviewStatCard
           title="Team targets"
           icon={Target}
-          value={`${teamPct}%`}
-          hint={`${formatNairaCompact(teamTotals.achieved)} of ${formatNairaCompact(teamTotals.target)}`}
+          value={teamPct == null ? "-" : `${teamPct}%`}
+          hint={
+            teamTotals
+              ? `${formatNairaCompact(teamTotals.achieved)} of ${formatNairaCompact(teamTotals.target)}`
+              : "-"
+          }
           loading={loadingCards}
         />
         <OverviewStatCard
           title="Orders by reps"
           icon={ShoppingBag}
-          value={orders.toLocaleString("en-NG")}
-          hint={`${ordersShare}% of all orders`}
+          value={orders == null ? "-" : orders.toLocaleString("en-NG")}
+          hint={ordersShare == null ? "-" : `${ordersShare}% of all orders`}
           loading={loadingCards}
         />
         <OverviewStatCard
           title="Commission owed"
           icon={Wallet}
-          value={formatNairaCompact(commission)}
-          hint={`${formatNairaCompact(requested)} requested`}
+          value={commission == null ? "-" : formatNairaCompact(commission)}
+          hint={
+            requested == null ? "-" : `${formatNairaCompact(requested)} requested`
+          }
           hintClass="text-[#B54708]"
           loading={loadingCards}
         />
@@ -226,9 +213,15 @@ export default function OverviewTab() {
             <p className="text-[12px] text-[#667085]">{daysLeft} days left</p>
           </div>
           <div className="space-y-5">
-            {teamCards.map((team) => (
-              <TeamTargetRow key={team.id} team={team} />
-            ))}
+            {teamCards.length === 0 ? (
+              <p className="py-8 text-center text-[13px] text-[#667085]">
+                {loadingCards ? "-" : "No team targets yet"}
+              </p>
+            ) : (
+              teamCards.map((team) => (
+                <TeamTargetRow key={team.id} team={team} />
+              ))
+            )}
           </div>
         </section>
 
@@ -241,6 +234,10 @@ export default function OverviewTab() {
           </div>
           {chartLoading ? (
             <Skeleton className="h-[240px] w-full rounded-xl" />
+          ) : dailyData.length === 0 ? (
+            <p className="py-16 text-center text-[13px] text-[#667085]">
+              No sales recorded yet
+            </p>
           ) : (
             <DailySalesChart data={dailyData} />
           )}

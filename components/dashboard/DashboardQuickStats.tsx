@@ -30,7 +30,7 @@ function Trend({ value, asPts = false }: { value: string; asPts?: boolean }) {
 }
 
 function conversionValue(value?: number | string) {
-  if (value == null || value === "") return "3.8%";
+  if (value == null || value === "") return "0%";
   const text = String(value);
   return text.includes("%") ? text : `${text}%`;
 }
@@ -95,7 +95,7 @@ export default function DashboardQuickStats({
     },
     {
       label: "Riders free now",
-      value: total ? `${free} of ${total}` : "14 of 48",
+      value: `${free} of ${total}`,
       icon: <Truck className="size-4" />,
       iconClass: "bg-[#F2F4F7] text-[#667085]",
     },

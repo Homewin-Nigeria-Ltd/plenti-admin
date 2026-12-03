@@ -61,26 +61,6 @@ export const AVATAR_COLORS = [
   "#F04438",
 ];
 
-export const FALLBACK_WAREHOUSES = [
-  "Port Harcourt",
-  "Abuja North",
-  "Kano Main",
-  "Lekki",
-];
-
-export const FALLBACK_ITEM_NAMES = [
-  "Samsung Galaxy A15 128GB",
-  "Hisense 43\" Smart TV",
-  "Ofada rice 50kg bag",
-  "Thermocool 150L Chest Freezer",
-];
-
-export const FALLBACK_PHONE = "+234 809 xxx 4412";
-
-export function fallbackWarehouseName(seed = 0) {
-  return FALLBACK_WAREHOUSES[Math.abs(seed) % FALLBACK_WAREHOUSES.length];
-}
-
 export function getDateRange(period: OrderPeriod) {
   const end = new Date();
   const toDay = (date: Date) => format(date, "yyyy-MM-dd");
@@ -178,7 +158,7 @@ export function itemProductImage(item?: OrderItem | null) {
 export function itemSummary(order: Order) {
   const names = (order.items ?? []).map(itemProductName).filter(Boolean);
   if (names.length === 0) {
-    return FALLBACK_ITEM_NAMES[Math.abs(order.id) % FALLBACK_ITEM_NAMES.length];
+    return "-";
   }
   if (names.length === 1) return names[0];
   return `${names[0]} + ${names.length - 1}`;
@@ -220,7 +200,7 @@ export function shipsFrom(order: Order, warehouses?: WarehouseRef[]) {
     shipmentWarehouseName(order, warehouses) ||
     order.kwik_pickup_warehouse?.name ||
     order.shipping_address?.split(",").pop()?.trim() ||
-    fallbackWarehouseName(order.id)
+    "-"
   );
 }
 

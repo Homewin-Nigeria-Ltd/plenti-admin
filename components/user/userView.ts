@@ -8,50 +8,6 @@ import type {
   UserWarehouseOption,
 } from "@/types/UserTypes";
 
-export const MOCK_ROLE_OPTIONS: UserRoleOption[] = [
-  {
-    id: null,
-    name: "Inventory Manager",
-    slug: "inventory-manager",
-    description: "Stock, transfers and approvals for their warehouses",
-    permissions: [],
-  },
-  {
-    id: null,
-    name: "Sales Manager",
-    slug: "sales-manager",
-    description: "Their team, targets and withdrawal requests",
-    permissions: [],
-  },
-  {
-    id: null,
-    name: "Support",
-    slug: "support",
-    description: "Tickets, orders and refund requests",
-    permissions: [],
-  },
-  {
-    id: null,
-    name: "Finance",
-    slug: "finance",
-    description: "Refunds, payouts and reports",
-    permissions: [],
-  },
-  {
-    id: null,
-    name: "Super Admin",
-    slug: "super-admin",
-    description: "Everything, including settings and users",
-    permissions: [],
-  },
-];
-
-export const MOCK_WAREHOUSES: UserWarehouseOption[] = [
-  { id: 1, name: "Abuja North" },
-  { id: 2, name: "Port Harcourt" },
-  { id: 3, name: "Kano Main" },
-];
-
 /** `role_filter` query values for the Admin Users tab. */
 export const ADMIN_ROLE_FILTERS = [
   { id: "all", label: "All roles" },

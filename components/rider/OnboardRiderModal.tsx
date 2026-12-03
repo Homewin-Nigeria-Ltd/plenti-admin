@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,16 +12,48 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { useRiderStore } from "@/store/useRiderStore";
-import type { RiderDocumentSlot, RiderDocumentsChecklist } from "@/types/RiderTypes";
+import type {
+  AdminRider,
+  RiderDocument,
+  RiderDocumentSlot,
+  RiderDocumentsChecklist,
+} from "@/types/RiderTypes";
 import { Check, MapPin, Phone, Upload, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import { MOCK_VEHICLES, MOCK_WAREHOUSES } from "./riderView";
+import { MOCK_VEHICLES } from "./riderView";
 
 type OnboardRiderModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  /** When set, the modal resumes onboarding for this rider instead of creating a new one. */
+  resumeRider?: AdminRider | null;
 };
+
+function vehicleValue(raw?: string | null): string {
+  const value = (raw ?? "").toLowerCase();
+  if (value.includes("tricycle") || value.includes("keke")) return "tricycle";
+  if (value.includes("van") || value.includes("truck")) return "van";
+  return "motorbike";
+}
+
+function mergeSlots(documents: RiderDocument[]): RiderDocumentsChecklist {
+  return {
+    slots: DEFAULT_SLOTS.map((slot) => {
+      const doc = documents.find(
+        (item) => (item.document_type ?? item.type) === slot.document_type,
+      );
+      if (!doc) return slot;
+      return {
+        ...slot,
+        state: doc.file_url || doc.status ? "uploaded" : slot.state,
+        file_url: doc.file_url ?? null,
+        attention_message: doc.attention_message ?? null,
+        needs_attention: doc.needs_attention,
+      };
+    }),
+  };
+}
 
 const DEFAULT_SLOTS: RiderDocumentSlot[] = [
   { document_type: "drivers_license", label: "Driver's licence", required: true, state: "missing" },
@@ -31,9 +63,11 @@ const DEFAULT_SLOTS: RiderDocumentSlot[] = [
   { document_type: "medical_fitness", label: "Medical fitness (optional)", required: false, state: "not_added" },
 ];
 
-export function OnboardRiderModal({ isOpen, onClose }: OnboardRiderModalProps) {
+export function OnboardRiderModal({ isOpen, onClose, resumeRider }: OnboardRiderModalProps) {
   const {
     createRider,
+    updateRider,
+    loadRiderForResume,
     creatingRider,
     uploadRiderDocument,
     sendOnboardingSms,
@@ -57,7 +91,39 @@ export function OnboardRiderModal({ isOpen, onClose }: OnboardRiderModalProps) {
     if (isOpen && warehouses.length === 0) void fetchRiders({ page: 1 });
   }, [isOpen, warehouses.length, fetchRiders]);
 
-  const warehouseOptions = warehouses.length > 0 ? warehouses : MOCK_WAREHOUSES;
+  React.useEffect(() => {
+    if (!isOpen || !resumeRider) return;
+    let cancelled = false;
+    setRiderId(resumeRider.id);
+    setForm({
+      full_name: resumeRider.name ?? "",
+      phone_number: resumeRider.phone_number || resumeRider.phone || "",
+      home_address: resumeRider.home_address || resumeRider.address || "",
+      vehicle_type: vehicleValue(resumeRider.vehicle_type),
+      vehicle_plate_number: resumeRider.vehicle_plate_number ?? "",
+      warehouse_id: resumeRider.warehouse_id != null ? String(resumeRider.warehouse_id) : "",
+    });
+    setChecklist(mergeSlots(resumeRider.documents ?? []));
+    setStep(2);
+    void loadRiderForResume(resumeRider.id).then((res) => {
+      if (cancelled || !res) return;
+      const { rider, documents } = res;
+      setForm((prev) => ({
+        full_name: rider.name || prev.full_name,
+        phone_number: rider.phone_number || rider.phone || prev.phone_number,
+        home_address: rider.home_address || rider.address || prev.home_address,
+        vehicle_type: rider.vehicle_type ? vehicleValue(rider.vehicle_type) : prev.vehicle_type,
+        vehicle_plate_number: rider.vehicle_plate_number || prev.vehicle_plate_number,
+        warehouse_id: rider.warehouse_id != null ? String(rider.warehouse_id) : prev.warehouse_id,
+      }));
+      setChecklist(mergeSlots(documents));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, resumeRider, loadRiderForResume]);
+
+  const warehouseOptions = warehouses;
   const slots = checklist?.slots?.length ? checklist.slots : DEFAULT_SLOTS;
 
   const reset = () => {
@@ -89,15 +155,28 @@ export function OnboardRiderModal({ isOpen, onClose }: OnboardRiderModalProps) {
       toast.error("Plate number and warehouse are required");
       return;
     }
-    const res = await createRider({
+    const details = {
       full_name: form.full_name,
       phone_number: form.phone_number,
       home_address: form.home_address,
       vehicle_type: form.vehicle_type,
       vehicle_plate_number: form.vehicle_plate_number,
       warehouse_id: Number(form.warehouse_id),
-      send_sms: false,
-    });
+    };
+
+    // Rider already exists (Back from step 2, or resumed) - edit instead of creating again.
+    if (riderId) {
+      const res = await updateRider(riderId, details);
+      if (!res.ok) {
+        toast.error(res.message ?? "Failed to update rider");
+        return;
+      }
+      if (res.data?.documents_checklist) setChecklist(res.data.documents_checklist);
+      setStep(2);
+      return;
+    }
+
+    const res = await createRider({ ...details, send_sms: false });
     if (!res.ok || !res.data?.id) {
       toast.error(res.message ?? "Failed to add rider");
       return;
@@ -147,10 +226,12 @@ export function OnboardRiderModal({ isOpen, onClose }: OnboardRiderModalProps) {
             <X className="size-4" />
           </button>
           <DialogTitle className="text-[18px] font-semibold text-[#101828]">
-            Onboard New Rider
+            {resumeRider ? "Resume onboarding" : "Onboard New Rider"}
           </DialogTitle>
           <DialogDescription className="text-[13px] text-[#667085]">
-            They get an SMS with a link to finish anything you skip
+            {resumeRider
+              ? `Pick up where ${resumeRider.name} left off`
+              : "They get an SMS with a link to finish anything you skip"}
           </DialogDescription>
           <div className="mt-4 flex items-center gap-4 text-[13px]">
             <span className={cn("flex items-center gap-2", step === 1 ? "text-primary" : "text-[#027A48]")}>
@@ -284,7 +365,7 @@ export function OnboardRiderModal({ isOpen, onClose }: OnboardRiderModalProps) {
                 Cancel
               </Button>
               <Button type="submit" disabled={creatingRider} className="btn-primary h-10 rounded-lg">
-                {creatingRider ? "Saving…" : "Next: Documents"}
+                {creatingRider ? "Saving…" : riderId ? "Save and continue" : "Next: Documents"}
               </Button>
             </div>
           </form>

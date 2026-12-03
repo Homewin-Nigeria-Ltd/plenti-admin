@@ -5,11 +5,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useRiderStore } from "@/store/useRiderStore";
 import type { AdminRider } from "@/types/RiderTypes";
-import { Search } from "lucide-react";
+import { Play, Search } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { ApplicationReviewDrawer } from "./ApplicationReviewModal";
+import { OnboardRiderModal } from "./OnboardRiderModal";
 import {
   formatCount,
   onboardingStageTone,
@@ -23,6 +24,7 @@ export default function RiderOnboardingPanel() {
   const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = React.useState(1);
   const [reviewRider, setReviewRider] = React.useState<AdminRider | null>(null);
+  const [resumeRider, setResumeRider] = React.useState<AdminRider | null>(null);
 
   const { onboarding, onboardingStages, remindRider, fetchOnboardingRiders } = useRiderStore();
 
@@ -147,7 +149,17 @@ export default function RiderOnboardingPanel() {
                       <td className="px-4 py-3 text-[13px] text-[#344054]">
                         {row.applied_ago_label || "-"}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {action !== "view" ? (
+                          <button
+                            type="button"
+                            onClick={() => setResumeRider(row)}
+                            className="mr-2 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E6EB] px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
+                          >
+                            <Play className="size-3" />
+                            Resume
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleAction(row)}
@@ -187,6 +199,15 @@ export default function RiderOnboardingPanel() {
           </div>
         </div>
       </div>
+
+      <OnboardRiderModal
+        isOpen={resumeRider != null}
+        resumeRider={resumeRider}
+        onClose={() => {
+          setResumeRider(null);
+          void fetchOnboardingRiders({ page, search: debouncedSearch });
+        }}
+      />
 
       <ApplicationReviewDrawer
         rider={reviewRider}

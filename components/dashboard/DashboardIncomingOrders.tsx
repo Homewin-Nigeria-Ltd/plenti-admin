@@ -1,18 +1,15 @@
-"use client";
+﻿"use client";
 
 import DeclineIncomingOrderModal from "@/components/dashboard/DeclineIncomingOrderModal";
 import IncomingOrderDetailsModal from "@/components/dashboard/IncomingOrderDetailsModal";
 import {
   buildIncomingDetail,
-  dummyDetailFromRow,
-  dummyIncomingDetail,
   type IncomingOrderDetail,
 } from "@/components/dashboard/incomingOrderView";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   acceptPlentiOrder,
   declinePlentiOrder,
-  fallbackWarehouseName,
 } from "@/components/order/orderManagementView";
 import { formatCurrency } from "@/lib/format";
 import { useOrderStore } from "@/store/useOrderStore";
@@ -49,73 +46,16 @@ type IncomingRow = {
 
 const AVATAR_COLORS = ["#EE46BC", "#2F5BDB", "#12B76A", "#7A5AF8"];
 
-const DUMMY_ROWS: IncomingRow[] = [
-  {
-    id: "dummy-1",
-    name: "Chiamaka Obi",
-    initial: "C",
-    color: "#EE46BC",
-    orderNumber: "ORD-2850",
-    time: "just now",
-    isNew: true,
-    products: "Samsung Galaxy A15 128GB + Oraimo FreePods 4",
-    location: "Abuja North",
-    payment: "Paid · Card",
-    paid: true,
-    amount: 239900,
-  },
-  {
-    id: "dummy-2",
-    name: "Ibrahim Musa",
-    initial: "I",
-    color: "#2F5BDB",
-    orderNumber: "ORD-2849",
-    time: "2 min ago",
-    isNew: false,
-    products: "Hisense 43\" Smart TV",
-    location: "Port Harcourt",
-    payment: "Pay on delivery",
-    paid: false,
-    amount: 329000,
-  },
-  {
-    id: "dummy-3",
-    name: "Funmi Adeyemi",
-    initial: "F",
-    color: "#12B76A",
-    orderNumber: "ORD-2848",
-    time: "4 min ago",
-    isNew: false,
-    products: "Ofada rice 50kg bag + Palm oil 25L",
-    location: "Kano Main",
-    payment: "Paid · Transfer",
-    paid: true,
-    amount: 153000,
-  },
-  {
-    id: "dummy-4",
-    name: "Kemi Lawal",
-    initial: "K",
-    color: "#7A5AF8",
-    orderNumber: "ORD-2847",
-    time: "6 min ago",
-    isNew: false,
-    products: "Binatone 1.5L Blender",
-    location: "Abuja North",
-    payment: "Paid · Card",
-    paid: true,
-    amount: 42500,
-  },
-];
-
 function productSummary(order: Order) {
   const items = order.items ?? [];
-  if (items.length === 0) return "Samsung Galaxy A15 128GB";
-  return items
-    .map((item) => item.product_name || item.product?.name)
-    .filter(Boolean)
-    .slice(0, 3)
-    .join(" + ");
+  if (items.length === 0) return "-";
+  return (
+    items
+      .map((item) => item.product_name || item.product?.name)
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(" + ") || "-"
+  );
 }
 
 function locationLabel(order: Order, warehouses: WarehouseApi[] = []) {
@@ -127,7 +67,7 @@ function locationLabel(order: Order, warehouses: WarehouseApi[] = []) {
   if (named?.name) return named.name;
   if (order.kwik_pickup_warehouse?.name) return order.kwik_pickup_warehouse.name;
   const city = order.shipping_address?.split(",").pop()?.trim();
-  return city || fallbackWarehouseName(order.id);
+  return city || "-";
 }
 
 function isPaid(order: Order) {
@@ -194,10 +134,7 @@ export default function DashboardIncomingOrders({
   const fetchOrderStats = useOrderStore((state) => state.fetchOrderStats);
   const lastQuery = useOrderStore((state) => state.lastQuery);
   const lastIncomingQuery = useOrderStore((state) => state.lastIncomingQuery);
-  const rows =
-    orders.length > 0
-      ? orders.map((order, index) => mapOrder(order, index, warehouses))
-      : DUMMY_ROWS;
+  const rows = orders.map((order, index) => mapOrder(order, index, warehouses));
   const waiting = waitingCount && waitingCount > 0 ? waitingCount : rows.length;
   const [detail, setDetail] = React.useState<IncomingOrderDetail | null>(null);
   const [selectedOrder, setSelectedOrder] = React.useState<Order | null>(null);
@@ -214,29 +151,13 @@ export default function DashboardIncomingOrders({
   };
 
   const openDetails = (row: IncomingRow) => {
-    if (openOrderPage(row)) return;
-    if (row.orderNumber === "ORD-2851") {
-      setSelectedOrder(null);
-      setDetail(dummyIncomingDetail());
-    } else {
-      setSelectedOrder(null);
-      setDetail(dummyDetailFromRow(row));
-    }
-    setDeclineOpen(false);
-    setDetailsOpen(true);
+    openOrderPage(row);
   };
 
   const openDecline = (row: IncomingRow) => {
-    if (row.order) {
-      setSelectedOrder(row.order);
-      setDetail(buildIncomingDetail(row.order, warehouses, row.color));
-    } else if (row.orderNumber === "ORD-2851") {
-      setSelectedOrder(null);
-      setDetail(dummyIncomingDetail());
-    } else {
-      setSelectedOrder(null);
-      setDetail(dummyDetailFromRow(row));
-    }
+    if (!row.order) return;
+    setSelectedOrder(row.order);
+    setDetail(buildIncomingDetail(row.order, warehouses, row.color));
     setDetailsOpen(false);
     setDeclineOpen(true);
   };
@@ -328,6 +249,9 @@ export default function DashboardIncomingOrders({
       </div>
 
       <div className="divide-y divide-[#E4E6EB]">
+        {rows.length === 0 ? (
+          <p className="py-10 text-center text-[13px] text-[#667085]">No incoming orders</p>
+        ) : null}
         {rows.map((row) => (
           <div key={row.id} className="flex items-center gap-3 py-3 min-w-0">
             <button

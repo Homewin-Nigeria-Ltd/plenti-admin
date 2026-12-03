@@ -19,8 +19,6 @@ import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 import { useTargetsStore, type PeriodType } from "@/store/sales/useTargetsStore";
 import { SalesAvatar, FieldLabel, Segmented } from "./SalesPrimitives";
 import {
-  MOCK_MEMBER_EXTRAS,
-  MOCK_TEAM_TARGETS,
   currentMonthLabel,
   daysLeftInMonth,
   formatNaira,
@@ -148,7 +146,7 @@ export function AssignTargetModal({
   ];
   const teamChoices = optionTeams.length ? optionTeams : teams;
   const selectedTeam = teamChoices.find((t: any) => String(t.id) === teamId);
-  const teamLabel = selectedTeam?.name || MOCK_TEAM_TARGETS[0].name;
+  const teamLabel = selectedTeam?.name || "";
   const selectedPeriod = periods.find((p) => p.id === periodId);
 
   const reps = useMemo(() => {
@@ -169,11 +167,10 @@ export function AssignTargetModal({
         })
       : list;
     const source = filtered.length ? filtered : list;
-    return source.map((member, index) => ({
+    return source.map((member) => ({
       id: member.id,
       name: member.name,
       avatarUrl: member.avatar_url,
-      sold: MOCK_MEMBER_EXTRAS[index % MOCK_MEMBER_EXTRAS.length].achieved,
     }));
   }, [optionMembers, teamMembers, selectedTeam, teamLabel]);
 
@@ -348,10 +345,9 @@ export function AssignTargetModal({
                     <SelectValue placeholder="Choose team" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(teamChoices.length ? teamChoices : MOCK_TEAM_TARGETS).map(
-                      (team: any, index: number) => {
-                        const mock = MOCK_TEAM_TARGETS[index] ?? MOCK_TEAM_TARGETS[0];
-                        const repsCount = membersCountOf(team, mock.reps);
+                    {teamChoices.map(
+                      (team: any) => {
+                        const repsCount = membersCountOf(team, 0);
                         return (
                           <SelectItem key={team.id} value={String(team.id)}>
                             {team.name} - {repsCount} reps
@@ -419,11 +415,6 @@ export function AssignTargetModal({
                   placeholder={scope === "one" ? "Enter target" : "Enter team target"}
                   className="h-10 rounded-lg border-[#E4E6EB] text-[13px] shadow-none"
                 />
-                {canSplit ? (
-                  <p className="mt-1 text-[12px] text-[#667085]">
-                    Last month they sold {formatNairaCompact(15_200_000)}
-                  </p>
-                ) : null}
               </div>
             </div>
 
@@ -460,9 +451,6 @@ export function AssignTargetModal({
                             <div className="min-w-0 flex-1">
                               <p className="text-[13px] font-medium text-[#101828]">
                                 {rep.name}
-                              </p>
-                              <p className="text-[12px] text-[#667085]">
-                                Sold {formatNairaCompact(rep.sold)} in {prevMonth}
                               </p>
                               {empty ? (
                                 <p className="mt-0.5 text-[12px] text-[#D92D20]">

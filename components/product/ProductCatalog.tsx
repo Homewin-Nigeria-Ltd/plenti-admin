@@ -17,9 +17,6 @@ import { BulkDeleteProductModal } from "./DeleteProductModal";
 import ProductGrid from "./ProductGrid";
 import ProductTable from "./ProductTable";
 import {
-  FALLBACK_PUBLISHED_COUNT,
-  FALLBACK_UNPUBLISHED_COUNT,
-  FALLBACK_VENDOR_PENDING,
   listingFilterToQuery,
   type ProductListingFilter,
 } from "./productManagementView";
@@ -140,16 +137,14 @@ export default function ProductCatalog() {
     : Number(
         statistics?.total ?? totalItems,
       ).toLocaleString("en-US");
-  const publishedLabel = statsLoading
-    ? "-"
-    : Number(
-        statistics?.published ?? FALLBACK_PUBLISHED_COUNT,
-      ).toLocaleString("en-US");
-  const unpublishedLabel = statsLoading
-    ? "-"
-    : Number(
-        statistics?.unpublished ?? FALLBACK_UNPUBLISHED_COUNT,
-      ).toLocaleString("en-US");
+  const publishedLabel =
+    statsLoading || statistics?.published == null
+      ? "-"
+      : Number(statistics.published).toLocaleString("en-US");
+  const unpublishedLabel =
+    statsLoading || statistics?.unpublished == null
+      ? "-"
+      : Number(statistics.unpublished).toLocaleString("en-US");
   const allCount = statistics?.total ?? totalItems;
   const categoryCountById = React.useMemo(() => {
     const map = new Map<number, number>();
@@ -237,21 +232,6 @@ export default function ProductCatalog() {
                 </>
               ) : null}
             </div>
-          </div>
-
-          <div className="flex flex-col gap-3 rounded-xl border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[#B54708]">
-              {FALLBACK_VENDOR_PENDING} vendor listings are waiting for
-              approval. They show up here with the seller&apos;s name once
-              approved.
-            </p>
-            <button
-              type="button"
-              className="shrink-0 text-sm font-semibold text-[#B54708] underline-offset-2 hover:underline"
-              onClick={() => toast.info("Vendor listing review is coming soon")}
-            >
-              Review listings
-            </button>
           </div>
 
           <div className="overflow-x-auto">

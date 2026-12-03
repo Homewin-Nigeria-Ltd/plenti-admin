@@ -20,13 +20,6 @@ import {
 import { useRepLinksStore } from "@/store/sales/useRepLinksStore";
 import { SalesAvatar, Segmented } from "./SalesPrimitives";
 
-const FALLBACK_TREND = [
-  { label: "27 Oct", value: 42 },
-  { label: "3 Nov", value: 58 },
-  { label: "10 Nov", value: 71 },
-  { label: "17 Nov", value: 64 },
-];
-
 function ratio(part: number, whole: number): number {
   if (!whole) return 0;
   return Math.round((part / whole) * 100);
@@ -87,7 +80,7 @@ export function AttributionTab() {
 
   const lastPage = pagination?.last_page ?? 1;
   const total = pagination?.total ?? rows.length;
-  const chart = trend.length ? trend : FALLBACK_TREND;
+  const chart = trend;
   const stats = funnel;
   const clickToInstall = ratio(stats.installs, stats.clicks);
   const installToSignup = ratio(stats.signups, stats.installs);
@@ -177,7 +170,12 @@ export function AttributionTab() {
             </div>
             <p className="text-[12px] text-[#667085]">Last bar is a partial week</p>
           </div>
-          <ChartContainer config={{ value: { label: "Installs", color: "#3538CD" } }} className="aspect-auto h-[220px] w-full">
+          {chart.length === 0 ? (
+            <p className="py-16 text-center text-[13px] text-[#667085]">
+              No installs recorded yet
+            </p>
+          ) : null}
+          <ChartContainer config={{ value: { label: "Installs", color: "#3538CD" } }} className={chart.length === 0 ? "hidden" : "aspect-auto h-[220px] w-full"}>
             <BarChart data={chart}>
               <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#98A2B3", fontSize: 11 }} />
               <ChartTooltip />

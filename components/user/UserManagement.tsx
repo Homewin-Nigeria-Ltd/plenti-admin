@@ -121,13 +121,15 @@ export default function UserManagement() {
             Customers who buy on Plenti and the team who runs it
           </p>
         </div>
-        <Button
-          onClick={() => setIsAddUserModalOpen(true)}
-          className="btn-primary h-10 w-full rounded-lg sm:w-auto"
-        >
-          <Plus className="size-4" />
-          Add User
-        </Button>
+        {activeTab === "admin" ? (
+          <Button
+            onClick={() => setIsAddUserModalOpen(true)}
+            className="btn-primary h-10 w-full rounded-lg sm:w-auto"
+          >
+            <Plus className="size-4" />
+            Add User
+          </Button>
+        ) : null}
       </div>
 
       <nav className="w-full min-w-0 overflow-x-auto">
@@ -160,11 +162,13 @@ export default function UserManagement() {
               setSearchQuery(event.target.value);
               setPage(1);
             }}
-            placeholder="Search name or email"
+            placeholder={
+              activeTab === "admin" ? "Search name or email" : "Search name, phone or email"
+            }
             className="h-10 rounded-lg border-[#E4E6EB] bg-white pl-9 text-[13px] shadow-none focus-visible:ring-0"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-[#F2F4F7] p-1">
           {activeTab === "admin"
             ? ADMIN_ROLE_FILTERS.map((chip) => (
                 <FilterChip
@@ -274,14 +278,14 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-medium whitespace-nowrap -mb-px",
+        "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[14px] whitespace-nowrap",
         active
-          ? "border-primary text-primary"
-          : "border-transparent text-[#667085] hover:text-[#101828]",
+          ? "border-primary font-semibold text-[#101828]"
+          : "border-transparent font-medium text-[#667085] hover:text-[#101828]",
       )}
     >
       {label}
-      <span className="text-[13px] font-medium text-[#98A2B3]">{formatCount(count)}</span>
+      <span className="text-[12px] font-medium text-[#98A2B3]">{formatCount(count)}</span>
     </button>
   );
 }
@@ -300,8 +304,10 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-lg px-3 py-1.5 text-[13px] font-medium",
-        active ? "bg-[#EEF4FF] text-primary" : "text-[#667085] hover:bg-[#F9FAFB]",
+        "rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+        active
+          ? "bg-white text-[#101828] shadow-sm"
+          : "text-[#475467] hover:text-[#101828]",
       )}
     >
       {children}
@@ -418,7 +424,17 @@ function AdminTable({
                   )}
                 </td>
                 <td className="px-4 py-3 text-[13px] text-[#344054]">
-                  {row.warehouses || "-"}
+                  {row.warehouses ? (
+                    <div
+                      className="w-[160px] max-w-[160px] overflow-x-auto whitespace-nowrap [scrollbar-width:thin]"
+                      title={row.warehouses}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {row.warehouses}
+                    </div>
+                  ) : (
+                    "-"
+                  )}
                 </td>
                 <td className="px-4 py-3 text-[13px] text-[#344054]">
                   {row.last_active_label || "-"}

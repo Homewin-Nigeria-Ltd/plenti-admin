@@ -8,10 +8,6 @@ export type ProductListingFilter =
   | "out_of_stock";
 
 export const FALLBACK_SELLER = "Plenti";
-export const FALLBACK_WAREHOUSE = "Abuja North";
-export const FALLBACK_VENDOR_PENDING = 8;
-export const FALLBACK_PUBLISHED_COUNT = 3044;
-export const FALLBACK_UNPUBLISHED_COUNT = 158;
 
 export function productListingBadge(product: Product): ProductListingBadge {
   if (product.status === "Unavailable") return "Unpublished";
@@ -58,10 +54,10 @@ export function productStockLabel(product: Product): {
   text: string;
   tone: "ok" | "warn" | "danger";
 } {
-  const warehouse = product.warehouseName?.trim() || FALLBACK_WAREHOUSE;
+  const warehouse = product.warehouseName?.trim();
   if (product.stockLevel <= 0) return { text: "0 in stock", tone: "danger" };
   if (product.stockLevel < 50) {
-    return { text: `${product.stockLevel} left at ${warehouse}`, tone: "warn" };
+    return { text: warehouse ? `${product.stockLevel} left at ${warehouse}` : `${product.stockLevel} left`, tone: "warn" };
   }
   return { text: `${product.stockLevel} in stock`, tone: "ok" };
 }
@@ -73,13 +69,13 @@ export function productSeller(product: Product): string {
 export function productSku(product: Product): string {
   const sku = product.sku?.trim();
   if (sku) return sku;
-  return `SKU-${product.id}`;
+  return "-";
 }
 
 export function productUpdatedLabel(product: Product): string {
-  if (!product.updatedAt) return "2 days ago";
+  if (!product.updatedAt) return "-";
   const date = new Date(product.updatedAt);
-  if (Number.isNaN(date.getTime())) return "2 days ago";
+  if (Number.isNaN(date.getTime())) return "-";
   const diffMs = Date.now() - date.getTime();
   const mins = Math.floor(diffMs / 60000);
   if (mins < 1) return "Just now";

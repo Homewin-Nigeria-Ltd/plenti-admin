@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { formatCompactNaira, parseNumeric } from "@/lib/mappers/dashboard";
 import { cn } from "@/lib/utils";
@@ -19,21 +19,6 @@ type DashboardRevenueTrendProps = {
   overview?: DashboardOverview | null;
 };
 
-const DUMMY_CHART = [
-  { label: "Jan", revenue: 1800000, orders: 420 },
-  { label: "Feb", revenue: 2100000, orders: 468 },
-  { label: "Mar", revenue: 1950000, orders: 441 },
-  { label: "Apr", revenue: 2480000, orders: 512 },
-  { label: "May", revenue: 2360000, orders: 490 },
-  { label: "Jun", revenue: 2720000, orders: 538 },
-  { label: "Jul", revenue: 2610000, orders: 521 },
-  { label: "Aug", revenue: 2980000, orders: 574 },
-  { label: "Sep", revenue: 2840000, orders: 556 },
-  { label: "Oct", revenue: 3120000, orders: 601 },
-  { label: "Nov", revenue: 3060000, orders: 588 },
-  { label: "Dec", revenue: 3410000, orders: 640 },
-];
-
 export default function DashboardRevenueTrend({
   overview,
 }: DashboardRevenueTrendProps) {
@@ -52,13 +37,8 @@ export default function DashboardRevenueTrend({
       value: parseNumeric(item.revenue),
     })) ??
     [];
-  const chart =
-    liveChart.length > 0
-      ? liveChart
-      : DUMMY_CHART.map((item) => ({
-          label: item.label,
-          value: metric === "revenue" ? item.revenue : item.orders,
-        }));
+  const chart = liveChart;
+  const hasData = chart.some((item) => item.value > 0);
 
   const total = chart.reduce((sum, item) => sum + item.value, 0);
   const peak = chart.reduce(
@@ -111,6 +91,11 @@ export default function DashboardRevenueTrend({
       </div>
 
       <div className="h-56">
+        {!hasData ? (
+          <div className="flex h-full items-center justify-center text-[13px] text-[#667085]">
+            No revenue data yet
+          </div>
+        ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
@@ -156,40 +141,49 @@ export default function DashboardRevenueTrend({
               />
             </AreaChart>
           </ResponsiveContainer>
+        )}
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-3 text-[12px]">
         <div>
           <p className="text-[#98A2B3]">12-month revenue</p>
           <p className="text-sm font-semibold text-[#101828]">
-            {formatCompactNaira(
-              yearRevenue || total || parseNumeric(overview?.stats.total_revenue.value),
-            )}
+            {hasData
+              ? formatCompactNaira(
+                  yearRevenue || total || parseNumeric(overview?.stats.total_revenue.value),
+                )
+              : "-"}
           </p>
         </div>
         <div>
           <p className="text-[#98A2B3]">Month average</p>
           <p className="text-sm font-semibold text-[#101828]">
-            {formatCompactNaira(
-              yearRevenue && year?.series?.length
-                ? yearRevenue / year.series.length
-                : average,
-            )}
+            {hasData
+              ? formatCompactNaira(
+                  yearRevenue && year?.series?.length
+                    ? yearRevenue / year.series.length
+                    : average,
+                )
+              : "-"}
           </p>
         </div>
         <div>
           <p className="text-[#98A2B3]">vs previous year</p>
-          <p
-            className={`text-sm font-semibold inline-flex items-center gap-1 ${up ? "text-[#12B76A]" : "text-[#F04438]"}`}
-          >
-            {up ? (
-              <TrendingUp className="size-3.5" />
-            ) : (
-              <TrendingDown className="size-3.5" />
-            )}
-            {change > 0 ? "+" : ""}
-            {change}%
-          </p>
+          {hasData ? (
+            <p
+              className={`text-sm font-semibold inline-flex items-center gap-1 ${up ? "text-[#12B76A]" : "text-[#F04438]"}`}
+            >
+              {up ? (
+                <TrendingUp className="size-3.5" />
+              ) : (
+                <TrendingDown className="size-3.5" />
+              )}
+              {change > 0 ? "+" : ""}
+              {change}%
+            </p>
+          ) : (
+            <p className="text-sm font-semibold text-[#101828]">-</p>
+          )}
         </div>
       </div>
     </section>

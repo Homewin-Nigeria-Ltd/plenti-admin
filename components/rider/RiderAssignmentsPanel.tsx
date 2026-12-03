@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +11,6 @@ import { toast } from "sonner";
 import { AssignBroadcastModal } from "./AssignBroadcastModal";
 import {
   broadcastStatusTone,
-  MOCK_WAREHOUSES,
   riderAvatarTone,
   riderInitials,
 } from "./riderView";
@@ -36,7 +35,7 @@ export default function RiderAssignmentsPanel() {
     void fetchRiders({ page: 1, status: "free" });
   }, [warehouseId, fetchOrderAssignments, fetchRiders]);
 
-  const warehouseOptions = warehouses.length > 0 ? warehouses : MOCK_WAREHOUSES;
+  const warehouseOptions = warehouses;
   const rules = broadcastRules ?? {
     radius_meters: 100,
     hide_while_on_delivery: true,
@@ -69,7 +68,7 @@ export default function RiderAssignmentsPanel() {
       <div className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E6EB] px-4 py-3">
           <p className="text-[14px] font-semibold text-[#101828]">Live broadcasts</p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-[#F2F4F7] p-1 [scrollbar-width:thin] sm:w-[340px]">
             <Chip active={warehouseId === "all"} onClick={() => setWarehouseId("all")}>
               All
             </Chip>
@@ -234,8 +233,8 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-lg px-3 py-1.5 text-[13px] font-medium",
-        active ? "bg-[#EEF4FF] text-primary" : "text-[#667085] hover:bg-[#F9FAFB]",
+        "shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+        active ? "bg-white text-[#101828] shadow-sm" : "text-[#475467] hover:text-[#101828]",
       )}
     >
       {children}

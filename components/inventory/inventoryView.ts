@@ -2,12 +2,6 @@ import type { InventoryItemApi, WarehouseApi } from "@/types/InventoryTypes";
 
 export type StockCellTone = "out" | "low" | "ok" | "elsewhere";
 
-export const FALLBACK_WAREHOUSES = [
-  { id: 1, name: "Abuja North" },
-  { id: 2, name: "Port Harcourt" },
-  { id: 3, name: "Kano Main" },
-] as const;
-
 export type SupplierRow = {
   id: string;
   name: string;
@@ -16,63 +10,6 @@ export type SupplierRow = {
   pastDeliveries: number;
   lastDeliveredAt: string | null;
 };
-
-export const MOCK_SUPPLIER_ROWS: SupplierRow[] = [
-  {
-    id: "1",
-    name: "Tolaram Distribution Ltd",
-    phone: "08034127768",
-    address: "14 Ikorodu Road, Lagos",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-  {
-    id: "2",
-    name: "Okafor & Sons Trading",
-    phone: "07012209145",
-    address: "Plot 8, Ogbete Market, Enugu",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-  {
-    id: "3",
-    name: "Sahel Grains Cooperative",
-    phone: "08095530021",
-    address: "Kano Road, Kaduna",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-  {
-    id: "4",
-    name: "BrightHome Appliances",
-    phone: "08167743302",
-    address: "27 Aba Road, Port Harcourt",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-  {
-    id: "5",
-    name: "Lagos Mobile Hub",
-    phone: "08051186620",
-    address: "Computer Village, Ikeja, Lagos",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-  {
-    id: "6",
-    name: "Delta Palm Produce",
-    phone: "08123405517",
-    address: "Warri, Delta State",
-    pastDeliveries: 0,
-    lastDeliveredAt: null,
-  },
-];
-
-export const MOCK_SUPPLIERS = MOCK_SUPPLIER_ROWS.map((row) => ({
-  ...row,
-  contact: row.name,
-  lastOn: row.lastDeliveredAt ?? "-",
-}));
 
 export function localNgPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -118,7 +55,7 @@ export function warehouseColumns(warehouses: WarehouseApi[]) {
   if (warehouses.length > 0) {
     return warehouses.map((w) => ({ id: w.id, name: w.name }));
   }
-  return FALLBACK_WAREHOUSES.map((w) => ({ id: w.id, name: w.name }));
+  return [];
 }
 
 export function qtyAtWarehouse(

@@ -11,7 +11,6 @@ import { useWithdrawalsStore, type Withdrawal } from "@/store/sales/useWithdrawa
 import { SalesAvatar, StatusPill } from "./SalesPrimitives";
 import { ReviewWithdrawalModal } from "./ReviewWithdrawalModal";
 import {
-  MOCK_WITHDRAWAL_EXTRAS,
   formatNaira,
   formatNairaCompact,
   num,
@@ -50,13 +49,17 @@ export default function WithdrawalRequestsTable() {
     });
   }, [page, statusParam, debouncedSearch, fetchWithdrawals]);
 
-  const rows = withdrawals.map((w, index) => {
-    const extra = MOCK_WITHDRAWAL_EXTRAS[index % MOCK_WITHDRAWAL_EXTRAS.length];
-    const name = w.user?.name?.trim() || "Unknown";
+  const rows = withdrawals.map((w) => {
+    const name = w.user?.name?.trim() || "-";
     const amount = num(w.amount);
-    const balance = num(w.rep_balance ?? (w as any).balance, extra.balance);
-    const pay = payToDetails(w.pay_to, extra);
-    const requested = w.requested_at_human || extra.requested;
+    const rawBalance = w.rep_balance ?? (w as any).balance;
+    const balance = rawBalance == null ? null : num(rawBalance);
+    const pay = payToDetails(w.pay_to, {
+      bank: "-",
+      accountName: "-",
+      last4: "",
+    });
+    const requested = w.requested_at_human || "-";
     const label = withdrawalStatusLabel(
       w.status,
       w.display_status,
@@ -65,7 +68,7 @@ export default function WithdrawalRequestsTable() {
     const team =
       teamNameOf(w, "") ||
       (typeof w.team === "string" ? w.team : "") ||
-      "Sales team";
+      "-";
     return {
       raw: w,
       name,
@@ -81,33 +84,56 @@ export default function WithdrawalRequestsTable() {
   });
 
   const lastPage = pagination?.last_page ?? 1;
-  const paidMonth = summary?.paid_this_month?.month || "November";
+  const paidMonth = summary?.paid_this_month?.month || "-";
   const declinedMonth = summary?.declined_this_month?.month || paidMonth;
-  const waitHours = num(summary?.average_wait?.hours);
-  const waitTarget = num(summary?.average_wait?.target_hours, 24);
+  const waitHours = summary?.average_wait ? num(summary.average_wait.hours) : null;
+  const waitTarget = summary?.average_wait
+    ? num(summary.average_wait.target_hours)
+    : null;
+  const noSummary = !summary;
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat
           title="Waiting for review"
-          value={loading && !summary ? "-" : String(num(summary?.waiting_for_review?.count))}
-          hint={`${formatNairaCompact(num(summary?.waiting_for_review?.amount))} requested`}
+          value={
+            !summary?.waiting_for_review
+              ? "-"
+              : String(num(summary.waiting_for_review.count))
+          }
+          hint={
+            !summary?.waiting_for_review
+              ? "-"
+              : `${formatNairaCompact(num(summary.waiting_for_review.amount))} requested`
+          }
         />
         <Stat
           title={`Paid in ${paidMonth}`}
-          value={loading && !summary ? "-" : formatNairaCompact(num(summary?.paid_this_month?.amount))}
-          hint={`To ${num(summary?.paid_this_month?.reps_count)} reps`}
+          value={
+            !summary?.paid_this_month
+              ? "-"
+              : formatNairaCompact(num(summary.paid_this_month.amount))
+          }
+          hint={
+            !summary?.paid_this_month
+              ? "-"
+              : `To ${num(summary.paid_this_month.reps_count)} reps`
+          }
         />
         <Stat
           title={`Declined in ${declinedMonth}`}
-          value={loading && !summary ? "-" : String(num(summary?.declined_this_month?.count))}
-          hint="Reps can see the reason"
+          value={noSummary || !summary.declined_this_month ? "-" : String(num(summary.declined_this_month.count))}
+          hint={noSummary ? "-" : "Reps can see the reason"}
         />
         <Stat
           title="Average wait"
-          value={loading && !summary ? "-" : `${waitHours} hr${waitHours === 1 ? "" : "s"}`}
-          hint={`Target is under ${waitTarget} hrs`}
+          value={
+            waitHours == null
+              ? "-"
+              : `${waitHours} hr${waitHours === 1 ? "" : "s"}`
+          }
+          hint={waitTarget == null ? "-" : `Target is under ${waitTarget} hrs`}
         />
       </div>
 
@@ -199,7 +225,7 @@ export default function WithdrawalRequestsTable() {
                       {formatNaira(row.amount)}
                     </td>
                     <td className="px-4 py-3 text-[13px] text-[#344054]">
-                      {formatNaira(row.balance)}
+                      {row.balance == null ? "-" : formatNaira(row.balance)}
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-[13px] font-medium text-[#101828]">{row.bank}</p>

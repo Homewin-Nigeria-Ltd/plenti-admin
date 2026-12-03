@@ -28,8 +28,6 @@ import type { UpdateProductRequest } from "@/types/ProductTypes";
 import { productSku, productUpdatedLabel } from "./productManagementView";
 
 const MAX_PHOTOS = 8;
-const FALLBACK_EDITOR = "Adaeze Okolie";
-
 function productImageUrls(product: Product): string[] {
   const fromImages = (product.images ?? []).filter(
     (url): url is string =>
@@ -354,7 +352,7 @@ export function EditProductModal({
   const photoCount = existingImageUrls.length + selectedFiles.length;
   const currentSnapshot = snapshot(values, existingImageUrls);
   const unsaved = currentSnapshot !== baseline || selectedFiles.length > 0;
-  const editor = product.updatedBy?.trim() || FALLBACK_EDITOR;
+  const editor = product.updatedBy?.trim() || "-";
 
   return (
     <>

@@ -1,8 +1,8 @@
-"use client";
+﻿"use client";
 
 import { ChatEmojiPicker } from "@/components/rider/chat/ChatEmojiPicker";
 import { ChatMessageBody } from "@/components/rider/chat/ChatMessageBody";
-import { ConversationAvatar } from "@/components/rider/chat/ConversationAvatar";
+import { userAvatarTone } from "@/components/user/userView";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,19 +17,42 @@ import { useAccountStore } from "@/store/useAccountStore";
 import { useRiderChatStore } from "@/store/useRiderChatStore";
 import { useRiderStore } from "@/store/useRiderStore";
 import {
-  CheckCheck,
   ChevronLeft,
+  Image as ImageIcon,
   Loader2,
   Mic,
-  Send,
-  Paperclip,
+  Phone,
   Search,
+  Send,
   X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+
+function RiderAvatar({
+  name,
+  src,
+  className,
+}: {
+  name: string;
+  src?: string | null;
+  className?: string;
+}) {
+  const tone = userAvatarTone(name);
+  return (
+    <Avatar className={cn("size-8 shrink-0", className)}>
+      {src ? <AvatarImage src={src} alt={name} /> : null}
+      <AvatarFallback
+        className="text-[12px] font-semibold"
+        style={{ backgroundColor: tone.bg, color: tone.text }}
+      >
+        {getInitialsFromName(name)}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
 
 export default function RiderChat() {
   const searchParams = useSearchParams();
@@ -164,11 +187,15 @@ export default function RiderChat() {
 
   const messages =
     activeDeliveryId != null ? (messagesByDeliveryId[activeDeliveryId] ?? []) : [];
-  const messagesEndRef = React.useRef<HTMLDivElement>(null);
+  const messagesScrollRef = React.useRef<HTMLDivElement>(null);
   const lastMessage = messages[messages.length - 1];
 
   React.useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the message list; scrollIntoView would also scroll the page
+    // and push the chat header under the tabs.
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [activeDeliveryId, messages.length, lastMessage?.id, lastMessage?.sent_at]);
 
   const messageContext = React.useMemo(
@@ -330,94 +357,111 @@ export default function RiderChat() {
     fetchRiderDetail,
   ]);
 
+  const orderNumber =
+    activeThread?.order_number || activeConversation?.order_number || "Order";
+  const customerName =
+    activeThread?.customer?.name || activeConversation?.customer?.name || "-";
+  const customerPhone =
+    activeThread?.customer?.phone_number || activeThread?.customer?.phone || "";
+
+  const dayLabel = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    const startOf = (x: Date) =>
+      new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((startOf(now) - startOf(d)) / 86400000);
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Yesterday";
+    return d.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  };
+
   return (
-    <div className="bg-white rounded-xl border border-[#EAECF0] overflow-hidden flex flex-col h-[calc(100dvh-11rem)] md:h-[calc(100dvh-14.5rem)]">
-      <div className="flex flex-1 min-h-0 h-full">
+    <div className="flex h-[calc(100dvh-11rem)] flex-col overflow-hidden rounded-xl border border-[#E4E6EB] bg-white md:h-[calc(100dvh-14.5rem)]">
+      <div className="flex h-full min-h-0 flex-1">
+        {/* Conversation list */}
         <div
           className={cn(
-            "w-full md:max-w-[340px] shrink-0 md:border-r border-[#EAECF0] flex-col min-h-0 h-full",
+            "h-full min-h-0 w-full shrink-0 flex-col border-[#E4E6EB] md:w-[250px] md:border-r",
             mobileThreadOpen ? "hidden md:flex" : "flex",
           )}
         >
-          <div className="p-4 border-b border-[#EAECF0]">
-            <div className="border border-[#EAECF0] rounded-xl h-11 flex items-center gap-2 px-3 bg-white">
-              <Search className="size-4 text-[#98A2B3] shrink-0" />
+          <div className="border-b border-[#E4E6EB] p-3">
+            <div className="flex h-10 items-center gap-2 rounded-lg border border-[#E4E6EB] bg-white px-3">
+              <Search className="size-4 shrink-0 text-[#98A2B3]" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search"
-                className="border-0 shadow-none h-9 p-0 focus-visible:ring-0 placeholder:text-[#98A2B3]"
+                placeholder="Search riders"
+                className="h-9 border-0 p-0 text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
               />
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {loadingConversations ? (
-              <div className="p-4 space-y-3">
+              <div className="space-y-3 p-4">
                 {Array.from({ length: 8 }).map((_, idx) => (
                   <div key={idx} className="flex items-center gap-3">
-                    <Skeleton className="size-12 rounded-full" />
+                    <Skeleton className="size-9 rounded-full" />
                     <div className="flex-1 space-y-2">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-48" />
+                      <Skeleton className="h-3.5 w-28" />
+                      <Skeleton className="h-3 w-40" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : conversationsError ? (
-              <p className="px-4 py-8 text-sm text-center text-[#667085]">
+              <p className="px-4 py-8 text-center text-[13px] text-[#667085]">
                 {conversationsError}
               </p>
             ) : conversations.length === 0 ? (
-              <p className="px-4 py-8 text-sm text-center text-[#667085]">
-                {debouncedSearch.trim()
-                  ? "No conversations found"
-                  : "No conversations yet"}
+              <p className="px-4 py-8 text-center text-[13px] text-[#667085]">
+                {debouncedSearch.trim() ? "No conversations found" : "No conversations yet"}
               </p>
             ) : (
               conversations.map((conversation) => {
-                const isActive =
-                  conversation.plenti_delivery_id === activeDeliveryId;
+                const isActive = conversation.plenti_delivery_id === activeDeliveryId;
+                const riderName = conversation.rider?.name ?? "Rider";
                 return (
                   <button
                     key={conversation.conversation_id}
                     type="button"
-                    onClick={() =>
-                      handleSelectConversation(conversation.plenti_delivery_id)
-                    }
+                    onClick={() => handleSelectConversation(conversation.plenti_delivery_id)}
                     className={cn(
-                      "w-full flex items-center gap-3 px-4 py-3.5 text-left transition-colors border-b border-[#F2F4F7]",
-                      isActive ? "bg-[#F2F4F7]" : "hover:bg-[#F9FAFB]",
+                      "flex w-full items-start gap-2.5 border-b border-[#F2F4F7] px-3 py-2.5 text-left transition-colors",
+                      isActive ? "bg-[#EEF4FF]" : "hover:bg-[#F9FAFB]",
                     )}
                   >
-                    <ConversationAvatar
-                      conversation={conversation}
-                      // showOnlineDot={isActive}
+                    <RiderAvatar
+                      name={riderName}
+                      src={conversation.rider?.avatar}
+                      className="mt-0.5"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="font-semibold text-sm text-[#101928] truncate">
-                          {conversation.rider?.name ?? "Rider"}
+                        <p className="truncate text-[13px] font-semibold text-[#101828]">
+                          {riderName}
                         </p>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {conversation.unread_count === 0 ? (
-                            <CheckCheck className="size-4 text-primary" />
-                          ) : null}
-                          <span className="text-xs text-[#98A2B3]">
-                            {formatChatSentAt(conversation.last_message_at)}
-                          </span>
-                        </div>
+                        <span className="shrink-0 text-[11px] text-[#98A2B3]">
+                          {formatChatSentAt(conversation.last_message_at)}
+                        </span>
                       </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-xs text-[#667085] truncate">
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <p className="truncate text-[12px] text-[#667085]">
                           {conversation.last_message_preview}
                         </p>
                         {conversation.unread_count > 0 ? (
-                          <span className="min-w-5 h-5 px-1.5 rounded-full bg-primary text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
+                          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#101828] text-[10px] font-semibold text-white">
                             {conversation.unread_count}
                           </span>
                         ) : null}
                       </div>
+                      {conversation.order_number ? (
+                        <p className="mt-0.5 text-[11px] text-[#98A2B3]">
+                          {conversation.order_number}
+                        </p>
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -426,52 +470,42 @@ export default function RiderChat() {
           </div>
         </div>
 
+        {/* Thread */}
         <div
           className={cn(
-            "flex-1 flex-col min-w-0 min-h-0 h-full",
+            "h-full min-h-0 min-w-0 flex-1 flex-col",
             mobileThreadOpen ? "flex" : "hidden md:flex",
           )}
         >
           {headerRider ? (
             <>
-              <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 py-3 sm:px-5 sm:py-4 border-b border-[#EAECF0] shrink-0">
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E6EB] px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     aria-label="Back to conversations"
                     onClick={handleBackToList}
-                    className="md:hidden size-9 rounded-full hover:bg-[#F2F4F7] flex items-center justify-center shrink-0 -ml-1"
+                    className="-ml-1 flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-[#F2F4F7] md:hidden"
                   >
-                    <ChevronLeft className="size-5 text-[#101928]" />
+                    <ChevronLeft className="size-5 text-[#101828]" />
                   </button>
-                  <Avatar className="size-10 sm:size-11 shrink-0">
-                    {headerRider.avatar ? (
-                      <AvatarImage src={headerRider.avatar} alt={headerRider.name} />
-                    ) : null}
-                    <AvatarFallback className="bg-primary text-white text-sm font-semibold">
-                      {getInitialsFromName(headerRider.name)}
-                    </AvatarFallback>
-                  </Avatar>
+                  <RiderAvatar name={headerRider.name} src={headerRider.avatar} />
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#101928] truncate">
+                    <p className="truncate text-[13px] font-semibold text-[#101828]">
                       {headerRider.name}
                     </p>
-                    <p className="text-xs text-[#667085] truncate">
-                      {[
-                        "On delivery",
-                        activeThread?.order_number || activeConversation?.order_number,
-                        headerRider.last_seen_label,
-                      ]
+                    <p className="truncate text-[11px] text-[#027A48]">
+                      {["On delivery", orderNumber !== "Order" ? orderNumber : null, headerRider.last_seen_label]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 sm:gap-2 text-[#667085] shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     aria-label="Call rider"
-                    className="h-9 rounded-lg px-3 text-[13px] font-medium text-primary hover:bg-[#F2F4F7]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E6EB] bg-white px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
                     onClick={async () => {
                       if (activeDeliveryId == null) return;
                       const res = await startCall(activeDeliveryId);
@@ -479,12 +513,13 @@ export default function RiderChat() {
                       else toast.error(res.message ?? "Could not start call");
                     }}
                   >
+                    <Phone className="size-3.5" />
                     Call
                   </button>
                   {headerRider?.id ? (
                     <button
                       type="button"
-                      className="h-9 rounded-lg px-3 text-[13px] font-medium text-primary hover:bg-[#F2F4F7]"
+                      className="inline-flex h-8 items-center rounded-lg border border-[#E4E6EB] bg-white px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
                       onClick={() => router.push(`/rider/${headerRider.id}`)}
                     >
                       Profile
@@ -500,39 +535,33 @@ export default function RiderChat() {
                         return !open;
                       });
                     }}
-                    className={`size-10 rounded-full hover:bg-[#F2F4F7] flex items-center justify-center ${
-                      messageSearchOpen ? "bg-[#F2F4F7] text-[#0B1E66]" : ""
-                    }`}
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-lg border border-[#E4E6EB] text-[#667085] hover:bg-[#F9FAFB]",
+                      messageSearchOpen && "bg-[#EEF4FF] text-primary",
+                    )}
                   >
-                    <Search className="size-5" />
+                    <Search className="size-4" />
                   </button>
-                  {/* <button
-                    type="button"
-                    aria-label="More options"
-                    className="size-10 rounded-full hover:bg-[#F2F4F7] flex items-center justify-center"
-                  >
-                    <MoreVertical className="size-5" />
-                  </button> */}
                 </div>
               </div>
 
               {messageSearchOpen ? (
-                <div className="px-3 py-3 sm:px-5 border-b border-[#EAECF0] shrink-0">
-                  <div className="border border-[#EAECF0] rounded-xl h-11 flex items-center gap-2 px-3 bg-white">
-                    <Search className="size-4 text-[#98A2B3] shrink-0" />
+                <div className="shrink-0 border-b border-[#E4E6EB] px-4 py-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#E4E6EB] bg-white px-3">
+                    <Search className="size-4 shrink-0 text-[#98A2B3]" />
                     <Input
                       value={messageSearch}
                       onChange={(e) => setMessageSearch(e.target.value)}
                       placeholder="Search messages"
                       autoFocus
-                      className="border-0 shadow-none h-9 p-0 focus-visible:ring-0 placeholder:text-[#98A2B3]"
+                      className="h-9 border-0 p-0 text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
                     />
                     {messageSearch ? (
                       <button
                         type="button"
                         aria-label="Clear message search"
                         onClick={() => setMessageSearch("")}
-                        className="size-7 rounded-full hover:bg-[#F2F4F7] flex items-center justify-center text-[#98A2B3]"
+                        className="flex size-7 items-center justify-center rounded-full text-[#98A2B3] hover:bg-[#F2F4F7]"
                       >
                         <X className="size-4" />
                       </button>
@@ -541,77 +570,102 @@ export default function RiderChat() {
                 </div>
               ) : null}
 
-              <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 space-y-4 bg-[#FCFCFD]">
+              <div
+                ref={messagesScrollRef}
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#F0F2F5] px-4 py-4"
+              >
                 {loadingMessages ? (
-                  <div className="flex flex-col items-center justify-center h-full gap-3">
-                    <Loader2 className="size-8 animate-spin text-[#0B1E66]" />
-                    <p className="text-sm text-[#667085]">Loading messages…</p>
+                  <div className="flex h-full flex-col items-center justify-center gap-3">
+                    <Loader2 className="size-7 animate-spin text-primary" />
+                    <p className="text-[13px] text-[#667085]">Loading messages…</p>
                   </div>
                 ) : messagesError ? (
-                  <p className="text-sm text-center text-[#667085]">{messagesError}</p>
+                  <p className="text-center text-[13px] text-[#667085]">{messagesError}</p>
                 ) : messages.length === 0 ? (
-                  <p className="text-sm text-center text-[#667085]">
+                  <p className="text-center text-[13px] text-[#667085]">
                     {debouncedMessageSearch.trim()
                       ? "No matching messages"
                       : "No messages yet. Start the conversation."}
                   </p>
                 ) : (
-                  messages.map((message) => {
-                    const outgoing = isAdminChatMessage(message, messageContext);
-                    return outgoing ? (
-                      <div key={message.id} className="flex justify-end">
-                        <div className="max-w-[85%] sm:max-w-[75%]">
-                          <div className="bg-[#6F91F6] text-white rounded-2xl rounded-br-md px-4 py-3 text-sm leading-relaxed break-words">
-                            <ChatMessageBody message={message} outgoing />
-                          </div>
-                          <div className="flex items-center justify-end gap-1.5 mt-1 pr-1">
-                            <span className="text-[11px] text-[#98A2B3]">
-                              {formatChatSentAt(message.sent_at)}
-                            </span>
-                            {message.is_read ? (
-                              <CheckCheck className="size-4 text-primary" />
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div key={message.id} className="flex items-end gap-2 max-w-[85%] min-w-0">
-                        <Avatar className="size-8 shrink-0">
-                          {message.sender_type === "customer" ? null : headerRider.avatar ? (
-                            <AvatarImage src={headerRider.avatar} alt={headerRider.name} />
-                          ) : null}
-                          <AvatarFallback
-                            className={
-                              message.sender_type === "customer"
-                                ? "bg-[#E8EEFF] text-[#0B1E66] text-xs"
-                                : "bg-primary text-white text-xs"
-                            }
-                          >
-                            {message.sender_type === "customer"
-                              ? getInitialsFromName(message.sender_name)
-                              : getInitialsFromName(headerRider.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[#667085] mb-1 ml-1">
-                            {message.sender_name}
+                  messages.map((message, index) => {
+                    const label = dayLabel(message.sent_at);
+                    const prevLabel = index > 0 ? dayLabel(messages[index - 1].sent_at) : null;
+                    const showDay = label && label !== prevLabel;
+                    const isSystem = message.sender_type?.toLowerCase() === "system";
+                    const outgoing = !isSystem && isAdminChatMessage(message, messageContext);
+                    const time = formatChatSentAt(message.sent_at);
+                    const kindOf = (m: (typeof messages)[number]) =>
+                      m.sender_type?.toLowerCase() === "system"
+                        ? "system"
+                        : isAdminChatMessage(m, messageContext)
+                          ? "out"
+                          : "in";
+                    const next = messages[index + 1];
+                    const showMeta =
+                      !isSystem &&
+                      (!next ||
+                        kindOf(next) !== kindOf(message) ||
+                        dayLabel(next.sent_at) !== label);
+
+                    return (
+                      <React.Fragment key={message.id}>
+                        {showDay ? (
+                          <p className="py-0.5 text-[12px] font-medium text-[#667085]">
+                            {label}
                           </p>
-                          <div className="bg-[#F2F4F7] text-[#101928] rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed break-words">
-                            <ChatMessageBody message={message} />
+                        ) : null}
+                        {isSystem ? (
+                          <div className="flex justify-start">
+                            <div className="max-w-[85%] rounded-lg border border-[#FEDF89] bg-[#FEF0C7] px-3 py-2 text-[12px] text-[#101828] sm:max-w-[75%]">
+                              <p className="text-[12px] font-semibold text-[#101828]">System</p>
+                              <div className="break-words leading-relaxed">
+                                <ChatMessageBody message={message} />
+                              </div>
+                            </div>
                           </div>
-                          <p className="text-[11px] text-[#98A2B3] mt-1 ml-1">
-                            {formatChatSentAt(message.sent_at)}
-                          </p>
-                        </div>
-                      </div>
+                        ) : outgoing ? (
+                          <div className="flex justify-end">
+                            <div className="max-w-[85%] sm:max-w-[70%]">
+                              <div className="break-words rounded-xl bg-primary px-3.5 py-2 text-[12px] leading-relaxed text-white">
+                                <ChatMessageBody message={message} outgoing />
+                              </div>
+                              {showMeta ? (
+                                <p className="mt-1 pr-1 text-right text-[11px] text-[#98A2B3]">
+                                  {time}
+                                  {message.is_read ? " · Seen" : ""}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex justify-start">
+                            <div className="min-w-0 max-w-[85%] sm:max-w-[70%]">
+                              {message.sender_type === "customer" ? (
+                                <p className="mb-1 ml-1 text-[11px] font-medium text-[#667085]">
+                                  {message.sender_name}
+                                </p>
+                              ) : null}
+                              <div className="break-words rounded-xl border border-[#E4E6EB] bg-white px-3.5 py-2 text-[12px] leading-relaxed text-[#101828]">
+                                <ChatMessageBody message={message} />
+                              </div>
+                              {showMeta ? (
+                                <p className="ml-1 mt-1 text-[11px] text-[#98A2B3]">
+                                  {time}
+                                  {message.is_read ? " · Seen" : ""}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        )}
+                      </React.Fragment>
                     );
                   })
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
-              <div className="px-3 py-3 sm:px-5 sm:py-4 border-t border-[#EAECF0] shrink-0 bg-white">
-                <div className="mb-2 flex flex-wrap gap-1.5">
+              <div className="shrink-0 border-t border-[#E4E6EB] bg-white px-4 py-3">
+                <div className="mb-2.5 flex flex-wrap gap-1.5">
                   {[
                     "I'll call the customer now",
                     "Wait 10 more minutes",
@@ -620,18 +674,22 @@ export default function RiderChat() {
                     <button
                       key={quick}
                       type="button"
-                      onClick={() => setDraft(quick)}
-                      className="rounded-full border border-[#E4E6EB] px-2.5 py-1 text-[12px] text-[#344054] hover:bg-[#F9FAFB]"
+                      onClick={() => {
+                        setDraft(quick);
+                        draftInputRef.current?.focus();
+                      }}
+                      className="rounded-full border border-[#E4E6EB] bg-white px-3 py-1 text-[12px] text-[#344054] hover:bg-[#F9FAFB]"
                     >
                       {quick}
                     </button>
                   ))}
                 </div>
                 <form
-                  className="flex items-center gap-2 sm:gap-3 border border-[#EAECF0] rounded-full px-3 sm:px-4 py-2 bg-white min-w-0"
+                  className="flex min-w-0 items-center gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void handleSend();
+                    if (isRecording) stopRecordingAndSend();
+                    else void handleSend();
                   }}
                 >
                   <input
@@ -656,138 +714,130 @@ export default function RiderChat() {
                     type="button"
                     aria-label="Attach file"
                     disabled={sendingMessage || isRecording}
-                    className="text-[#667085] hover:text-primary shrink-0 disabled:opacity-50"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7] disabled:opacity-50"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    <Paperclip className="size-5" />
+                    <ImageIcon className="size-5" />
                   </button>
-                  {isRecording ? (
-                    <p className="flex-1 min-w-0 truncate text-sm text-[#E71D36] font-medium">
-                      Recording {Math.floor(recordSeconds / 60)}:
-                      {String(recordSeconds % 60).padStart(2, "0")}
-                    </p>
-                  ) : (
-                    <Input
-                      ref={draftInputRef}
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      placeholder={`Message ${headerRider.name.split(" ")[0] ?? "rider"}`}
-                      disabled={sendingMessage}
-                      className="border-0 shadow-none h-9 min-w-0 flex-1 focus-visible:ring-0 placeholder:text-[#98A2B3] px-0"
-                    />
-                  )}
-                  {isRecording ? (
-                    <button
-                      type="button"
-                      aria-label="Cancel recording"
-                      className="text-[#667085] hover:text-[#E71D36] shrink-0"
-                      onClick={cancelRecording}
-                    >
-                      <X className="size-5" />
-                    </button>
-                  ) : (
-                    <ChatEmojiPicker
-                      open={emojiOpen}
-                      onOpenChange={setEmojiOpen}
-                      disabled={sendingMessage}
-                      onSelect={insertEmoji}
-                    />
-                  )}
-                  {draft.trim() && !isRecording ? (
-                    <button
-                      type="submit"
-                      aria-label="Send message"
-                      disabled={sendingMessage}
-                      className="text-[#667085] hover:text-primary shrink-0 disabled:opacity-50"
-                    >
-                      {sendingMessage ? (
-                        <Loader2 className="size-5 animate-spin" />
-                      ) : (
-                        <Send className="size-5" />
-                      )}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={
-                        isRecording ? "Stop and send voice note" : "Record voice note"
-                      }
-                      disabled={sendingMessage}
-                      className={`shrink-0 disabled:opacity-50 ${
-                        isRecording
-                          ? "text-[#E71D36]"
-                          : "text-[#667085] hover:text-primary"
-                      }`}
-                      onClick={() => {
-                        if (isRecording) stopRecordingAndSend();
-                        else void startRecording();
-                      }}
-                    >
-                      {sendingMessage ? (
-                        <Loader2 className="size-5 animate-spin" />
-                      ) : isRecording ? (
-                        <Send className="size-5" />
-                      ) : (
-                        <Mic className="size-5" />
-                      )}
-                    </button>
-                  )}
+                  <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#E4E6EB] bg-white px-3">
+                    {isRecording ? (
+                      <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#E71D36]">
+                        Recording {Math.floor(recordSeconds / 60)}:
+                        {String(recordSeconds % 60).padStart(2, "0")}
+                      </p>
+                    ) : (
+                      <Input
+                        ref={draftInputRef}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder={`Message ${headerRider.name.split(" ")[0] ?? "rider"}`}
+                        disabled={sendingMessage}
+                        className="h-9 min-w-0 flex-1 border-0 px-0 text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
+                      />
+                    )}
+                    {isRecording ? (
+                      <button
+                        type="button"
+                        aria-label="Cancel recording"
+                        className="shrink-0 text-[#667085] hover:text-[#E71D36]"
+                        onClick={cancelRecording}
+                      >
+                        <X className="size-4" />
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Record voice note"
+                          disabled={sendingMessage}
+                          className="shrink-0 text-[#667085] hover:text-primary disabled:opacity-50"
+                          onClick={() => void startRecording()}
+                        >
+                          <Mic className="size-4" />
+                        </button>
+                        <ChatEmojiPicker
+                          open={emojiOpen}
+                          onOpenChange={setEmojiOpen}
+                          disabled={sendingMessage}
+                          onSelect={insertEmoji}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={sendingMessage || (!isRecording && !draft.trim())}
+                    className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {sendingMessage ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Send className="size-4" />
+                    )}
+                  </button>
                 </form>
               </div>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center px-4 text-sm text-[#667085] text-center">
+            <div className="flex flex-1 items-center justify-center px-4 text-center text-[13px] text-[#667085]">
               {loadingConversations
                 ? "Loading conversations…"
                 : "Select a conversation to start chatting"}
             </div>
           )}
         </div>
+
+        {/* Order panel */}
         {headerRider ? (
-          <aside className="hidden w-[260px] shrink-0 flex-col border-l border-[#EAECF0] bg-white p-4 lg:flex">
-            <p className="text-[14px] font-semibold text-[#101828]">
-              {activeThread?.order_number || activeConversation?.order_number || "Order"}
-            </p>
-            <p className="mt-1 text-[12px] font-medium text-[#175CD3]">In Transit</p>
-            <div className="mt-4 space-y-3 text-[13px]">
-              <p>
-                <span className="text-[#98A2B3]">Customer </span>
-                <span className="text-[#101828]">
-                  {activeThread?.customer?.name || activeConversation?.customer?.name || "-"}
-                </span>
-              </p>
-              <p>
-                <span className="text-[#98A2B3]">Phone </span>
-                <span className="text-[#101828]">
-                  {activeThread?.customer?.phone_number ||
-                    activeThread?.customer?.phone ||
-                    "-"}
-                </span>
-              </p>
-              <p>
-                <span className="text-[#98A2B3]">Address </span>
-                <span className="text-[#101828]">-</span>
-              </p>
-              <p>
-                <span className="text-[#98A2B3]">Items </span>
-                <span className="text-[#101828]">-</span>
-              </p>
-              <p>
-                <span className="text-[#98A2B3]">Paid </span>
-                <span className="text-[#101828]">-</span>
-              </p>
-            </div>
+          <aside className="hidden h-full min-h-0 w-[250px] shrink-0 flex-col overflow-y-auto overscroll-contain border-l border-[#E4E6EB] bg-white p-4 lg:flex">
+            <p className="text-[14px] font-semibold text-[#101828]">{orderNumber}</p>
+            <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-[#EEF4FF] px-2 py-0.5 text-[12px] font-medium text-primary">
+              <span className="size-1.5 rounded-full bg-primary" />
+              In Transit
+            </span>
+            <dl className="mt-4 text-[13px]">
+              {[
+                { label: "Customer", value: customerName },
+                { label: "Phone", value: customerPhone || "-" },
+                { label: "Address", value: "-" },
+                { label: "Items", value: "-" },
+                { label: "Paid", value: "-" },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-start justify-between gap-3 border-b border-[#F2F4F7] py-2.5 last:border-0"
+                >
+                  <dt className="shrink-0 text-[#667085]">{row.label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium text-[#101828]">
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
             <div className="mt-auto space-y-2 pt-4">
-              <button
-                type="button"
-                className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054]"
-              >
-                Call customer
-              </button>
+              {customerPhone ? (
+                <a
+                  href={`tel:${customerPhone}`}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
+                >
+                  <Phone className="size-4" />
+                  Call customer
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054] opacity-60"
+                >
+                  <Phone className="size-4" />
+                  Call customer
+                </button>
+              )}
               {activeConversation?.order_id ? (
                 <button
                   type="button"
-                  className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054]"
+                  className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
                   onClick={() => router.push(`/order/${activeConversation.order_id}`)}
                 >
                   Open order
