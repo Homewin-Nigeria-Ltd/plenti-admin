@@ -7,312 +7,309 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Eye, EyeOff, RefreshCcw, X } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { useUserStore } from "@/store/useUserStore";
+import { Mail, Send, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import { useUserStore } from "@/store/useUserStore";
-import { generatePassword } from "@/lib/password";
-import { useRolesStore } from "@/store/useRolesStore";
+import { MOCK_ROLE_OPTIONS, MOCK_WAREHOUSES } from "./userView";
 
 type AddUserModalProps = {
   isOpen: boolean;
   onClose: () => void;
 };
 
-// const roles: Array<{ label: string; value: "admin" | "customer" }> = [
-//   { label: "Admin", value: "admin" },
-//   { label: "Customer", value: "customer" },
-// ];
-
 export function AddUserModal({ isOpen, onClose }: AddUserModalProps) {
-  const { roles, loadingRoles, rolesError, fetchRoles } = useRolesStore();
-  const { createUser, creatingUser } = useUserStore();
-  const [formData, setFormData] = React.useState({
-    first_name: "",
-    last_name: "",
-    email: "",
-    department: "",
-    position: "",
-    phone: "",
-    role: "",
-    password: "",
-  });
-  const [showPassword, setShowPassword] = React.useState(false);
+  const { options, createUser, creatingUser, fetchUserOptions } = useUserStore();
+  const [name, setName] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [roleSlug, setRoleSlug] = React.useState("");
+  const [warehouseIds, setWarehouseIds] = React.useState<number[]>([]);
+  const [allWarehouses, setAllWarehouses] = React.useState(true);
+  const [showPermissions, setShowPermissions] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<{
     email?: string;
     phone?: string;
+    name?: string;
+    role?: string;
   }>({});
 
-  React.useEffect(() => {
-    if (roles.length === 0) fetchRoles();
-  }, []);
+  const roleOptions = options.roles.length > 0 ? options.roles : MOCK_ROLE_OPTIONS;
+  const apiWarehouses = options.warehouses;
+  const warehouses = apiWarehouses.length > 0 ? apiWarehouses : MOCK_WAREHOUSES;
+  const selectedRole = roleOptions.find((role) => role.slug === roleSlug || role.name === roleSlug);
 
-  const handleGeneratePassword = () => {
-    const newPassword = generatePassword();
-    setFormData((prev) => ({ ...prev, password: newPassword }));
+  React.useEffect(() => {
+    if (!isOpen) return;
+    void fetchUserOptions();
+  }, [isOpen, fetchUserOptions]);
+
+  const reset = () => {
+    setName("");
+    setEmail("");
+    setPhone("");
+    setRoleSlug("");
+    setWarehouseIds([]);
+    setAllWarehouses(true);
+    setShowPermissions(false);
+    setFieldErrors({});
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFieldErrors({});
+  const handleClose = () => {
+    reset();
+    onClose();
+  };
+
+  const toggleWarehouse = (id: number) => {
+    setAllWarehouses(false);
+    setWarehouseIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const nextErrors: typeof fieldErrors = {};
+    if (!name.trim()) nextErrors.name = "Full name is required";
+    if (!email.trim()) nextErrors.email = "Work email is required";
+    if (!selectedRole) nextErrors.role = "Role is required";
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
     const res = await createUser({
-      ...formData,
+      full_name: name.trim(),
+      email: email.trim(),
+      phone: phone.trim() || undefined,
+      role_slug: selectedRole?.slug || undefined,
+      role: selectedRole?.name,
+      role_id: selectedRole?.id ?? undefined,
+      all_warehouses: allWarehouses,
+      warehouse_ids:
+        allWarehouses || apiWarehouses.length === 0 ? undefined : warehouseIds,
     });
 
     if (!res.ok) {
-      const phoneErr = res.errors?.phone?.[0];
-      const emailErr = res.errors?.email?.[0];
       setFieldErrors({
-        phone: phoneErr,
-        email: emailErr,
+        phone: res.errors?.phone?.[0],
+        email: res.errors?.email?.[0],
+        name: res.errors?.full_name?.[0] ?? res.errors?.name?.[0],
+        role:
+          res.errors?.role_slug?.[0] ??
+          res.errors?.role_id?.[0] ??
+          res.errors?.role?.[0],
       });
       toast.error(res.message || "Failed to add user");
       return;
     }
 
-    toast.success(res.data.message || "User added successfully");
+    toast.success(res.data.message || "Invite sent");
     handleClose();
   };
 
-  const handleClose = () => {
-    setFormData({
-      first_name: "",
-      last_name: "",
-      email: "",
-      department: "",
-      position: "",
-      phone: "",
-      role: "",
-      password: "",
-    });
-    setFieldErrors({});
-    onClose();
-  };
+  const permissionRole = selectedRole ?? null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent
-        className="max-w-2xl max-h-[90vh] flex flex-col p-0 w-[95vw] sm:w-full"
+        className="flex max-h-[90vh] w-[95vw] max-w-[560px] flex-col overflow-hidden p-0 sm:max-w-[560px]"
         showCloseButton={false}
       >
-        <DialogHeader className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 relative">
+        <DialogHeader className="relative px-6 pt-6 pb-0">
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close dialog"
-            className="absolute top-4 sm:top-6 right-4 sm:right-6 flex items-center justify-center size-7.5 bg-[#E8EEFF] rounded-full"
+            className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-full text-[#667085] hover:bg-[#F2F4F7]"
           >
-            <X color="#0B1E66" size={20} cursor="pointer" />
+            <X className="size-4" />
           </button>
-          <div className="flex items-center gap-2 sm:gap-3 pr-10 sm:pr-12">
-            <div className="size-8 sm:size-10 rounded-lg bg-linear-to-br from-purple-400 via-blue-400 to-green-400 flex items-center justify-center shrink-0">
-              <svg
-                className="size-5 sm:size-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                />
-              </svg>
-            </div>
-            <div>
-              <DialogTitle className="text-lg sm:text-xl font-semibold text-left">
-                Add User
-              </DialogTitle>
-              <DialogDescription className="text-xs sm:text-sm text-neutral-500 text-left mt-1">
-                This feature allows admins to easily add new users to the Plenti
-                admin. Each user&apos;s access level is set based on their role,
-                ensuring they have the right permissions for their tasks.
-              </DialogDescription>
-            </div>
-          </div>
+          <DialogTitle className="text-[18px] font-semibold text-[#101828]">
+            Add User
+          </DialogTitle>
+          <DialogDescription className="text-[13px] text-[#667085]">
+            They get an email to set a password and turn on 2 step login
+          </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="text-[13px] text-[#344054]">
+                  Full name <span className="text-[#D92D20]">*</span>
+                </Label>
                 <Input
-                  placeholder="First Name"
-                  value={formData.first_name}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      first_name: e.target.value,
-                    }))
-                  }
-                  className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                  required
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Enter full name"
+                  className="mt-1.5 h-11 rounded-lg"
                 />
+                {fieldErrors.name ? (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.name}</p>
+                ) : null}
               </div>
-              <div className="space-y-2">
-                <Input
-                  placeholder="Last Name"
-                  value={formData.last_name}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      last_name: e.target.value,
-                    }))
-                  }
-                  className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                  required
-                />
+              <div>
+                <Label className="text-[13px] text-[#344054]">
+                  Work email <span className="text-[#D92D20]">*</span>
+                </Label>
+                <div className="relative mt-1.5">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#98A2B3]" />
+                  <Input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="Enter work email"
+                    className="h-11 rounded-lg pl-9"
+                  />
+                </div>
+                {fieldErrors.email ? (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>
+                ) : null}
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Input
-                type="email"
-                placeholder="Email"
-                value={formData.email}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, email: e.target.value }))
-                }
-                className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                required
-              />
-              {fieldErrors.email ? (
-                <p className="text-xs text-red-500">{fieldErrors.email}</p>
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
+            <div>
+              <Label className="text-[13px] text-[#344054]">Phone (optional)</Label>
               <Input
                 type="tel"
-                placeholder="Phone Number"
-                value={formData.phone}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, phone: e.target.value }))
-                }
-                className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                required
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Enter phone"
+                className="mt-1.5 h-11 rounded-lg"
               />
               {fieldErrors.phone ? (
-                <p className="text-xs text-red-500">{fieldErrors.phone}</p>
+                <p className="mt-1 text-xs text-red-500">{fieldErrors.phone}</p>
               ) : null}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Input
-                  placeholder="Department"
-                  value={formData.department}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      department: e.target.value,
-                    }))
-                  }
-                  className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                  required
-                />
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-[#344054]">
+                Role <span className="text-[#D92D20]">*</span>
+              </p>
+              <div className="space-y-1">
+                {roleOptions.map((role) => {
+                  const checked = roleSlug === role.slug || roleSlug === role.name;
+                  return (
+                    <label
+                      key={role.slug || role.name}
+                      className="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-2 hover:bg-[#F9FAFB]"
+                    >
+                      <input
+                        type="radio"
+                        name="role"
+                        checked={checked}
+                        onChange={() => setRoleSlug(role.slug || role.name)}
+                        className="mt-1 size-4 accent-primary"
+                      />
+                      <span>
+                        <span className="block text-[13px] font-medium text-[#101828]">
+                          {role.name}
+                        </span>
+                        {role.description ? (
+                          <span className="block text-[12px] text-[#667085]">
+                            {role.description}
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
-              <div className="space-y-2">
-                <Input
-                  placeholder="Position"
-                  value={formData.position}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      position: e.target.value,
-                    }))
-                  }
-                  className="form-control bg-neutral-100! border-0! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Select
-                value={formData.role || undefined}
-                onValueChange={(value) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    role: value,
-                  }))
-                }
+              {fieldErrors.role ? (
+                <p className="mt-1 text-xs text-red-500">{fieldErrors.role}</p>
+              ) : null}
+              <button
+                type="button"
+                className="mt-2 text-[13px] font-medium text-primary"
+                onClick={() => setShowPermissions((open) => !open)}
               >
-                <SelectTrigger className="form-control bg-neutral-100! border-0! w-full! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none">
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {roles.map((r) => (
-                    <SelectItem key={r.id} value={r.name}>
-                      {r.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                See every permission per role
+              </button>
+              {showPermissions ? (
+                <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-[#E4E6EB] bg-[#F9FAFB] p-3 text-[12px] text-[#344054]">
+                  {permissionRole?.permissions?.length ? (
+                    <ul className="space-y-1">
+                      {permissionRole.permissions.map((permission, index) => (
+                        <li key={permission.id ?? `${permission.name}-${index}`}>
+                          {permission.name}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : selectedRole ? (
+                    <p>{selectedRole.description || "Permissions follow the selected role."}</p>
+                  ) : (
+                    <p>Choose a role to see its permissions.</p>
+                  )}
+                </div>
+              ) : null}
             </div>
 
-            <div className="space-y-2">
-              <div className="relative">
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  value={formData.password}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      password: e.target.value,
-                    }))
-                  }
-                  className="form-control bg-neutral-100! border-0! pr-75 sm:pr-56! focus:ring-0 focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
-                  required
-                />
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="p-1.5 text-neutral-500 hover:text-neutral-700 transition-colors"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-4" />
-                    ) : (
-                      <Eye className="size-4" />
-                    )}
-                    <span className="sr-only">
-                      {showPassword ? "Hide password" : "Show password"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-[#E8EEFF] text-primary rounded-md text-xs sm:text-sm font-medium hover:bg-[#D4E0FF] transition-colors whitespace-nowrap"
-                  >
-                    <RefreshCcw className="size-3 sm:size-4 shrink-0" />
-                    <span className="hidden sm:inline">Generate Password</span>
-                    <span className="sm:hidden">Generate</span>
-                  </button>
-                </div>
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-[#344054]">
+                Warehouses they can see
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllWarehouses(true);
+                    setWarehouseIds([]);
+                  }}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-[13px] font-medium",
+                    allWarehouses
+                      ? "bg-[#101828] text-white"
+                      : "border border-[#E4E6EB] text-[#344054]",
+                  )}
+                >
+                  All
+                </button>
+                {warehouses.map((warehouse) => {
+                  const selected = !allWarehouses && warehouseIds.includes(warehouse.id);
+                  return (
+                    <button
+                      key={warehouse.id}
+                      type="button"
+                      onClick={() => toggleWarehouse(warehouse.id)}
+                      className={cn(
+                        "rounded-lg px-3 py-1.5 text-[13px] font-medium",
+                        selected
+                          ? "bg-[#101828] text-white"
+                          : "border border-[#E4E6EB] text-[#344054]",
+                      )}
+                    >
+                      {warehouse.name}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          <div className="pt-4 pb-4 sm:pb-6 px-4 sm:px-6 border-t border-neutral-100">
-            <button
-              type="submit"
-              disabled={creatingUser}
-              className="btn btn-primary w-full h-11 sm:h-12 font-semibold rounded-md"
-            >
-              {creatingUser ? "Submitting..." : "Submit"}
-            </button>
+          <div className="flex items-center justify-between gap-3 border-t border-[#EAECF0] px-6 py-4">
+            <p className="text-[12px] text-[#98A2B3]">Invite link works for 48 hours</p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-lg"
+                onClick={handleClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={creatingUser}
+                className="btn-primary h-10 rounded-lg"
+              >
+                <Send className="size-4" />
+                {creatingUser ? "Sending…" : "Send invite"}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>

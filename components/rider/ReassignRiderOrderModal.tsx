@@ -61,7 +61,7 @@ export function ReassignRiderOrderModal({
       const { data } = await api.get<RidersListResponse>(RIDERS_API.list, {
         params: { per_page: 100 },
       });
-      if (data?.status === "success" && data.data) {
+      if ((data?.status === "success" || data?.status === true || data?.data) && data.data) {
         setRiders((data.data.items ?? []).filter((r) => r.id !== riderId));
       } else {
         setRiders([]);
@@ -98,20 +98,20 @@ export function ReassignRiderOrderModal({
 
     setIsReassigning(true);
     try {
-      const { data } = await api.post<{ status?: string; message?: string }>(
+      const { data } = await api.post<{ status?: string | boolean; message?: string }>(
         riderReassignOrderPath(riderId),
         { new_rider_id: newRiderId },
       );
 
-      if (data?.status === "success") {
+      if (data?.status === false) {
+        toast.error(data?.message ?? "Failed to reassign order");
+      } else {
         toast.success(
-          data.message ??
+          data?.message ??
             `Order ${orderNumber ?? ""} reassigned to ${selectedRider?.name ?? "rider"}`,
         );
         onSuccess?.();
         handleClose();
-      } else {
-        toast.error(data?.message ?? "Failed to reassign order");
       }
     } catch (error) {
       console.error("Error reassigning order =>", error);

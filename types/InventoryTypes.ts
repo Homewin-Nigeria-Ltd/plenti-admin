@@ -380,18 +380,29 @@ export type TransferHistoryUser = {
 
 export type TransferHistoryEntry = {
   id: number;
-  product_id: number;
-  from_warehouse_id: number;
-  to_warehouse_id: number;
+  product_id?: number;
+  from_warehouse_id?: number;
+  to_warehouse_id?: number;
+  source_warehouse_id?: number;
+  destination_warehouse_id?: number;
   quantity: number;
   status: string;
-  transferred_by: TransferHistoryUser;
-  notes: string | null;
+  transferred_by?: TransferHistoryUser;
+  requested_by?: TransferHistoryUser;
+  created_by?: TransferHistoryUser;
+  notes?: string | null;
+  note?: string | null;
   created_at: string;
   updated_at: string;
-  product: AuditLogProduct;
-  from_warehouse: AuditLogWarehouse;
-  to_warehouse: AuditLogWarehouse;
+  dispatched_at?: string | null;
+  product?: AuditLogProduct;
+  from_warehouse?: AuditLogWarehouse;
+  to_warehouse?: AuditLogWarehouse;
+  source_warehouse?: AuditLogWarehouse;
+  destination_warehouse?: AuditLogWarehouse;
+  reference?: string | null;
+  short_quantity?: number;
+  received_short?: number;
   items?: Array<{
     quantity?: number;
     qty?: number;

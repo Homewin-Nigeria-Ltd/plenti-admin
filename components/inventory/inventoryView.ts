@@ -181,28 +181,74 @@ export function transferStatusLabel(status: string): {
   className: string;
 } {
   const value = (status || "").toLowerCase();
-  if (value === "pending" || value === "waiting" || value === "requested") {
+  if (
+    value === "pending" ||
+    value === "waiting" ||
+    value === "requested" ||
+    value.includes("await")
+  ) {
     return {
       label: "Waiting for approval",
       className: "bg-[#FFFAEB] text-[#B54708]",
     };
   }
-  if (value === "in_transit" || value === "on_the_road") {
+  if (
+    value === "in_transit" ||
+    value === "on_the_road" ||
+    value === "approved" ||
+    value === "dispatched"
+  ) {
     return {
       label: "On the road",
       className: "bg-[#EEF4FF] text-[#3538CD]",
     };
   }
-  if (value === "completed" || value === "received") {
+  if (
+    value === "completed" ||
+    value === "complete" ||
+    value === "received"
+  ) {
     return { label: "Received", className: "bg-[#ECFDF3] text-[#027A48]" };
   }
-  if (value === "rejected" || value === "cancelled") {
+  if (value === "rejected" || value === "cancelled" || value === "declined") {
     return { label: "Rejected", className: "bg-[#FEF3F2] text-[#B42318]" };
   }
   return {
     label: status.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) || "-",
     className: "bg-[#F2F4F7] text-[#344054]",
   };
+}
+
+const AVATAR_TONES = [
+  "bg-[#DCFAE6] text-[#027A48]",
+  "bg-[#F2F4F7] text-[#344054]",
+  "bg-[#F4EBFF] text-[#6941C6]",
+  "bg-[#FEE4E2] text-[#B42318]",
+] as const;
+
+export function avatarTone(name: string): string {
+  const seed = name.trim() || "P";
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash + seed.charCodeAt(i) * (i + 1)) % AVATAR_TONES.length;
+  }
+  return AVATAR_TONES[hash];
+}
+
+export function transferCode(id: number, reference?: string | null): string {
+  if (reference && reference.trim()) return reference.trim();
+  return `TR-${String(id).padStart(4, "0")}`;
+}
+
+export function warehouseDisplayName(
+  warehouse?: { id?: number; name?: string } | string | null,
+  fallback = "-",
+): string {
+  if (typeof warehouse === "string" && warehouse.trim()) return warehouse.trim();
+  if (warehouse && typeof warehouse === "object" && warehouse.name?.trim()) {
+    return warehouse.name.trim();
+  }
+  return fallback;
 }
 
 export function naira(amount: number): string {

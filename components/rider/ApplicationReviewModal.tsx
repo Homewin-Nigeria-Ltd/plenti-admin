@@ -1,76 +1,31 @@
 "use client";
 
+import { SlideOver } from "@/components/common/SlideOver";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  formatDocumentStatusLabel,
-  formatRiderJoinedDate,
-  getDocumentStatusBadgeClass,
-  getRiderApplicationDocuments,
-  getRiderPhone,
-  getRiderSubmittedDate,
-  getRiderVehicleLabel,
-  RIDER_EMPTY,
-} from "@/lib/riderDisplay";
 import { cn } from "@/lib/utils";
 import { useRiderStore } from "@/store/useRiderStore";
-import type { AdminRider } from "@/types/RiderTypes";
-import { FileText, Loader2, X } from "lucide-react";
+import type { AdminRider, RiderRejectionOption } from "@/types/RiderTypes";
+import { Check, FileText, Loader2, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { onboardingStageTone, riderAvatarTone, riderInitials } from "./riderView";
 
-type ApplicationReviewModalProps = {
-  isOpen: boolean;
+type Props = {
+  rider: AdminRider | null;
+  open: boolean;
   onClose: () => void;
-  riderId: number | null;
-  previewRider?: AdminRider | null;
   onReviewed?: () => void;
 };
 
-type ReviewStep = "review" | "reject";
+const FALLBACK_REASONS: RiderRejectionOption[] = [
+  { code: "documents_not_valid", label: "Documents are not valid" },
+  { code: "vehicle_below_standard", label: "Vehicle doesn't meet the standard" },
+  { code: "guarantor_unreachable", label: "Guarantor could not be reached" },
+  { code: "other", label: "Something else" },
+];
 
-type PreviewDocument = {
-  label: string;
-  file_url: string | null;
-};
-
-function isImageUrl(url: string): boolean {
-  return /\.(jpe?g|png|gif|webp|bmp|svg)($|\?)/i.test(url);
-}
-
-function isPdfUrl(url: string): boolean {
-  return /\.pdf($|\?)/i.test(url);
-}
-
-function InfoCell({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="rounded-xl bg-[#F9FAFB] border border-[#EAECF0] px-4 py-3 min-h-[72px] flex flex-col justify-center gap-1">
-      <p className="text-xs text-[#667085]">{label}</p>
-      <p className="text-sm font-medium text-[#101928] break-words">{value}</p>
-    </div>
-  );
-}
-
-export function ApplicationReviewModal({
-  isOpen,
-  onClose,
-  riderId,
-  previewRider,
-  onReviewed,
-}: ApplicationReviewModalProps) {
-  const [step, setStep] = React.useState<ReviewStep>("review");
-  const [rejectionReason, setRejectionReason] = React.useState("");
-  const [previewDocument, setPreviewDocument] = React.useState<PreviewDocument | null>(
-    null,
-  );
-
+export function ApplicationReviewDrawer({ rider, open, onClose, onReviewed }: Props) {
   const {
     applicationReview,
     loadingSingle,
@@ -78,311 +33,309 @@ export function ApplicationReviewModal({
     fetchApplicationReview,
     approveOnboardingRider,
     rejectOnboardingRider,
-    clearSingleRider,
+    requestDocuments,
+    reviewDocument,
   } = useRiderStore();
+  const [mode, setMode] = React.useState<"review" | "reject">("review");
+  const [reasonCode, setReasonCode] = React.useState("vehicle_below_standard");
+  const [sms, setSms] = React.useState("");
+  const [allowReapply, setAllowReapply] = React.useState(true);
 
   React.useEffect(() => {
-    if (!isOpen || !riderId) return;
-    setStep("review");
-    setRejectionReason("");
-    setPreviewDocument(null);
-    void fetchApplicationReview(riderId);
-  }, [isOpen, riderId, fetchApplicationReview]);
+    if (!open || !rider?.id) return;
+    setMode("review");
+    void fetchApplicationReview(rider.id);
+  }, [open, rider?.id, fetchApplicationReview]);
+
+  const profile = applicationReview?.rider ?? rider;
+  const documents = applicationReview?.documents ?? [];
+  const checks = applicationReview?.checks;
+  const reasons = applicationReview?.rejection_reason_options?.length
+    ? applicationReview.rejection_reason_options
+    : FALLBACK_REASONS;
+  const selectedReason = reasons.find((item) => item.code === reasonCode) ?? reasons[0];
+  const tone = onboardingStageTone(profile?.onboarding_stage);
+
+  React.useEffect(() => {
+    if (!profile) return;
+    setSms(
+      `Hi ${profile.name.split(" ")[0]}, your motorbike papers show a 2009 model. We need 2015 or newer. You can apply again with another bike.`,
+    );
+  }, [profile]);
 
   const handleClose = () => {
-    setStep("review");
-    setRejectionReason("");
-    setPreviewDocument(null);
-    clearSingleRider();
+    setMode("review");
     onClose();
   };
 
-  const rider = applicationReview?.rider ?? previewRider ?? null;
-  const application = applicationReview?.application ?? null;
-  const documents = applicationReview?.documents?.length
-    ? applicationReview.documents.map((doc, index) => ({
-        key: String(doc.id ?? doc.document_type ?? index),
-        label: doc.label ?? String(doc.document_type ?? "Document"),
-        status: doc.status ?? "pending",
-        file_url: doc.file_url?.trim() || null,
-      }))
-    : rider
-      ? getRiderApplicationDocuments(rider)
-      : [];
-  const canSubmitRejection = rejectionReason.trim().length > 0;
-
-  const phone =
-    application?.phone?.trim() || (rider ? getRiderPhone(rider) : "") || RIDER_EMPTY;
-  const email = application?.email?.trim() || rider?.email || RIDER_EMPTY;
-  const vehicle =
-    application?.vehicle_type?.trim() ||
-    (rider ? getRiderVehicleLabel(rider) : RIDER_EMPTY);
-  const submitted =
-    application?.submitted_at?.trim() ||
-    (rider ? getRiderSubmittedDate(rider) : RIDER_EMPTY);
-  const submittedLabel = application?.submitted_at
-    ? formatRiderJoinedDate(application.submitted_at)
-    : submitted;
-
   const handleApprove = async () => {
-    if (!rider?.id) return;
-    const ok = await approveOnboardingRider(rider.id);
+    if (!profile?.id) return;
+    const ok = await approveOnboardingRider(profile.id);
     if (ok) {
-      toast.success(`${rider.name}'s application has been approved`);
+      toast.success(`${profile.name} was approved`);
       handleClose();
       onReviewed?.();
-    } else {
-      toast.error("Failed to approve application");
-    }
+    } else toast.error("Failed to approve rider");
   };
 
-  const handleConfirmReject = async () => {
-    if (!rider?.id || !canSubmitRejection) return;
-    const ok = await rejectOnboardingRider(rider.id, rejectionReason.trim());
+  const handleReject = async () => {
+    if (!profile?.id || !selectedReason) return;
+    const ok = await rejectOnboardingRider(profile.id, {
+      reason_code: selectedReason.code,
+      rejection_reason: selectedReason.label,
+      sms_message: sms.trim(),
+      allow_reapply: allowReapply,
+      reapply_after_days: allowReapply ? 30 : undefined,
+    });
     if (ok) {
-      toast.success(`${rider.name}'s application has been rejected`);
+      toast.success("Application closed");
       handleClose();
       onReviewed?.();
-    } else {
-      toast.error("Failed to reject application");
-    }
+    } else toast.error("Failed to reject application");
+  };
+
+  const handleAskDocument = async () => {
+    if (!profile?.id) return;
+    const missing = documents
+      .filter((doc) => (doc.status ?? "").toLowerCase() !== "approved")
+      .map((doc) => doc.document_type)
+      .filter((type): type is string => Boolean(type));
+    const res = await requestDocuments(profile.id, {
+      document_types: missing.length ? missing : ["medical_fitness"],
+      send_sms: true,
+    });
+    if (res.ok) toast.success(res.message ?? "Document request sent");
+    else toast.error(res.message ?? "Failed to request documents");
+  };
+
+  const handleToggleDoc = async (docId: number | undefined, status: string) => {
+    if (!profile?.id || !docId) return;
+    const ok = await reviewDocument(profile.id, docId, { status });
+    if (!ok) toast.error("Failed to update document");
   };
 
   return (
-    <>
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => {
-        if (!open) handleClose();
-      }}
-    >
-      <DialogContent
-        className="max-w-[520px] w-[95vw] p-0 gap-0 overflow-hidden"
-        showCloseButton={false}
-      >
-        {loadingSingle ? (
-          <>
-            <DialogTitle className="sr-only">Loading application</DialogTitle>
-            <div className="flex flex-col items-center justify-center min-h-[320px] gap-3 px-6 py-12">
-              <Loader2 className="size-10 animate-spin text-[#0B1E66]" />
-              <p className="text-sm text-[#667085]">Loading application…</p>
+    <SlideOver open={open} onClose={handleClose} title="Application review" widthClass="sm:max-w-[440px]">
+      {!profile ? (
+        <div className="flex flex-1 items-center justify-center p-6 text-sm text-[#667085]">
+          {loadingSingle ? "Loading…" : "Application could not be loaded"}
+        </div>
+      ) : mode === "reject" ? (
+        <div className="flex h-full flex-col">
+          <div className="flex items-start gap-3 border-b border-[#E4E6EB] px-5 py-4">
+            <Avatar name={profile.name} src={profile.avatar || profile.avatar_url} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-[#101828]">{profile.name}</p>
+              <p className={cn("text-[12px] font-medium", tone.text)}>
+                {profile.onboarding_stage_label || "Documents check"}
+              </p>
             </div>
-          </>
-        ) : !rider ? (
-          <>
-            <DialogTitle className="sr-only">Application not found</DialogTitle>
-            <div className="px-6 py-12 text-center text-sm text-[#667085]">
-              Application could not be loaded.
+            <button type="button" onClick={handleClose} className="text-[#98A2B3]">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <p className="text-[13px] font-medium text-[#344054]">Why not?</p>
+            <div className="space-y-2">
+              {reasons.map((reason) => (
+                <label key={reason.code} className="flex items-center gap-2 text-[13px] text-[#344054]">
+                  <input
+                    type="radio"
+                    name="reject-reason"
+                    checked={reasonCode === reason.code}
+                    onChange={() => setReasonCode(reason.code)}
+                    className="size-4 accent-primary"
+                  />
+                  {reason.label}
+                </label>
+              ))}
             </div>
-          </>
-        ) : (
-          <>
-            <DialogHeader className="relative px-6 pt-6 pb-4 border-b border-neutral-100">
-              <DialogTitle className="text-lg font-semibold text-[#101928] pr-12">
-                Application Review — {rider.name}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                {step === "reject"
-                  ? `Provide rejection reason for ${rider.name}`
-                  : `Review onboarding application for ${rider.name}`}
-              </DialogDescription>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Close dialog"
-                className="absolute top-6 right-6 flex items-center justify-center size-[30px] bg-[#E8EEFF] rounded-full"
-              >
-                <X color="#0B1E66" size={20} />
-              </button>
-            </DialogHeader>
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-[#344054]">SMS to send</p>
+              <Textarea
+                value={sms}
+                onChange={(event) => setSms(event.target.value)}
+                className="min-h-24 rounded-lg"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-[13px] text-[#344054]">
+              <input
+                type="checkbox"
+                checked={allowReapply}
+                onChange={(event) => setAllowReapply(event.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Let them apply again after 30 days
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-[#E4E6EB] px-5 py-4">
+            <Button variant="outline" className="h-10 rounded-lg" onClick={() => setMode("review")}>
+              Back
+            </Button>
+            <Button
+              className="h-10 rounded-lg bg-[#D92D20] text-white hover:bg-[#B42318]"
+              disabled={reviewingApplication}
+              onClick={() => void handleReject()}
+            >
+              {reviewingApplication ? "Sending…" : "Send and close application"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex h-full flex-col">
+          <div className="flex items-start gap-3 border-b border-[#E4E6EB] px-5 py-4">
+            <Avatar name={profile.name} src={profile.avatar || profile.avatar_url} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-[#101828]">{profile.name}</p>
+              <p className={cn("text-[12px] font-medium", tone.text)}>
+                {profile.onboarding_stage_label || "Documents check"}
+              </p>
+              <p className="text-[12px] text-[#98A2B3]">
+                {profile.vehicle_label || profile.vehicle_type || "-"}
+                {profile.vehicle_plate_number ? ` · ${profile.vehicle_plate_number}` : ""}
+                {profile.applied_ago_label ? ` · applied ${profile.applied_ago_label.toLowerCase()}` : ""}
+                {profile.warehouse_name ? ` · ${profile.warehouse_name}` : ""}
+              </p>
+            </div>
+            <button type="button" onClick={handleClose} className="text-[#98A2B3]">
+              <X className="size-4" />
+            </button>
+          </div>
 
-            {step === "review" ? (
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            {loadingSingle ? (
+              <div className="flex justify-center py-10">
+                <Loader2 className="size-6 animate-spin text-primary" />
+              </div>
+            ) : (
               <>
-                <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <InfoCell label="Phone" value={phone} />
-                    <InfoCell label="Email" value={email} />
-                    <InfoCell label="Vehicle" value={vehicle} />
-                    <InfoCell label="Submitted" value={submittedLabel} />
-                  </div>
-
-                  <div className="space-y-3">
+                <div>
+                  <p className="mb-2 text-[13px] font-semibold text-[#101828]">Documents</p>
+                  <div className="space-y-2">
                     {documents.map((doc) => {
-                      const status = doc.status ?? "pending";
-                      const statusLabel = formatDocumentStatusLabel(status);
-                      const fileUrl = doc.file_url?.trim() || null;
-
+                      const approved = (doc.status ?? "").toLowerCase() === "approved";
+                      const rejected = (doc.status ?? "").toLowerCase() === "rejected";
                       return (
-                        <button
-                          key={doc.key}
-                          type="button"
-                          onClick={() =>
-                            setPreviewDocument({
-                              label: doc.label,
-                              file_url: fileUrl,
-                            })
-                          }
-                          className={cn(
-                            "w-full text-left flex items-center justify-between gap-4 rounded-xl border border-[#EAECF0] bg-[#F9FAFB] px-4 py-3.5",
-                            "hover:bg-[#F2F4F7] transition-colors cursor-pointer",
-                          )}
+                        <div
+                          key={doc.id ?? doc.document_type}
+                          className="flex items-center gap-3 rounded-xl border border-[#E4E6EB] px-3 py-2.5"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="size-10 rounded-lg bg-white border border-[#EAECF0] flex items-center justify-center shrink-0">
-                              <FileText className="size-5 text-[#667085]" />
-                            </div>
-                            <p className="text-sm font-medium text-[#2E5CDB] truncate">
-                              {doc.label}
+                          <FileText className="size-4 text-[#667085]" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-medium text-[#101828]">
+                              {doc.label || doc.document_type}
+                            </p>
+                            <p className="text-[12px] text-[#98A2B3]">
+                              {doc.subtitle || doc.verification_note || doc.status_detail || "-"}
                             </p>
                           </div>
-                          <span
-                            className={`badge capitalize shrink-0 ${getDocumentStatusBadgeClass(status)}`}
+                          {doc.file_url ? (
+                            <a
+                              href={doc.file_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[13px] font-medium text-primary"
+                            >
+                              View
+                            </a>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDoc(doc.id, approved ? "rejected" : "approved")}
+                            className={cn(
+                              "flex size-6 items-center justify-center rounded-full",
+                              approved ? "bg-[#ECFDF3] text-[#027A48]" : "text-[#D0D5DD]",
+                            )}
                           >
-                            {statusLabel}
-                          </span>
-                        </button>
+                            <Check className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDoc(doc.id, "rejected")}
+                            className={cn(
+                              "flex size-6 items-center justify-center rounded-full",
+                              rejected ? "bg-[#FEF3F2] text-[#B42318]" : "text-[#D0D5DD]",
+                            )}
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="px-6 pb-6 pt-2 space-y-3 border-t border-neutral-100">
-                  <Button
-                    type="button"
-                    disabled={reviewingApplication}
-                    onClick={() => void handleApprove()}
-                    className="btn btn-primary w-full h-12 font-semibold rounded-xl"
-                  >
-                    {reviewingApplication ? (
-                      <>
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                        Processing…
-                      </>
-                    ) : (
-                      "Approve"
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={reviewingApplication}
-                    onClick={() => setStep("reject")}
-                    className="w-full h-12 font-semibold rounded-xl bg-red-600 hover:bg-red-700 text-white"
-                  >
-                    Reject
-                  </Button>
+                <div>
+                  <p className="mb-2 text-[13px] font-semibold text-[#101828]">Checks</p>
+                  <div className="space-y-2 text-[13px] text-[#344054]">
+                    <p>
+                      <span className="text-[#667085]">Guarantor call </span>
+                      {checks?.guarantor_call?.label || "-"}
+                    </p>
+                    <p>
+                      <span className="text-[#667085]">Phone verified </span>
+                      {checks?.phone_verified?.label || "-"}
+                    </p>
+                    <p>
+                      <span className="text-[#667085]">Lives </span>
+                      {checks?.lives?.label || "-"}
+                    </p>
+                  </div>
                 </div>
               </>
-            ) : (
-              <div className="px-6 py-6 space-y-4">
-                <div className="space-y-2">
-                  <label
-                    htmlFor="rejection-reason"
-                    className="text-sm font-medium text-[#667085]"
-                  >
-                    Rejection Reason
-                  </label>
-                  <Textarea
-                    id="rejection-reason"
-                    value={rejectionReason}
-                    onChange={(e) => setRejectionReason(e.target.value)}
-                    placeholder="Enter reason for rejecting this application"
-                    rows={6}
-                    className="min-h-[160px] resize-none rounded-xl border-[#D0D5DD] text-[#101928] placeholder:text-[#98A2B3] focus-visible:ring-[#2E5CDB]"
-                  />
-                  <p className="text-xs text-[#98A2B3]">
-                    This reason will be communicated to the customer and support team.
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  disabled={!canSubmitRejection || reviewingApplication}
-                  onClick={() => void handleConfirmReject()}
-                  className="w-full h-12 font-semibold rounded-full text-white disabled:bg-[#FDE8E8] disabled:text-[#F04438]/60 enabled:bg-red-600 enabled:hover:bg-red-700"
-                >
-                  {reviewingApplication ? (
-                    <>
-                      <Loader2 className="size-4 mr-2 animate-spin" />
-                      Rejecting…
-                    </>
-                  ) : (
-                    "Reject"
-                  )}
-                </Button>
-              </div>
             )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          </div>
 
-    <Dialog
-      open={previewDocument != null}
-      onOpenChange={(open) => {
-        if (!open) setPreviewDocument(null);
-      }}
-    >
-      <DialogContent
-        className="w-[720px] max-w-[calc(100%-2rem)] sm:max-w-[720px] p-0 gap-0 overflow-hidden"
-        showCloseButton={false}
-      >
-        <DialogHeader className="relative px-6 pt-6 pb-4 border-b border-neutral-100">
-          <DialogTitle className="font-semibold text-lg text-[#101928] pr-12">
-            {previewDocument?.label ?? "Document"}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Document preview for {previewDocument?.label}
-          </DialogDescription>
-          <button
-            type="button"
-            onClick={() => setPreviewDocument(null)}
-            aria-label="Close document preview"
-            className="absolute top-6 right-6 flex items-center justify-center size-[30px] bg-[#E8EEFF] rounded-full"
-          >
-            <X color="#0B1E66" size={20} />
-          </button>
-        </DialogHeader>
-
-        <div className="px-6 py-6">
-          {!previewDocument?.file_url ? (
-            <div className="flex flex-col items-center justify-center min-h-[200px] gap-2 text-center">
-              <FileText className="size-10 text-[#98A2B3]" />
-              <p className="text-sm font-medium text-[#101928]">No file uploaded</p>
-              <p className="text-sm text-[#667085]">
-                This document has not been uploaded yet.
-              </p>
-            </div>
-          ) : isImageUrl(previewDocument.file_url) ? (
-            <img
-              src={previewDocument.file_url}
-              alt={previewDocument.label}
-              className="w-full max-h-[70vh] object-contain rounded-lg border border-[#EAECF0] bg-[#F9FAFB]"
-            />
-          ) : isPdfUrl(previewDocument.file_url) ? (
-            <iframe
-              src={previewDocument.file_url}
-              title={previewDocument.label}
-              className="w-full h-[70vh] rounded-lg border border-[#EAECF0] bg-[#F9FAFB]"
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center min-h-[200px] gap-4 text-center">
-              <FileText className="size-10 text-[#98A2B3]" />
-              <p className="text-sm text-[#667085]">
-                Preview is not available for this file type.
-              </p>
-              <a
-                href={previewDocument.file_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-medium text-[#2E5CDB] hover:underline"
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E6EB] px-5 py-4">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 rounded-lg text-[#D92D20]"
+              onClick={() => setMode("reject")}
+            >
+              Don&apos;t approve
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-lg"
+                onClick={() => void handleAskDocument()}
               >
-                Open file in new tab
-              </a>
+                Ask for a document
+              </Button>
+              <Button
+                type="button"
+                className="btn-primary h-10 rounded-lg"
+                disabled={reviewingApplication}
+                onClick={() => void handleApprove()}
+              >
+                Approve rider
+              </Button>
             </div>
-          )}
+          </div>
         </div>
-      </DialogContent>
-    </Dialog>
-    </>
+      )}
+    </SlideOver>
   );
 }
+
+function Avatar({ name, src }: { name: string; src?: string | null }) {
+  const tone = riderAvatarTone(name);
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={name} className="size-10 shrink-0 rounded-full object-cover" />
+    );
+  }
+  return (
+    <span
+      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+      style={{ backgroundColor: tone.bg, color: tone.text }}
+    >
+      {riderInitials(name)}
+    </span>
+  );
+}
+
+export const ApplicationReviewModal = ApplicationReviewDrawer;

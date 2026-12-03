@@ -1,405 +1,310 @@
 "use client";
 
 import * as React from "react";
-import {
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import DataTable from "@/components/common/DataTable";
-import DashboardStatCard from "@/components/dashboard/DashboardStatCard";
-import CartMetrics from "@/components/dashboard/CartMetrics";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Input } from "@/components/ui/input";
-import { ArrowLeft, Calendar, MapPin, Search } from "lucide-react";
+import { ArrowLeft, Ban, LifeBuoy, MapPin, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { AdminUser, UserStats } from "@/types/UserTypes";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useUserStore } from "@/store/useUserStore";
+import type { CustomerProfile } from "@/types/UserTypes";
+import { statusMeta, userAvatarTone, userInitials } from "./userView";
 
 type ViewUserProps = {
-  user: AdminUser;
-  stats: UserStats | null;
+  profile: CustomerProfile;
 };
 
-function getInitialsFromName(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? parts[parts.length - 1]?.[0] ?? "" : "";
-  return (first + last).toUpperCase() || "U";
-}
+type Tone = "success" | "warning" | "danger" | "neutral" | "info";
 
-const formatNaira = (value: string | number) =>
-  new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(typeof value === "string" ? parseFloat(value) || 0 : value);
-
-function formatUserDate(value?: string | null) {
-  if (!value?.trim()) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function displayLocation(user: AdminUser) {
-  return user.location?.trim() || user.address?.trim() || "—";
-}
-
-function displayFirstOrder(user: AdminUser) {
-  return user.first_order_date?.trim() || formatUserDate(user.first_order_at);
-}
-
-function displayLatestOrder(user: AdminUser) {
-  return user.latest_order_date?.trim() || formatUserDate(user.latest_order_at);
-}
-
-// Mock trend data for metric cards (in real app could come from API)
-const mockTrendUp = [1, 1.5, 2, 2.2, 2.5, 2.4, 2.8];
-const mockTrendDown = [3, 2.8, 2.5, 2.2, 2, 1.5, 1.2];
-
-// Mock revenue chart data
-const mockRevenueData = [
-  { label: "16", value: 1.2 },
-  { label: "18", value: 1.5 },
-  { label: "20", value: 1.8 },
-  { label: "22", value: 2.0 },
-  { label: "24", value: 2.2 },
-  { label: "26", value: 2.5 },
-  { label: "28", value: 2.3 },
-  { label: "30", value: 2.1 },
-  { label: "02", value: 2.4 },
-];
-
-// Mock orders for this user (in real app would fetch by user id)
-type OrderRow = {
-  orderDate: string;
-  orderId: string;
-  customerName: React.ReactNode;
-  orderValue: string;
-  quantity: number;
-  orderStatus: React.ReactNode;
+const TONE_CLASS: Record<Tone, string> = {
+  success: "bg-[#ECFDF3] text-[#027A48]",
+  warning: "bg-[#FFFAEB] text-[#B54708]",
+  danger: "bg-[#FEF3F2] text-[#B42318]",
+  info: "bg-[#EEF4FF] text-[#2E5CDB]",
+  neutral: "bg-[#F2F4F7] text-[#344054]",
 };
 
-const MOCK_ORDERS: OrderRow[] = [
-  {
-    orderDate: "Apr 12, 2023 09:32AM",
-    orderId: "#0001",
-    customerName: null as unknown as React.ReactNode,
-    orderValue: "₦2,300.00",
-    quantity: 30,
-    orderStatus: null as unknown as React.ReactNode,
-  },
-  {
-    orderDate: "Apr 12, 2023 09:32AM",
-    orderId: "#0001",
-    customerName: null as unknown as React.ReactNode,
-    orderValue: "₦2,300.00",
-    quantity: 1,
-    orderStatus: null as unknown as React.ReactNode,
-  },
-];
+function toneFor(status: string, label: string): Tone {
+  const raw = `${status} ${label}`.toLowerCase();
+  if (/(deliver|complete|paid|approved|resolved|closed|active)/.test(raw)) return "success";
+  if (/(cancel|reject|block|overdue|fail|refund)/.test(raw)) return "danger";
+  if (/(pending|open|await|process|transit|ship|review)/.test(raw)) return "warning";
+  return "neutral";
+}
 
-function StatusPill({ status }: { status: string }) {
-  const s = status?.toLowerCase?.() ?? "";
-  const isSuccess = s === "successful" || s === "completed";
-  const isProcessing = s === "processing" || s === "pending";
-  const className = isSuccess
-    ? "bg-[#ECFDF3] text-[#027A48]"
-    : isProcessing
-    ? "bg-[#FFF7ED] text-[#B54708]"
-    : "bg-[#F2F4F7] text-[#667085]";
+function Pill({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${className}`}
+      className={cn(
+        "inline-flex rounded-md px-2 py-0.5 text-[12px] font-medium whitespace-nowrap",
+        TONE_CLASS[tone],
+      )}
     >
-      {status}
+      {children}
     </span>
   );
 }
 
-export default function ViewUser({ user, stats }: ViewUserProps) {
-  const router = useRouter();
-  const [orderSearch, setOrderSearch] = React.useState("");
-  const [ordersPage, setOrdersPage] = React.useState(1);
-
-  const totalRevenue = stats?.total_revenue ?? "0";
-  const totalOrders = stats?.total_orders ?? 0;
-  const refunds = stats?.refunds ?? 0;
-  const netProfit = stats?.net_profit ?? "0";
-
-  const metricCards = React.useMemo(
-    () => [
-      {
-        title: "Total Revenue",
-        value: formatNaira(totalRevenue),
-        changePercent: 22,
-        increased: true,
-        trendData: mockTrendUp,
-      },
-      {
-        title: "Total Orders",
-        value: totalOrders,
-        changePercent: 25,
-        increased: false,
-        trendData: mockTrendDown,
-      },
-      {
-        title: "Refunds",
-        value: refunds,
-        changePercent: 49,
-        increased: true,
-        trendData: mockTrendUp,
-      },
-      {
-        title: "Net Profit",
-        value: `${netProfit}`,
-        changePercent: 1.9,
-        increased: true,
-        trendData: mockTrendUp,
-      },
-    ],
-    [totalRevenue, totalOrders, refunds, netProfit]
+function Card({
+  title,
+  children,
+  aside,
+}: {
+  title: string;
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+      <div className="flex items-center justify-between border-b border-[#F2F4F7] px-4 py-3">
+        <h2 className="text-[14px] font-semibold text-[#101828]">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
   );
+}
 
-  const ordersWithCells = React.useMemo(() => {
-    return MOCK_ORDERS.map((row) => ({
-      orderDate: (
-        <span className="text-[#101928] text-sm">{row.orderDate}</span>
-      ),
-      orderId: (
-        <span className="text-sm font-medium text-[#101928]">
-          {row.orderId}
-        </span>
-      ),
-      customerName: (
-        <div className="flex items-center gap-3 min-w-0">
-          <Avatar className="size-8 shrink-0">
-            {user.avatar_url ? (
-              <AvatarImage src={user.avatar_url} alt={user.name} />
-            ) : null}
-            <AvatarFallback className="bg-[#E8EEFF] text-[#0B1E66] text-xs font-semibold">
-              {getInitialsFromName(user.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-[#101928] truncate">
-              {user.name}
-            </p>
-            <p className="text-xs text-[#667085] truncate">{user.email}</p>
-          </div>
-        </div>
-      ),
-      orderValue: (
-        <span className="text-sm text-[#344054]">{row.orderValue}</span>
-      ),
-      quantity: <span className="text-sm text-[#344054]">{row.quantity}</span>,
-      orderStatus: (
-        <StatusPill
-          status={row.quantity === 30 ? "Successful" : "Processing"}
-        />
-      ),
-    }));
-  }, [user]);
+export default function ViewUser({ profile }: ViewUserProps) {
+  const router = useRouter();
+  const { updateUserStatus, actingUser } = useUserStore();
+  const { user, kpis, orders, addresses, pay_later: payLater } = profile;
+  const tone = userAvatarTone(user.name);
+  const status = statusMeta(user.status, user.status_badge);
+  const blocked = user.status.toLowerCase().includes("block");
 
-  const orderColumns = [
-    { key: "orderDate", label: "Order Date" },
-    { key: "orderId", label: "Order ID" },
-    { key: "customerName", label: "Customer Name" },
-    { key: "orderValue", label: "Order Value" },
-    { key: "quantity", label: "Quantity" },
-    { key: "orderStatus", label: "Order Status" },
+  const handleBlock = async () => {
+    const next = blocked ? "active" : "blocked";
+    const ok = window.confirm(
+      blocked ? `Unblock ${user.name}?` : `Block ${user.name}? They will not be able to place orders.`,
+    );
+    if (!ok) return;
+    try {
+      await updateUserStatus(user.id, next);
+      toast.success(blocked ? "Customer unblocked" : "Customer blocked");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update customer");
+    }
+  };
+
+  const notAvailable = (label: string) => toast.info(`${label} is not available yet`);
+
+  const kpiCards = [
+    { label: "Orders", value: String(kpis.orders.count), sub: kpis.orders.subtitle },
+    { label: "Spent", value: kpis.spent.total_formatted, sub: kpis.spent.subtitle },
+    { label: "Wallet", value: kpis.wallet.balance_formatted, sub: kpis.wallet.subtitle },
+    { label: "Refunds", value: String(kpis.refunds.count), sub: kpis.refunds.subtitle },
   ];
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="min-w-0 space-y-5">
       <button
         type="button"
-        onClick={() => router.back()}
-        className="inline-flex items-center gap-2 text-sm text-[#101928] hover:text-[#0B1E66]"
+        onClick={() => router.push("/user")}
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#667085] hover:text-[#101828]"
       >
         <ArrowLeft className="size-4" />
-        Back
+        Back to customers
       </button>
-      <div className="flex items-center gap-3">
-        <h1 className="text-lg font-semibold text-[#101928]">Single User</h1>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-center gap-4">
+          {user.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.avatar_url}
+              alt={user.name}
+              className="size-14 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <span
+              className="inline-flex size-14 shrink-0 items-center justify-center rounded-full text-[18px] font-semibold"
+              style={{ backgroundColor: tone.bg, color: tone.text }}
+            >
+              {userInitials(user.name)}
+            </span>
+          )}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[22px] font-semibold text-[#101828]">{user.name}</h1>
+              <Pill tone={status.tone}>{status.label}</Pill>
+            </div>
+            <p className="mt-0.5 text-[13px] text-[#667085]">
+              {profile.header_subtitle || user.email || "-"}
+            </p>
+            <p className="text-[12px] text-[#98A2B3]">
+              {[user.email, user.phone].filter(Boolean).join(" · ") || "-"}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 rounded-lg border-[#E4E6EB]"
+            onClick={() => notAvailable("New ticket")}
+          >
+            <LifeBuoy className="size-4" />
+            New ticket
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 rounded-lg border-[#E4E6EB]"
+            onClick={() => notAvailable("Adjust wallet")}
+          >
+            <Wallet className="size-4" />
+            Adjust wallet
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={actingUser}
+            className="h-10 rounded-lg border-[#FDA29B] text-[#B42318] hover:bg-[#FEF3F2]"
+            onClick={handleBlock}
+          >
+            <Ban className="size-4" />
+            {blocked ? "Unblock" : "Block"}
+          </Button>
+        </div>
       </div>
 
-      {/* Metric cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {metricCards.map((m) => (
-          <DashboardStatCard
-            key={m.title}
-            title={m.title}
-            value={m.value}
-            changePercent={m.changePercent}
-            increased={m.increased}
-            trendData={m.trendData}
-          />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpiCards.map((card) => (
+          <div key={card.label} className="rounded-xl border border-[#E4E6EB] bg-white p-4">
+            <p className="text-[12px] text-[#667085]">{card.label}</p>
+            <p className="mt-1 text-[22px] font-semibold text-[#101828]">{card.value}</p>
+            <p className="mt-0.5 text-[12px] text-[#98A2B3]">{card.sub}</p>
+          </div>
         ))}
       </div>
 
-      {/* User profile + Revenue + Cart row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* User profile card */}
-        <div className="lg:col-span-4 bg-white rounded-xl border border-[#EEF1F6] p-6 shadow-xs">
-          <div className="flex flex-col items-center text-center mb-6">
-            <Avatar className="size-20 sm:size-24 mb-4">
-              {user.avatar_url ? (
-                <AvatarImage src={user.avatar_url} alt={user.name} />
-              ) : null}
-              <AvatarFallback className="bg-[#E8EEFF] text-[#0B1E66] text-2xl font-semibold">
-                {getInitialsFromName(user.name)}
-              </AvatarFallback>
-            </Avatar>
-            <p className="font-semibold text-[#101928] text-base">
-              {user.name}
-            </p>
-            <p className="text-sm text-[#667085]">{user.email}</p>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <MapPin className="size-4 text-[#667085] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs text-[#98A2B3] font-medium">Location</p>
-                <p className="text-sm text-[#344054] break-words">
-                  {displayLocation(user)}
-                </p>
-              </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Card title="Orders">
+          {orders.length === 0 ? (
+            <p className="p-8 text-center text-[13px] text-[#667085]">No orders yet</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-left">
+                <thead>
+                  <tr className="border-b border-[#F2F4F7] text-[12px] font-medium text-[#667085]">
+                    <th className="px-4 py-2.5">Order</th>
+                    <th className="px-4 py-2.5">Items</th>
+                    <th className="px-4 py-2.5">Total</th>
+                    <th className="px-4 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr
+                      key={order.id}
+                      className="cursor-pointer border-b border-[#F2F4F7] last:border-0 hover:bg-[#F9FAFB]"
+                      onClick={() => router.push(`/order/${order.id}`)}
+                    >
+                      <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">
+                        {order.order_number}
+                      </td>
+                      <td className="px-4 py-3 text-[13px] text-[#344054]">
+                        {order.items_summary}
+                      </td>
+                      <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">
+                        {order.total_formatted}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Pill tone={toneFor(order.status, order.status_label)}>
+                          {order.status_label}
+                        </Pill>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div className="flex items-start gap-3">
-              <Calendar className="size-4 text-[#667085] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs text-[#98A2B3] font-medium">
-                  First Order
-                </p>
-                <p className="text-sm text-[#344054]">
-                  {displayFirstOrder(user)}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Calendar className="size-4 text-[#667085] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs text-[#98A2B3] font-medium">
-                  Latest Order
-                </p>
-                <p className="text-sm text-[#344054]">
-                  {displayLatestOrder(user)}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+          )}
+        </Card>
 
-        {/* Revenue chart card */}
-        <div className="lg:col-span-5 bg-white rounded-xl border border-[#EEF1F6] p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <h3 className="text-[#0B1E66] text-lg font-semibold">Revenue</h3>
-              <span className="size-2 rounded-full bg-[#0B1E66]" />
-            </div>
-            {/* <a
-              href="#"
-              className="text-sm font-medium text-[#0B1E66] hover:underline"
-            >
-              View Details →
-            </a> */}
-          </div>
-          <div className="h-55">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={mockRevenueData}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: "#667085", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "#EEF1F6" }}
-                />
-                <YAxis
-                  tick={{ fill: "#667085", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "#EEF1F6" }}
-                  tickFormatter={(v) => (v >= 1 ? `$${v}M` : String(v))}
-                  domain={[0, 2.5]}
-                  ticks={[0, 0.5, 1, 1.5, 2, 2.5]}
-                />
-                <Tooltip
-                  cursor={{ stroke: "#EEF1F6" }}
-                  contentStyle={{
-                    borderRadius: 8,
-                    border: "1px solid #EEF1F6",
-                    fontSize: 12,
-                  }}
-                  formatter={(value) => {
-                    const numericValue = Number(value);
-                    const displayValue = Number.isFinite(numericValue)
-                      ? numericValue
-                      : 0;
-                    return [`${displayValue}k`, "Revenue"];
-                  }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#0B1E66"
-                  strokeWidth={2}
-                  dot={{ r: 3, fill: "#0B1E66" }}
-                  activeDot={{ r: 4, fill: "#0B1E66" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <div className="space-y-5">
+          <Card title="Addresses">
+            {addresses.length === 0 ? (
+              <p className="p-6 text-center text-[13px] text-[#667085]">No saved addresses</p>
+            ) : (
+              <ul className="divide-y divide-[#F2F4F7]">
+                {addresses.map((address) => (
+                  <li key={address.id} className="flex items-start gap-3 px-4 py-3">
+                    <MapPin className="mt-0.5 size-4 shrink-0 text-[#98A2B3]" />
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-[13px] font-medium text-[#101828]">
+                        {address.label}
+                        {address.is_default ? <Pill tone="info">Default</Pill> : null}
+                      </p>
+                      <p className="text-[12px] text-[#667085]">{address.formatted_address}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-        {/* Cart summary card */}
-        <div className="lg:col-span-3">
-          <CartMetrics
-            percentage={38}
-            abandonedCart={720}
-            abandonedRevenue="500900"
-          />
+          <Card
+            title="Pay later"
+            aside={
+              payLater ? (
+                <Pill tone={toneFor(payLater.status, payLater.status_label)}>
+                  {payLater.status_label}
+                </Pill>
+              ) : null
+            }
+          >
+            {payLater ? (
+              <dl className="space-y-2 px-4 py-3 text-[13px]">
+                <Row label="Limit" value={payLater.limit_formatted} />
+                <Row label="In use" value={payLater.in_use_formatted} />
+                <Row label="Agreement" value={payLater.active_agreement_reference || "-"} />
+                <Row label="Next payment" value={payLater.next_payment_label || "-"} />
+                <Row label="History" value={payLater.paid_on_time_label || "-"} />
+              </dl>
+            ) : (
+              <p className="p-6 text-center text-[13px] text-[#667085]">
+                Not enrolled in pay later
+              </p>
+            )}
+          </Card>
+
+          <Card title="Support tickets">
+            {profile.support_tickets.length === 0 ? (
+              <p className="p-6 text-center text-[13px] text-[#667085]">No tickets</p>
+            ) : (
+              <ul className="divide-y divide-[#F2F4F7]">
+                {profile.support_tickets.map((ticket) => (
+                  <li
+                    key={ticket.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-[#101828]">
+                        {ticket.subject}
+                      </p>
+                      <p className="text-[12px] text-[#98A2B3]">{ticket.ticket_number}</p>
+                    </div>
+                    <Pill tone={toneFor(ticket.status, ticket.status_label)}>
+                      {ticket.status_label}
+                    </Pill>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Orders table */}
-      <div className="bg-white rounded-xl border border-[#EEF1F6] p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-          <div className="relative w-full sm:max-w-70">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#98A2B3]" />
-            <Input
-              placeholder="Search"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              className="pl-9 form-control"
-              aria-label="Search orders"
-            />
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <DataTable
-            columns={orderColumns}
-            rows={ordersWithCells}
-            page={ordersPage}
-            pageCount={6}
-            pageSize={10}
-            total={24}
-            onPageChange={setOrdersPage}
-            className="border border-[#EEF1F6] shadow-xs"
-          />
-        </div>
-      </div>
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-[#667085]">{label}</dt>
+      <dd className="text-right font-medium text-[#101828]">{value}</dd>
     </div>
   );
 }

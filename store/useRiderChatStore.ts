@@ -1,8 +1,10 @@
 import api from "@/lib/api";
 import {
   RIDER_CHAT_API,
+  riderChatMarkReadPath,
   riderChatMessagesPath,
   riderChatOpenPath,
+  riderChatStartCallPath,
 } from "@/data/riders";
 import { useAccountStore } from "@/store/useAccountStore";
 import type {
@@ -360,6 +362,41 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
       return false;
     } finally {
       set({ sendingMessage: false });
+    }
+  },
+
+  markConversationRead: async (deliveryId) => {
+    try {
+      await api.post(riderChatMarkReadPath(deliveryId));
+      set((state) => ({
+        conversations: state.conversations.map((conversation) =>
+          conversation.plenti_delivery_id === deliveryId
+            ? { ...conversation, unread_count: 0 }
+            : conversation,
+        ),
+      }));
+      return true;
+    } catch (error) {
+      console.error("Error marking rider chat read =>", error);
+      return false;
+    }
+  },
+
+  startCall: async (deliveryId) => {
+    try {
+      const { data } = await api.post<{ status?: unknown; message?: string }>(
+        riderChatStartCallPath(deliveryId),
+      );
+      return { ok: true, message: data?.message ?? "Call started" };
+    } catch (error) {
+      const message =
+        error && typeof error === "object" && "response" in error
+          ? String(
+              (error as { response?: { data?: { message?: string } } }).response?.data
+                ?.message ?? "Could not start call",
+            )
+          : "Could not start call";
+      return { ok: false, message };
     }
   },
 
