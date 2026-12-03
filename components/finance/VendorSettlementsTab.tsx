@@ -9,9 +9,12 @@ import type { VendorSettlement } from "@/types/FinanceTypes";
 import { Search } from "lucide-react";
 import { KpiCard } from "./KpiCard";
 import {
+  accountMask,
   currentMonthLabel,
   filterChipClass,
+  padCode,
   settlementStatusMeta,
+  shortBankName,
 } from "./financeView";
 import { SettlementDetailSheet } from "./SettlementDetailSheet";
 
@@ -142,16 +145,17 @@ export default function VendorSettlementsTab() {
                     <td className="px-4 py-3">
                       <p className="text-[13px] font-semibold text-[#101828]">{row.vendor_name}</p>
                       <p className="text-[12px] text-[#98A2B3]">
-                        VND-{String(row.vendor_id).padStart(4, "0")}
-                        {row.bank_name ? ` · ${row.bank_name}` : ""}
-                        {row.account_number ? ` · ${row.account_number.slice(-4)}` : ""}
+                        {padCode("VND", row.vendor_id)}
+                        {row.period ? ` · ${row.period}` : ""}
+                        {row.bank_name ? ` · ${shortBankName(row.bank_name)}` : ""}
+                        {row.account_number ? ` ${accountMask(row.account_number)}` : ""}
                       </p>
                     </td>
                     <td className="px-3 py-3 text-[13px] text-[#344054]">
                       {row.sales != null ? formatCurrency(row.sales) : "-"}
                     </td>
                     <td className="px-3 py-3 text-[13px] text-[#344054]">
-                      {row.commission != null ? `-${formatCurrency(row.commission).replace("₦", "₦")}` : "-"}
+                      {row.commission != null ? `-${formatCurrency(row.commission)}` : "-"}
                     </td>
                     <td className="px-3 py-3 text-[13px] text-[#344054]">
                       {row.refunds != null ? formatCurrency(row.refunds) : "-"}

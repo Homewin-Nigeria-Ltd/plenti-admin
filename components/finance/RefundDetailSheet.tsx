@@ -50,11 +50,32 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
 
   if (!refund) return null;
 
-  const status = refundStatusMeta(selectedRefundDetail?.status || refund.status);
-  const amount = selectedRefundDetail?.amount || refund.amount;
+  const status = refundStatusMeta(
+    selectedRefundDetail?.is_processed
+      ? "processed"
+      : selectedRefundDetail?.status || refund.status,
+  );
+  const amount = selectedRefundDetail?.amount ?? refund.amount;
+  const orderAmount = selectedRefundDetail?.order_amount ?? amount;
   const customer = selectedRefundDetail?.customer_name || refund.customerName || "-";
   const orderKey =
     selectedRefundDetail?.order_number || refund.order_key || refund.orderId || "-";
+  const refundCode =
+    selectedRefundDetail?.refund_id ||
+    (typeof refund.refundId === "string" && refund.refundId.startsWith("#")
+      ? refund.refundId
+      : padCode("RF", refund.refundId));
+  const requestedBy =
+    selectedRefundDetail?.requested_by || refund.requested_by || "Admin";
+  const rejectCopy =
+    selectedRefundDetail?.description ||
+    selectedRefundDetail?.gateway_message ||
+    refund.reason ||
+    "Customer has been told to check their statement.";
+  const paymentMethod = selectedRefundDetail?.payment_method;
+  const paymentReference = selectedRefundDetail?.payment_reference;
+  const paymentLine =
+    [paymentMethod, paymentReference].filter(Boolean).join(" · ") || "No older refund";
 
   const refresh = async () => {
     await fetchRefunds();
@@ -100,7 +121,7 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[16px] font-semibold text-[#101828]">
-              {padCode("RF", refund.refundId)}
+              {refundCode}
             </h2>
             <span className={cn("inline-flex items-center gap-1.5 text-[12px] font-medium", status.className)}>
               <span className={cn("size-1.5 rounded-full", status.dot)} />
@@ -108,7 +129,8 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
             </span>
           </div>
           <p className="mt-1 text-[12px] text-[#667085]">
-            Requested by {refund.requested_by || "System"}, {relativeAgo(refund.requestedAt)}
+            Requested by {requestedBy},{" "}
+            {relativeAgo(selectedRefundDetail?.requested_at || refund.requestedAt)}
           </p>
         </div>
         <button
@@ -124,7 +146,7 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
       <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
         {status.key === "rejected" ? (
           <div className="rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-4 py-3 text-[13px] text-[#B42318]">
-            Rejected. {refund.reason || "Customer has been told to check their statement."}
+            Rejected. {rejectCopy}
           </div>
         ) : null}
 
@@ -138,15 +160,27 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
           <p className="text-[13px] text-[#667085]">
             To {customer} · {orderKey}
           </p>
+          {selectedRefundDetail?.customer_email || selectedRefundDetail?.customer_phone ? (
+            <p className="mt-0.5 text-[12px] text-[#98A2B3]">
+              {[selectedRefundDetail.customer_email, selectedRefundDetail.customer_phone]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
 
         <section>
           <h3 className="text-[13px] font-semibold text-[#101828]">Why</h3>
           <p className="mt-1 text-[13px] leading-5 text-[#344054]">
-            {selectedRefundDetail?.description ||
+            {selectedRefundDetail?.reason ||
               refund.reason ||
               "Customer requested a refund on this order."}
           </p>
+          {selectedRefundDetail?.description ? (
+            <p className="mt-1 text-[13px] leading-5 text-[#667085]">
+              {selectedRefundDetail.description}
+            </p>
+          ) : null}
         </section>
 
         <section>
@@ -154,12 +188,19 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
           <div className="mt-2 space-y-2 text-[13px]">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[#667085]">Linked to order</span>
-              <span className="font-medium text-[#027A48]">{formatCurrency(amount)}</span>
+              <span className="font-medium text-[#027A48]">
+                {formatCurrency(orderAmount)}
+              </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#667085]">No older refund</span>
-              <span className="text-[#344054]">{formatCurrency(0)}</span>
+              <span className="text-[#667085]">{paymentLine}</span>
+              <span className="text-[#344054]">{formatCurrency(amount)}</span>
             </div>
+            {selectedRefundDetail?.gateway_message ? (
+              <p className="text-[12px] leading-4 text-[#98A2B3]">
+                {selectedRefundDetail.gateway_message}
+              </p>
+            ) : null}
           </div>
         </section>
 

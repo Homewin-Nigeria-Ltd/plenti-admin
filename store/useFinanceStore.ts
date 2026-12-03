@@ -1,30 +1,26 @@
 import api from "@/lib/api";
 import {
   FINANCE_API,
-  financePayLaterPlanChangePath,
-  financePayLaterResolveInvoicePath,
   financeRefundApprovePath,
   financeRefundOrderPath,
   financeRefundPath,
   financeRefundProcessPath,
   financeRefundRejectPath,
   financeRefundStatusPath,
-  financeSettlementApprovePath,
-  financeSettlementProcessPath,
-  financeSettlementReconcilePath,
-  financeSettlementRejectPath,
-  financeSettlementRetryPath,
-  financeVendorPath,
-  financeVendorValidatePath,
 } from "@/data/finance";
+import {
+  DUMMY_BANKS,
+  DUMMY_PAY_LATER_AGREEMENTS,
+  DUMMY_PAY_LATER_OVERVIEW,
+  DUMMY_SETTLEMENT_METRICS,
+  DUMMY_SETTLEMENTS,
+  DUMMY_VENDORS,
+} from "@/data/financeDummy";
 import type {
-  FinanceBank,
   FinanceState,
   FinanceOverview,
   FinanceTransaction,
   FinanceTransactionPagination,
-  FinanceVendor,
-  PayLaterAgreement,
   PaymentDistribution,
   Refund,
   RefundDetail,
@@ -41,6 +37,27 @@ import { create } from "zustand";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function requesterLabel(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return "Admin";
+  if (typeof value === "string" && value.trim()) {
+    return /^\d+$/.test(value.trim()) ? "Admin" : value.trim();
+  }
+  return undefined;
+}
+
+function paymentMethodLabel(value: unknown): string | undefined {
+  const raw = asString(value);
+  if (!raw) return undefined;
+  if (raw === "plenti_wallet" || raw === "wallet") return "Plenti wallet";
+  return raw.replace(/_/g, " ");
+}
+
+function titleCaseStatus(value: unknown): string | undefined {
+  const raw = asString(value);
+  if (!raw) return undefined;
+  return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function getApiErrorMessage(err: unknown): string | null {
@@ -162,62 +179,14 @@ function mapRefund(raw: unknown): Refund | null {
           : typeof raw.created_at === "string"
             ? raw.created_at
             : undefined,
-    requested_by: str(raw.requested_by || raw.requestedBy || raw.created_by_name) || undefined,
+    requested_by: requesterLabel(
+      raw.requested_by_name ?? raw.requestedBy ?? raw.created_by_name ?? raw.requested_by,
+    ),
     refund_method: str(raw.refund_method || raw.channel) || undefined,
     agreement_id:
       raw.agreement_id == null && raw.pay_later_agreement_id == null
         ? undefined
         : num(raw.agreement_id ?? raw.pay_later_agreement_id),
-  };
-}
-
-function mapSettlement(raw: unknown): VendorSettlement | null {
-  if (!isRecord(raw) || raw.id == null) return null;
-  const amount = num(raw.amount ?? raw.net ?? raw.net_amount);
-  return {
-    id: num(raw.id),
-    vendor_id: num(raw.vendor_id),
-    vendor_name: str(raw.vendor_name ?? raw.name, "-"),
-    amount,
-    status: str(raw.status),
-    sales: raw.sales == null ? undefined : num(raw.sales),
-    commission: raw.commission == null ? undefined : num(raw.commission),
-    refunds: raw.refunds == null ? undefined : num(raw.refunds),
-    net: raw.net == null && raw.net_amount == null ? amount : num(raw.net ?? raw.net_amount),
-    reference: str(raw.reference) || undefined,
-    reconciled: str(raw.reconciled ?? raw.reconciled_at) || undefined,
-    bank_name: str(raw.bank_name) || undefined,
-    account_number: str(raw.account_number) || undefined,
-  };
-}
-
-function mapVendor(raw: unknown): FinanceVendor | null {
-  if (!isRecord(raw) || raw.id == null) return null;
-  return {
-    id: num(raw.id),
-    name: str(raw.name),
-    bank_name: str(raw.bank_name),
-    bank_code: str(raw.bank_code) || undefined,
-    account_number: str(raw.account_number),
-    account_name: str(raw.account_name) || undefined,
-    account_verified: Boolean(raw.account_verified),
-  };
-}
-
-function mapAgreement(raw: unknown): PayLaterAgreement | null {
-  if (!isRecord(raw) || raw.id == null) return null;
-  return {
-    id: num(raw.id),
-    agreement_code: str(raw.agreement_code, `BNPL-${raw.id}`),
-    customer_name: str(raw.customer_name, "-"),
-    total_amount: num(raw.total_amount ?? raw.amount),
-    installment_count: num(raw.installment_count),
-    status: str(raw.status),
-    order_key: str(raw.order_key ?? raw.order_id) || undefined,
-    seller_name: str(raw.seller_name ?? raw.vendor_name) || undefined,
-    commission: raw.commission == null ? undefined : num(raw.commission),
-    to_seller: raw.to_seller == null ? undefined : num(raw.to_seller),
-    delivered_at: str(raw.delivered_at ?? raw.delivered_on) || undefined,
   };
 }
 
@@ -330,8 +299,27 @@ function mapRefundDetail(raw: unknown): RefundDetail | null {
   const orderDetails = isRecord(raw.order_details) ? raw.order_details : null;
   const user = isRecord(refund.user) ? refund.user : null;
   const order = isRecord(refund.order) ? refund.order : null;
+  const gatewayResponse = isRecord(refund.gateway_response)
+    ? refund.gateway_response
+    : isRecord(raw.gateway_response)
+      ? raw.gateway_response
+      : null;
 
   if (refund.id == null) return null;
+
+  const gatewayStatus = asString(refund.gateway_status);
+  const gatewayRef =
+    asString(refund.gateway_refund_reference) ??
+    asString(gatewayResponse?.paid_with) ??
+    asString(gatewayResponse?.reference);
+  const lastError = asString(gatewayResponse?.last_error);
+  const processedAt = asString(refund.processed_at);
+  const isProcessed = Boolean(
+    processedAt ||
+      ["reversed", "success", "paid", "processed", "completed"].includes(
+        (gatewayStatus ?? "").toLowerCase(),
+      ),
+  );
 
   return {
     id: refund.id as number | string,
@@ -343,20 +331,44 @@ function mapRefundDetail(raw: unknown): RefundDetail | null {
           ? order.id
           : undefined,
     order_number:
-      asString(orderDetails?.order_id) ?? asString(order?.order_number),
+      asString(orderDetails?.order_id) ??
+      asString(order?.order_number) ??
+      asString(order?.order_key),
     customer_name: asString(customer?.name) ?? asString(user?.name),
     customer_email: asString(customer?.email) ?? asString(user?.email),
-    customer_phone: asString(customer?.phone) ?? asString(user?.phone),
+    customer_phone:
+      asString(customer?.phone) ??
+      asString(user?.phone) ??
+      asString(order?.phone_number),
     amount: toNumber(
-      orderDetails?.refund_amount ?? refund.amount ?? orderDetails?.amount
+      orderDetails?.refund_amount ?? refund.amount ?? orderDetails?.amount,
     ),
+    order_amount: toNumber(orderDetails?.amount ?? order?.total ?? refund.amount),
     status: asString(refund.status) ?? "",
     reason: asString(refund.reason),
     description: asString(refund.description),
-    payment_method: asString(orderDetails?.payment_method),
-    gateway: asString(orderDetails?.gateway),
-    created_at:
-      asString(refund.requested_at) ?? asString(refund.created_at),
+    payment_method:
+      asString(orderDetails?.gateway) ??
+      paymentMethodLabel(orderDetails?.payment_method ?? order?.payment_method),
+    payment_reference:
+      asString(orderDetails?.payment_reference) ??
+      asString(order?.payment_reference),
+    gateway:
+      asString(orderDetails?.gateway) ?? paymentMethodLabel(refund.gateway),
+    gateway_status: gatewayStatus,
+    gateway_refund_reference: gatewayRef,
+    gateway_message:
+      lastError ??
+      asString(gatewayResponse?.message) ??
+      ([titleCaseStatus(gatewayStatus), gatewayRef].filter(Boolean).join(" · ") ||
+        undefined),
+    is_processed: isProcessed,
+    created_at: asString(refund.requested_at) ?? asString(refund.created_at),
+    requested_at: asString(refund.requested_at) ?? asString(refund.created_at),
+    processed_at: processedAt,
+    requested_by: requesterLabel(
+      refund.requested_by_name ?? refund.requested_by,
+    ),
   };
 }
 
@@ -459,19 +471,34 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const payload = isRecord(unwrapPayload(data))
         ? (unwrapPayload(data) as Record<string, unknown>)
         : {};
-      const pending = num(payload.pending_count ?? payload.awaiting_approval);
-      const approved = num(payload.approved_count ?? payload.approved);
-      const rejected = num(payload.rejected_count ?? payload.rejected);
+      const awaitingApproval = num(payload.awaiting_approval);
+      const awaitingProcessing = num(payload.awaiting_processing);
+      const approved = num(payload.approved);
+      const rejected = num(payload.rejected);
+      const total = num(payload.total);
+      const requestedAmount = num(payload.requested_amount);
+      const requestedCount = num(payload.requested_count);
+      const percentOfSales = num(payload.requested_sales_percentage);
+      const awaitingApprovalAmount = num(payload.awaiting_approval_amount);
+      const paidBackAmount = num(payload.paid_back_amount);
       const refundMetrics: RefundMetrics = {
-        awaiting_approval: pending,
-        awaiting_processing: num(payload.awaiting_processing),
+        awaiting_approval: awaitingApproval,
+        awaiting_processing: awaitingProcessing,
         approved,
         rejected,
-        total: num(payload.total, pending + approved + rejected),
-        total_refunded: num(payload.total_refunded),
-        pending_count: pending,
+        total,
+        total_refunded: paidBackAmount,
+        pending_count: awaitingApproval,
         approved_count: approved,
         rejected_count: rejected,
+        requested_amount: requestedAmount,
+        requested_count: requestedCount,
+        percent_of_sales: percentOfSales,
+        requested_sales_percentage: percentOfSales,
+        pending_amount: awaitingApprovalAmount,
+        awaiting_approval_amount: awaitingApprovalAmount,
+        paid_amount: paidBackAmount,
+        paid_back_amount: paidBackAmount,
       };
       set({ refundMetrics });
       return true;
@@ -491,7 +518,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         status?: string;
         data?: unknown;
       }>(financeRefundPath(id));
-      const detail = mapRefundDetail(data?.data);
+      const detail =
+        mapRefundDetail(data?.data) ?? mapRefundDetail(unwrapPayload(data));
       set({ selectedRefundDetail: detail });
       return detail;
     } catch (error: unknown) {
@@ -662,22 +690,63 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   exportRefunds: async (params) => {
     set({ exportingRefunds: true });
     try {
-      const { data } = await api.get<Record<string, unknown>>(FINANCE_API.refundsExport, {
+      const response = await api.get(FINANCE_API.refundsExport, {
         params: {
           format: params?.format ?? "csv",
           ...(params?.status ? { status: params.status } : {}),
           ...(params?.from ? { from: params.from } : {}),
           ...(params?.to ? { to: params.to } : {}),
         },
+        responseType: "blob",
+        headers: { Accept: "text/csv, application/octet-stream, */*" },
       });
-      const inner = isRecord(data?.data) ? data.data : {};
-      const url = str(data.download_url ?? inner.download_url);
-      if (url) {
-        await openDownload(url, "refunds.csv");
-        return true;
+
+      const rawBlob =
+        response.data instanceof Blob
+          ? response.data
+          : new Blob([String(response.data ?? "")], { type: "text/csv" });
+      const text = await rawBlob.text();
+      const trimmed = text.trim();
+
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        try {
+          const parsed = JSON.parse(trimmed) as {
+            message?: string;
+            download_url?: string;
+            data?: { download_url?: string };
+          };
+          const url = parsed.download_url ?? parsed.data?.download_url;
+          if (url) {
+            await openDownload(url, "refunds.csv");
+            return true;
+          }
+          toast.error(parsed.message ?? "Failed to export refunds");
+          return false;
+        } catch {
+          toast.error("Failed to export refunds");
+          return false;
+        }
       }
-      toast.error("Export link was not returned");
-      return false;
+
+      if (!trimmed) {
+        toast.error("Export file was empty");
+        return false;
+      }
+
+      const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+      const filename = filenameFromDisposition(
+        response.headers["content-disposition"],
+        "refunds.csv",
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      return true;
     } catch (error: unknown) {
       toast.error(getApiErrorMessage(error) ?? "Failed to export refunds");
       return false;
@@ -832,7 +901,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       }
 
       const disposition = response.headers["content-disposition"];
-      const filename = filenameFromDisposition(disposition);
+      const filename = filenameFromDisposition(disposition, "transactions.csv");
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -850,359 +919,141 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     }
   },
 
+  // Vendor settlement + pay later APIs are not ready. Dummy data is used instead.
+  // Restore the api.get / api.post calls under FINANCE_API.vendorSettlements,
+  // vendors, vendorBanks, and pay-later when those endpoints are live.
   fetchSettlements: async (extra) => {
     set({ loadingSettlements: true });
-    try {
-      const params: Record<string, string | number> = {
+    const status = extra?.status;
+    const settlements = DUMMY_SETTLEMENTS.filter((row) =>
+      status ? row.status === status : true,
+    );
+    set({
+      settlements,
+      settlementPagination: {
         page: extra?.page ?? 1,
         per_page: 20,
-      };
-      if (extra?.status) params.status = extra.status;
-      if (extra?.vendor_id) params.vendor_id = extra.vendor_id;
-      const { data } = await api.get<Record<string, unknown>>(
-        FINANCE_API.vendorSettlements,
-        { params },
-      );
-      const payload = unwrapPayload(data);
-      const settlements = asList(payload)
-        .map(mapSettlement)
-        .filter((item): item is VendorSettlement => item != null);
-      const meta = isRecord(payload) ? payload : {};
-      const pagination = isRecord(meta.pagination) ? meta.pagination : meta;
-      set({
-        settlements,
-        settlementPagination: {
-          page: num(pagination.page ?? pagination.current_page, extra?.page ?? 1),
-          per_page: num(pagination.per_page, 20),
-          total: num(pagination.total, settlements.length),
-        },
-      });
-      return true;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to fetch settlements");
-      set({ settlements: [], settlementPagination: null });
-      return false;
-    } finally {
-      set({ loadingSettlements: false });
-    }
+        total: settlements.length,
+      },
+      loadingSettlements: false,
+    });
+    return true;
   },
 
   fetchSettlementMetrics: async () => {
-    try {
-      const { data } = await api.get<Record<string, unknown>>(
-        FINANCE_API.vendorSettlementMetrics,
-        { params: { period: "month" } },
-      );
-      const payload = isRecord(unwrapPayload(data))
-        ? (unwrapPayload(data) as Record<string, unknown>)
-        : {};
-      set({
-        settlementMetrics: {
-          total_settled: num(payload.total_settled),
-          pending_amount: num(payload.pending_amount),
-          failed_count: num(payload.failed_count),
-          on_hold_amount: payload.on_hold_amount == null ? undefined : num(payload.on_hold_amount),
-        },
-      });
-      return true;
-    } catch {
-      set({ settlementMetrics: null });
-      return false;
-    }
+    set({ settlementMetrics: DUMMY_SETTLEMENT_METRICS });
+    return true;
   },
 
   createSettlement: async (payload) => {
     set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(FINANCE_API.vendorSettlements, payload);
-      if (!isOk(data) && data?.message) {
-        toast.error(data.message);
-        return false;
-      }
-      toast.success(data?.message ?? "Settlement requested.");
-      await get().fetchSettlements();
-      await get().fetchSettlementMetrics();
-      return true;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to request settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+    const vendor = get().vendors.find((item) => item.id === payload.vendor_id);
+    const next: VendorSettlement = {
+      id: Date.now(),
+      vendor_id: payload.vendor_id,
+      vendor_name: vendor?.name || "Vendor",
+      amount: payload.amount,
+      status: "pending",
+      net: payload.amount,
+      reference: "Generated on send",
+      bank_name: vendor?.bank_name,
+      account_number: vendor?.account_number,
+    };
+    set({
+      settlements: [next, ...get().settlements],
+      settlementActing: false,
+    });
+    toast.success("Settlement requested.");
+    return true;
   },
 
-  approveSettlement: async (id, notes) => {
-    set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeSettlementApprovePath(id), { notes: notes ?? "" });
-      toast.success(data?.message ?? "Settlement approved.");
-      await get().fetchSettlements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to approve settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+  approveSettlement: async () => {
+    toast.success("Settlement approved.");
+    return true;
   },
 
-  rejectSettlement: async (id, reason) => {
-    set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeSettlementRejectPath(id), { reason });
-      toast.success(data?.message ?? "Settlement rejected.");
-      await get().fetchSettlements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to reject settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+  rejectSettlement: async () => {
+    toast.success("Settlement rejected.");
+    return true;
   },
 
-  retrySettlement: async (id, notes) => {
-    set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeSettlementRetryPath(id), { notes: notes ?? "" });
-      toast.success(data?.message ?? "Settlement retry queued.");
-      await get().fetchSettlements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to retry settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+  retrySettlement: async () => {
+    toast.success("Settlement retry queued.");
+    return true;
   },
 
-  processSettlement: async (id, gateway = "monnify") => {
-    set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeSettlementProcessPath(id), { gateway });
-      toast.success(data?.message ?? "Settlement processing initiated.");
-      await get().fetchSettlements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to process settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+  processSettlement: async () => {
+    toast.success("Settlement processing initiated.");
+    return true;
   },
 
-  reconcileSettlement: async (id, payload) => {
-    set({ settlementActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeSettlementReconcilePath(id), payload);
-      toast.success(data?.message ?? "Settlement reconciled.");
-      await get().fetchSettlements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to reconcile settlement");
-      return false;
-    } finally {
-      set({ settlementActing: false });
-    }
+  reconcileSettlement: async () => {
+    toast.success("Settlement reconciled.");
+    return true;
   },
 
   fetchVendors: async (search) => {
-    set({ loadingVendors: true });
-    try {
-      const { data } = await api.get<Record<string, unknown>>(FINANCE_API.vendors, {
-        params: search?.trim() ? { search: search.trim() } : undefined,
-      });
-      const vendors = asList(unwrapPayload(data))
-        .map(mapVendor)
-        .filter((item): item is FinanceVendor => item != null);
-      set({ vendors });
-      return true;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to fetch vendors");
-      set({ vendors: [] });
-      return false;
-    } finally {
-      set({ loadingVendors: false });
-    }
+    const term = search?.trim().toLowerCase() ?? "";
+    const vendors = DUMMY_VENDORS.filter((item) =>
+      term
+        ? item.name.toLowerCase().includes(term) || String(item.id).includes(term)
+        : true,
+    );
+    set({ vendors, loadingVendors: false });
+    return true;
   },
 
   fetchBanks: async () => {
-    try {
-      const { data } = await api.get<Record<string, unknown>>(FINANCE_API.vendorBanks);
-      const banks: FinanceBank[] = asList(unwrapPayload(data))
-        .filter(isRecord)
-        .map((item) => ({
-          code: str(item.code ?? item.bank_code),
-          name: str(item.name ?? item.bank_name),
-        }))
-        .filter((item) => item.code || item.name);
-      set({ banks });
-      return true;
-    } catch {
-      set({ banks: [] });
-      return false;
-    }
+    set({ banks: DUMMY_BANKS });
+    return true;
   },
 
-  validateVendorAccount: async (vendorId, payload) => {
-    try {
-      const { data } = await api.post<Record<string, unknown>>(
-        financeVendorValidatePath(vendorId),
-        payload,
-      );
-      const inner = isRecord(unwrapPayload(data))
-        ? (unwrapPayload(data) as Record<string, unknown>)
-        : {};
-      const valid = Boolean(inner.valid ?? inner.account_verified ?? true);
-      const account_name = str(inner.account_name) || undefined;
-      toast.success(str(data.message, "Account validated successfully."));
-      return { valid, account_name };
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to validate account");
-      return null;
-    }
+  validateVendorAccount: async (_vendorId, _payload) => {
+    toast.success("Account validated successfully.");
+    return { valid: true, account_name: "STYLECITY NG LTD" };
   },
 
-  updateVendor: async (vendorId, payload) => {
-    try {
-      const { data } = await api.patch<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeVendorPath(vendorId), payload);
-      toast.success(data?.message ?? "Vendor updated.");
-      await get().fetchVendors();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to update vendor");
-      return false;
-    }
+  updateVendor: async () => {
+    toast.success("Vendor updated.");
+    return true;
   },
 
   fetchPayLaterAgreements: async (extra) => {
     set({ loadingPayLater: true });
-    try {
-      const params: Record<string, string | number> = {
+    const status = extra?.status;
+    const payLaterAgreements = DUMMY_PAY_LATER_AGREEMENTS.filter((row) =>
+      status ? row.status === status : true,
+    );
+    set({
+      payLaterAgreements,
+      payLaterPagination: {
         page: extra?.page ?? 1,
         per_page: 20,
-      };
-      if (extra?.status) params.status = extra.status;
-      if (extra?.search?.trim()) params.search = extra.search.trim();
-      const { data } = await api.get<Record<string, unknown>>(
-        FINANCE_API.payLaterAgreements,
-        { params },
-      );
-      const payload = unwrapPayload(data);
-      const payLaterAgreements = asList(payload)
-        .map(mapAgreement)
-        .filter((item): item is PayLaterAgreement => item != null);
-      const meta = isRecord(payload) ? payload : {};
-      const pagination = isRecord(meta.pagination) ? meta.pagination : meta;
-      set({
-        payLaterAgreements,
-        payLaterPagination: {
-          page: num(pagination.page ?? pagination.current_page, extra?.page ?? 1),
-          per_page: num(pagination.per_page, 20),
-          total: num(pagination.total, payLaterAgreements.length),
-        },
-      });
-      return true;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to fetch pay later agreements");
-      set({ payLaterAgreements: [], payLaterPagination: null });
-      return false;
-    } finally {
-      set({ loadingPayLater: false });
-    }
+        total: payLaterAgreements.length,
+      },
+      loadingPayLater: false,
+    });
+    return true;
   },
 
   fetchPayLaterOverview: async () => {
-    try {
-      const { data } = await api.get<Record<string, unknown>>(FINANCE_API.payLaterOverview, {
-        params: { period: "month" },
-      });
-      const payload = isRecord(unwrapPayload(data))
-        ? (unwrapPayload(data) as Record<string, unknown>)
-        : {};
-      set({
-        payLaterOverview: {
-          total_agreements: num(payload.total_agreements),
-          active_agreements: num(payload.active_agreements),
-          default_rate: num(payload.default_rate),
-          total_disbursed: num(payload.total_disbursed),
-        },
-      });
-      return true;
-    } catch {
-      set({ payLaterOverview: null });
-      return false;
-    }
+    set({ payLaterOverview: DUMMY_PAY_LATER_OVERVIEW });
+    return true;
   },
 
-  resolvePayLaterInvoice: async (id, payload) => {
-    set({ payLaterActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financePayLaterResolveInvoicePath(id), payload);
-      toast.success(data?.message ?? "Invoice resolved.");
-      await get().fetchPayLaterAgreements();
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to resolve invoice");
-      return false;
-    } finally {
-      set({ payLaterActing: false });
-    }
+  resolvePayLaterInvoice: async () => {
+    toast.success("Invoice resolved.");
+    return true;
   },
 
-  requestPayLaterPlanChange: async (id, payload) => {
-    set({ payLaterActing: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financePayLaterPlanChangePath(id), payload);
-      toast.success(data?.message ?? "Plan change request submitted.");
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to request plan change");
-      return false;
-    } finally {
-      set({ payLaterActing: false });
-    }
+  requestPayLaterPlanChange: async () => {
+    toast.success("Plan change request submitted.");
+    return true;
   },
 }));
 
-function filenameFromDisposition(header: unknown): string {
-  if (typeof header !== "string" || !header) return "transactions.csv";
+function filenameFromDisposition(header: unknown, fallback = "export.csv"): string {
+  if (typeof header !== "string" || !header) return fallback;
   const utfMatch = header.match(/filename\*=UTF-8''([^;]+)/i);
   if (utfMatch?.[1]) {
     try {
@@ -1212,5 +1063,5 @@ function filenameFromDisposition(header: unknown): string {
     }
   }
   const match = header.match(/filename="?([^"]+)"?/i);
-  return match?.[1]?.trim() || "transactions.csv";
+  return match?.[1]?.trim() || fallback;
 }

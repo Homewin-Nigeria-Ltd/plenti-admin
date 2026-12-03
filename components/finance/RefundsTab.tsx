@@ -6,7 +6,7 @@ import { compactNaira, formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useFinanceStore } from "@/store/useFinanceStore";
 import type { Refund, RefundFilter } from "@/types/FinanceTypes";
-import { Search } from "lucide-react";
+import { Check, Clock, RefreshCw, Search } from "lucide-react";
 import { KpiCard } from "./KpiCard";
 import {
   currentMonthLabel,
@@ -51,29 +51,37 @@ export default function RefundsTab() {
   }, [filter, search, fetchRefunds]);
 
   const metrics = refundMetrics;
+  const percentOfSales = metrics?.requested_sales_percentage ?? metrics?.percent_of_sales ?? 0;
+  const percentLabel = `${Number(percentOfSales.toFixed(2))}%`;
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label={`Requested in ${currentMonthLabel()}`}
-          value={compactNaira(metrics?.total_refunded ?? 0)}
-          hint={`${metrics?.total ?? 0} refunds`}
+          value={compactNaira(metrics?.requested_amount ?? 0)}
+          hint={`${metrics?.requested_count ?? 0} refunds · ${percentLabel} of sales`}
+          icon={<RefreshCw className="size-3.5" />}
         />
         <KpiCard
           label="Waiting for approval"
-          value={String(metrics?.pending_count ?? metrics?.awaiting_approval ?? 0)}
-          hint="Customers are waiting"
+          value={String(metrics?.awaiting_approval ?? metrics?.pending_count ?? 0)}
+          hint={formatCurrency(
+            metrics?.awaiting_approval_amount ?? metrics?.pending_amount ?? 0,
+          )}
           valueClass="text-[#B54708]"
+          hintClass="font-medium text-[#B54708]"
+          icon={<Clock className="size-3.5" />}
         />
         <KpiCard
           label="Paid back"
-          value={compactNaira(metrics?.total_refunded ?? 0)}
+          value={compactNaira(metrics?.paid_back_amount ?? metrics?.paid_amount ?? 0)}
           hint="Card 3 to 5 days, wallet instant"
+          icon={<Check className="size-3.5" />}
         />
         <KpiCard
           label="Rejected"
-          value={String(metrics?.rejected_count ?? metrics?.rejected ?? 0)}
+          value={String(metrics?.rejected ?? metrics?.rejected_count ?? 0)}
           hint="Customers see the reason"
         />
       </div>

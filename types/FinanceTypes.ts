@@ -27,6 +27,14 @@ export type RefundMetrics = {
   pending_count: number;
   approved_count: number;
   rejected_count: number;
+  requested_amount: number;
+  requested_count: number;
+  percent_of_sales: number;
+  requested_sales_percentage: number;
+  pending_amount: number;
+  awaiting_approval_amount: number;
+  paid_amount: number;
+  paid_back_amount: number;
 };
 
 export type Refund = {
@@ -54,12 +62,21 @@ export type RefundDetail = {
   customer_email?: string;
   customer_phone?: string;
   amount: number;
+  order_amount?: number;
   status: string;
   reason?: string;
   description?: string;
   payment_method?: string;
+  payment_reference?: string;
   gateway?: string;
+  gateway_status?: string;
+  gateway_refund_reference?: string;
+  gateway_message?: string;
+  is_processed?: boolean;
   created_at?: string;
+  requested_at?: string;
+  processed_at?: string;
+  requested_by?: string;
 };
 
 /** Pagination for refunds list */
@@ -214,12 +231,23 @@ export type VendorSettlement = {
   status: string;
   sales?: number;
   commission?: number;
+  commission_rate?: number;
   refunds?: number;
+  adjustments?: number;
   net?: number;
   reference?: string;
   reconciled?: string;
   bank_name?: string;
   account_number?: string;
+  period?: string;
+  transaction_at?: string;
+  approved_by?: string;
+  approved_role?: string;
+  reconciliation?: string;
+  failure_reason?: string;
+  bank_response?: string;
+  reversal_note?: string;
+  orders_note?: string;
 };
 
 export type VendorSettlementMetrics = {
@@ -232,11 +260,14 @@ export type VendorSettlementMetrics = {
 export type FinanceVendor = {
   id: number;
   name: string;
+  code?: string;
   bank_name: string;
   bank_code?: string;
   account_number: string;
   account_name?: string;
   account_verified: boolean;
+  pending_amount?: number | null;
+  validated_at?: string | null;
 };
 
 export type FinanceBank = {
@@ -256,6 +287,16 @@ export type PayLaterAgreement = {
   commission?: number;
   to_seller?: number;
   delivered_at?: string;
+  paid_at?: string;
+  invoice_amount?: number;
+  status_label?: string;
+  product_name?: string;
+  order_amount?: number;
+  invoice_commission?: number;
+  invoice_to_seller?: number;
+  commission_rate?: number;
+  mismatch_note?: string;
+  seller_message?: string;
 };
 
 export type PayLaterOverview = {
@@ -263,6 +304,13 @@ export type PayLaterOverview = {
   active_agreements: number;
   default_rate: number;
   total_disbursed: number;
+  due_amount: number;
+  due_count: number;
+  paid_amount: number;
+  paid_seller_count: number;
+  commission_kept: number;
+  mismatch_count: number;
+  mismatch_amount: number;
 };
 
 export type FinancePagination = {
@@ -333,6 +381,8 @@ export type FinanceState = {
     amount: number;
     reason: string;
     refund_method: string;
+    refund_destination: string;
+    order_item_ids: number[];
   }) => Promise<boolean>;
   searchRefundOrders: (q: string) => Promise<RefundOrderHit[]>;
   fetchRefundOrder: (orderKey: string) => Promise<RefundOrderDetail | null>;

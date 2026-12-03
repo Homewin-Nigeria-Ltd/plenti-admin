@@ -129,3 +129,38 @@ export const REJECT_REFUND_REASONS = [
   "No proof of damage",
   "Duplicate request",
 ];
+
+export function settlementPeriodLabel(): string {
+  const end = new Date();
+  const start = new Date();
+  start.setDate(end.getDate() - 6);
+  const fmt = (date: Date) =>
+    date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return `${fmt(start)} to ${fmt(end)}`;
+}
+
+export function last4(value?: string | null): string {
+  const digits = (value ?? "").replace(/\D/g, "");
+  return digits.slice(-4);
+}
+
+export function shortBankName(value?: string | null): string {
+  if (!value?.trim()) return "";
+  return value.replace(/\s+bank$/i, "").trim();
+}
+
+export function accountMask(value?: string | null, fallback = "8131"): string {
+  return `··· ${last4(value) || fallback}`;
+}
+
+export function formatAmountInput(value: string): string {
+  const raw = value.replace(/[^\d.]/g, "");
+  if (!raw) return "";
+  const [intPart, decPart] = raw.split(".");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return decPart != null ? `${grouped}.${decPart.slice(0, 2)}` : grouped;
+}
+
+export function parseAmountInput(value: string): number {
+  return Number(value.replace(/,/g, "")) || 0;
+}
