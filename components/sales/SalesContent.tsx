@@ -9,14 +9,17 @@ import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 import { useSalesTeamsStore } from "@/store/sales/useSalesTeamsStore";
 import { useWithdrawalsStore } from "@/store/sales/useWithdrawalsStore";
 import { useAttributionStore } from "@/store/sales/useAttributionStore";
+import { useAffiliatesStore } from "@/store/sales/useAffiliatesStore";
 import { toast } from "sonner";
 import { num } from "./salesView";
 import { AssignTargetModal } from "./AssignTargetModal";
 import { ExportDataModal } from "./ExportDataModal";
+import { AddAffiliateModal } from "./AddAffiliateModal";
 import OverviewTab from "./OverviewTab";
 import TeamMembersTable from "./TeamMembersTable";
 import LeaderboardTab from "./LeaderboardTab";
 import WithdrawalRequestsTable from "./WithdrawalRequestsTable";
+import AffiliatesTab from "./AffiliatesTab";
 import { RepLinksTab } from "./RepLinksTab";
 import { AttributionTab } from "./AttributionTab";
 import { SalesTabNav, SALES_TABS, type SalesTabId } from "./SalesTabNav";
@@ -29,6 +32,7 @@ export default function SalesContent() {
   const [exportOpen, setExportOpen] = useState(false);
   const [addLinkOpen, setAddLinkOpen] = useState(false);
   const [bulkLinkOpen, setBulkLinkOpen] = useState(false);
+  const [addAffiliateOpen, setAddAffiliateOpen] = useState(false);
 
   const { overview, loading: overviewLoading, fetchSalesOverview } =
     useSalesStore();
@@ -42,6 +46,11 @@ export default function SalesContent() {
   } = useWithdrawalsStore();
   const { exporting: attributionExporting, exportAttribution } =
     useAttributionStore();
+  const {
+    pagination: affiliatePagination,
+    loading: affiliatesLoading,
+    fetchAffiliates,
+  } = useAffiliatesStore();
 
   useEffect(() => {
     setActiveTab(SALES_TABS.some((t) => t.id === initialTab) ? initialTab : "overview");
@@ -59,7 +68,8 @@ export default function SalesContent() {
     void fetchTeamMembers(1, 10);
     void fetchTeams();
     void fetchWithdrawals({ page: 1, perPage: 10, forBadge: true });
-  }, [fetchSalesOverview, fetchTeamMembers, fetchTeams, fetchWithdrawals]);
+    void fetchAffiliates(1, 10);
+  }, [fetchSalesOverview, fetchTeamMembers, fetchTeams, fetchWithdrawals, fetchAffiliates]);
 
   const header = overview?.header;
   const teamCount = header
@@ -110,6 +120,14 @@ export default function SalesContent() {
                 Add rep link
               </Button>
             </>
+          ) : activeTab === "affiliates" ? (
+            <Button
+              className="btn-primary h-9 rounded-lg px-3 text-[13px] font-medium"
+              onClick={() => setAddAffiliateOpen(true)}
+            >
+              <Plus className="size-4" />
+              Add affiliate
+            </Button>
           ) : activeTab === "attribution" ? (
             <Button
               variant="outline"
@@ -149,6 +167,11 @@ export default function SalesContent() {
         activeTab={activeTab}
         memberCount={repsLoading ? "-" : repCount}
         waitingCount={waitingLoading ? "-" : waitingCount}
+        affiliateCount={
+          affiliatesLoading && !affiliatePagination
+            ? "-"
+            : affiliatePagination?.total ?? 0
+        }
         onSelect={setActiveTab}
       />
 
@@ -157,6 +180,7 @@ export default function SalesContent() {
         {activeTab === "team" && <TeamMembersTable />}
         {activeTab === "leaderboard" && <LeaderboardTab />}
         {activeTab === "withdrawal" && <WithdrawalRequestsTable />}
+        {activeTab === "affiliates" && <AffiliatesTab />}
         {activeTab === "links" && (
           <RepLinksTab
             addOpen={addLinkOpen}
@@ -173,6 +197,10 @@ export default function SalesContent() {
         onClose={() => setAssignOpen(false)}
       />
       <ExportDataModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <AddAffiliateModal
+        open={addAffiliateOpen}
+        onClose={() => setAddAffiliateOpen(false)}
+      />
     </div>
   );
 }

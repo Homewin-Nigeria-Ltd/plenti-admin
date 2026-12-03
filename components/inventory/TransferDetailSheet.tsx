@@ -72,9 +72,19 @@ export function TransferDetailSheet({
   const waiting = status.label === "Waiting for approval";
   const items = transferItems(transfer);
   const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
-  const person = transfer.transferred_by?.name || "Warehouse officer";
-  const fromName = transfer.from_warehouse?.name ?? "Source";
-  const toName = transfer.to_warehouse?.name ?? "Destination";
+  const person =
+    transfer.transferred_by?.name ||
+    transfer.requested_by?.name ||
+    transfer.created_by?.name ||
+    "Warehouse officer";
+  const fromName =
+    transfer.from_warehouse?.name ||
+    transfer.source_warehouse?.name ||
+    "Source";
+  const toName =
+    transfer.to_warehouse?.name ||
+    transfer.destination_warehouse?.name ||
+    "Destination";
   const requestedAgo = relativeTimeLabel(transfer.created_at);
 
   const handleApprove = async () => {

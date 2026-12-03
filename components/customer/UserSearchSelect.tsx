@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import type { AdminUsersResponse } from "@/types/UserTypes";
+import { mapAdminUser, unwrapUsersList } from "@/components/user/userView";
 import api from "@/lib/api";
 import { Label } from "@/components/ui/label";
 
@@ -81,11 +81,13 @@ export function UserSearchSelect({
             return;
           }
           api
-            .get<AdminUsersResponse>("/api/admin/users", {
+            .get("/api/admin/users", {
               params: { search, page: 1, role },
             })
             .then((res) => {
-              const users = res.data?.data ?? [];
+              const users = unwrapUsersList(res.data)
+                .map(mapAdminUser)
+                .filter((user): user is NonNullable<typeof user> => user != null);
               const options: UserOption[] = users.map((u) => ({
                 value: u.id,
                 label: u.name,

@@ -3,7 +3,6 @@
 import { ChatEmojiPicker } from "@/components/rider/chat/ChatEmojiPicker";
 import { ChatMessageBody } from "@/components/rider/chat/ChatMessageBody";
 import { ConversationAvatar } from "@/components/rider/chat/ConversationAvatar";
-import { StaffMemberAvatar } from "@/components/rider/chat/StaffMemberAvatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,16 +23,13 @@ import {
   Mic,
   Send,
   Paperclip,
-  Phone,
   Search,
-  Star,
   X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import type { RiderChatStaffMember } from "@/types/RiderChatTypes";
 
 export default function RiderChat() {
   const searchParams = useSearchParams();
@@ -63,38 +59,31 @@ export default function RiderChat() {
 
   const fetchAccountSettings = useAccountStore((s) => s.fetchAccountSettings);
   const accountId = useAccountStore((s) => s.account?.id);
-  const riders = useRiderStore((s) => s.riders);
   const singleRider = useRiderStore((s) => s.singleRider);
   const fetchRiderDetail = useRiderStore((s) => s.fetchRiderDetail);
 
   const {
     conversations,
-    staff,
     threadByDeliveryId,
     messagesByDeliveryId,
     activeDeliveryId,
     loadingConversations,
-    loadingStaff,
     loadingMessages,
     sendingMessage,
     conversationsError,
-    staffError,
     messagesError,
     fetchConversations,
-    fetchStaff,
     fetchMessages,
     openRiderChat,
     sendMessage,
+    markConversationRead,
+    startCall,
     setActiveDeliveryId,
   } = useRiderChatStore();
 
   React.useEffect(() => {
     void fetchAccountSettings();
   }, [fetchAccountSettings]);
-
-  React.useEffect(() => {
-    void fetchStaff({ search: debouncedSearch });
-  }, [debouncedSearch, fetchStaff]);
 
   React.useEffect(() => {
     void fetchConversations({ search: debouncedSearch, per_page: 20 });
@@ -196,6 +185,7 @@ export default function RiderChat() {
     setMessageSearchOpen(false);
     setActiveDeliveryId(deliveryId);
     setMobileThreadOpen(true);
+    void markConversationRead(deliveryId);
   };
 
   const handleBackToList = () => {
@@ -323,21 +313,6 @@ export default function RiderChat() {
   };
 
   const headerRider = activeThread?.rider ?? activeConversation?.rider;
-  const listedRider = riders.find((rider) => rider.id === headerRider?.id);
-  const detailPhone =
-    singleRider && headerRider && singleRider.id === headerRider.id
-      ? (singleRider.phone ?? singleRider.phone_number)
-      : undefined;
-  const riderPhone =
-    headerRider?.phone ??
-    headerRider?.phone_number ??
-    detailPhone ??
-    listedRider?.phone ??
-    listedRider?.phone_number;
-  const telHref = riderPhone
-    ? `tel:${String(riderPhone).replace(/[^\d+]/g, "")}`
-    : undefined;
-
   React.useEffect(() => {
     if (!headerRider?.id) return;
     if (
@@ -377,49 +352,6 @@ export default function RiderChat() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-            {(Array.isArray(staff) && staff.length > 0) || loadingStaff ? (
-              <div className="border-b border-[#EAECF0]">
-                <p className="px-4 pt-3 pb-2 text-xs font-semibold uppercase tracking-wide text-[#98A2B3]">
-                  Staff
-                </p>
-                {loadingStaff && (!Array.isArray(staff) || staff.length === 0) ? (
-                  <div className="px-4 pb-3 space-y-3">
-                    {Array.from({ length: 3 }).map((_, idx) => (
-                      <div key={idx} className="flex items-center gap-3">
-                        <Skeleton className="size-12 rounded-full" />
-                        <div className="flex-1 space-y-2">
-                          <Skeleton className="h-4 w-28" />
-                          <Skeleton className="h-3 w-36" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : staffError ? (
-                  <p className="px-4 pb-4 text-xs text-center text-[#667085]">{staffError}</p>
-                ) : Array.isArray(staff) ? (
-                  staff.map((member: RiderChatStaffMember) => (
-                    <div
-                      key={member.id}
-                      className="flex items-center gap-3 px-4 py-3 border-b border-[#F2F4F7] last:border-b-0"
-                    >
-                      <StaffMemberAvatar member={member} /* showPresence */ />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-semibold text-sm text-[#101928] truncate">
-                            {member.name}
-                          </p>
-                          {member.is_favorited ? (
-                            <Star className="size-4 text-[#F59E0B] fill-[#F59E0B] shrink-0" />
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-[#667085] truncate">{member.role_label}</p>
-                      </div>
-                    </div>
-                  ))
-                ) : null}
-              </div>
-            ) : null}
-
             {loadingConversations ? (
               <div className="p-4 space-y-3">
                 {Array.from({ length: 8 }).map((_, idx) => (
@@ -526,11 +458,9 @@ export default function RiderChat() {
                     </p>
                     <p className="text-xs text-[#667085] truncate">
                       {[
-                        activeThread?.order_number || activeConversation?.order_number
-                          ? `Order ${activeThread?.order_number ?? activeConversation?.order_number}`
-                          : null,
-                        activeThread?.customer?.name ?? activeConversation?.customer?.name,
-                        headerRider.last_seen_label ?? "last seen recently",
+                        "On delivery",
+                        activeThread?.order_number || activeConversation?.order_number,
+                        headerRider.last_seen_label,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -538,16 +468,28 @@ export default function RiderChat() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 sm:gap-2 text-[#667085] shrink-0">
-                  <a
-                    href={telHref}
+                  <button
+                    type="button"
                     aria-label="Call rider"
-                    aria-disabled={!telHref}
-                    className={`size-10 rounded-full hover:bg-[#F2F4F7] flex items-center justify-center ${
-                      telHref ? "" : "pointer-events-none opacity-40"
-                    }`}
+                    className="h-9 rounded-lg px-3 text-[13px] font-medium text-primary hover:bg-[#F2F4F7]"
+                    onClick={async () => {
+                      if (activeDeliveryId == null) return;
+                      const res = await startCall(activeDeliveryId);
+                      if (res.ok) toast.success(res.message ?? "Calling rider");
+                      else toast.error(res.message ?? "Could not start call");
+                    }}
                   >
-                    <Phone className="size-5" />
-                  </a>
+                    Call
+                  </button>
+                  {headerRider?.id ? (
+                    <button
+                      type="button"
+                      className="h-9 rounded-lg px-3 text-[13px] font-medium text-primary hover:bg-[#F2F4F7]"
+                      onClick={() => router.push(`/rider/${headerRider.id}`)}
+                    >
+                      Profile
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     aria-label={messageSearchOpen ? "Close message search" : "Search in conversation"}
@@ -669,6 +611,22 @@ export default function RiderChat() {
               </div>
 
               <div className="px-3 py-3 sm:px-5 sm:py-4 border-t border-[#EAECF0] shrink-0 bg-white">
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {[
+                    "I'll call the customer now",
+                    "Wait 10 more minutes",
+                    "Bring it back to the warehouse",
+                  ].map((quick) => (
+                    <button
+                      key={quick}
+                      type="button"
+                      onClick={() => setDraft(quick)}
+                      className="rounded-full border border-[#E4E6EB] px-2.5 py-1 text-[12px] text-[#344054] hover:bg-[#F9FAFB]"
+                    >
+                      {quick}
+                    </button>
+                  ))}
+                </div>
                 <form
                   className="flex items-center gap-2 sm:gap-3 border border-[#EAECF0] rounded-full px-3 sm:px-4 py-2 bg-white min-w-0"
                   onSubmit={(e) => {
@@ -713,7 +671,7 @@ export default function RiderChat() {
                       ref={draftInputRef}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
-                      placeholder="Write a message..."
+                      placeholder={`Message ${headerRider.name.split(" ")[0] ?? "rider"}`}
                       disabled={sendingMessage}
                       className="border-0 shadow-none h-9 min-w-0 flex-1 focus-visible:ring-0 placeholder:text-[#98A2B3] px-0"
                     />
@@ -785,6 +743,59 @@ export default function RiderChat() {
             </div>
           )}
         </div>
+        {headerRider ? (
+          <aside className="hidden w-[260px] shrink-0 flex-col border-l border-[#EAECF0] bg-white p-4 lg:flex">
+            <p className="text-[14px] font-semibold text-[#101828]">
+              {activeThread?.order_number || activeConversation?.order_number || "Order"}
+            </p>
+            <p className="mt-1 text-[12px] font-medium text-[#175CD3]">In Transit</p>
+            <div className="mt-4 space-y-3 text-[13px]">
+              <p>
+                <span className="text-[#98A2B3]">Customer </span>
+                <span className="text-[#101828]">
+                  {activeThread?.customer?.name || activeConversation?.customer?.name || "-"}
+                </span>
+              </p>
+              <p>
+                <span className="text-[#98A2B3]">Phone </span>
+                <span className="text-[#101828]">
+                  {activeThread?.customer?.phone_number ||
+                    activeThread?.customer?.phone ||
+                    "-"}
+                </span>
+              </p>
+              <p>
+                <span className="text-[#98A2B3]">Address </span>
+                <span className="text-[#101828]">-</span>
+              </p>
+              <p>
+                <span className="text-[#98A2B3]">Items </span>
+                <span className="text-[#101828]">-</span>
+              </p>
+              <p>
+                <span className="text-[#98A2B3]">Paid </span>
+                <span className="text-[#101828]">-</span>
+              </p>
+            </div>
+            <div className="mt-auto space-y-2 pt-4">
+              <button
+                type="button"
+                className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054]"
+              >
+                Call customer
+              </button>
+              {activeConversation?.order_id ? (
+                <button
+                  type="button"
+                  className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054]"
+                  onClick={() => router.push(`/order/${activeConversation.order_id}`)}
+                >
+                  Open order
+                </button>
+              ) : null}
+            </div>
+          </aside>
+        ) : null}
       </div>
     </div>
   );

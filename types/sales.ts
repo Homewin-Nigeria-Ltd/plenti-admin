@@ -440,3 +440,28 @@ export interface TeamMemberDetailResponse {
   };
   timestamp: string;
 }
+
+export type SalesAffiliateStatus = "invite_pending" | "active" | (string & {});
+
+export interface SalesAffiliate {
+  id: number;
+  user_id?: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  avatar_url?: string | null;
+  handle: string;
+  download_link: string;
+  installs: number;
+  sign_ups: number;
+  orders_count: number;
+  earned: number;
+  status: string;
+  is_sales_affiliate?: boolean;
+  sales_affiliate_since?: string | null;
+  affiliate_commission_rate?: number | null;
+  team_name?: string | null;
+  pending_withdrawals_count?: number;
+  affiliate_login_url?: string | null;
+  email_sent?: boolean;
+}

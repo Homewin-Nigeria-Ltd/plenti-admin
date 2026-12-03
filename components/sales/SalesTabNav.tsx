@@ -8,6 +8,7 @@ export const SALES_TABS = [
   { id: "team", label: "Team Members" },
   { id: "leaderboard", label: "Leader Board" },
   { id: "withdrawal", label: "Withdrawal Requests" },
+  { id: "affiliates", label: "Affiliates" },
   { id: "links", label: "Rep Links" },
   { id: "attribution", label: "Attribution" },
 ] as const;
@@ -18,11 +19,13 @@ export function SalesTabNav({
   activeTab,
   memberCount,
   waitingCount,
+  affiliateCount,
   onSelect,
 }: {
   activeTab: SalesTabId;
   memberCount?: string | number | null;
   waitingCount?: string | number | null;
+  affiliateCount?: string | number | null;
   onSelect?: (id: SalesTabId) => void;
 }) {
   const router = useRouter();
@@ -54,6 +57,11 @@ export function SalesTabNav({
                 {tab.id === "team" && memberCount != null ? (
                   <span className="text-[13px] font-medium text-[#98A2B3]">
                     {memberCount}
+                  </span>
+                ) : null}
+                {tab.id === "affiliates" && affiliateCount != null ? (
+                  <span className="text-[13px] font-medium text-[#98A2B3]">
+                    {affiliateCount}
                   </span>
                 ) : null}
                 {tab.id === "withdrawal" &&

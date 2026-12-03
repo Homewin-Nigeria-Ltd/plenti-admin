@@ -4,7 +4,12 @@ import {
   inventoryTransferApprovePath,
   inventoryTransferRejectPath,
 } from "@/data/inventory";
-import type { TransferHistoryEntry, TransfersResponse } from "@/types/InventoryTypes";
+import type {
+  AuditLogWarehouse,
+  TransferHistoryEntry,
+  TransferHistoryUser,
+  TransfersResponse,
+} from "@/types/InventoryTypes";
 import { toast } from "sonner";
 import { create } from "zustand";
 
@@ -13,6 +18,97 @@ function getApiErrorMessage(err: unknown): string | null {
   const response = (err as { response?: { data?: { message?: unknown } } }).response;
   const msg = response?.data?.message;
   return typeof msg === "string" ? msg : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function asWarehouse(
+  raw: unknown,
+  id?: unknown,
+): AuditLogWarehouse | undefined {
+  if (typeof raw === "string" && raw.trim()) {
+    return { id: Number(id) || 0, name: raw.trim() };
+  }
+  if (isRecord(raw) && (raw.name || raw.id != null)) {
+    return {
+      id: Number(raw.id ?? id) || 0,
+      name: String(raw.name ?? "").trim(),
+    };
+  }
+  return undefined;
+}
+
+function asUser(raw: unknown): TransferHistoryUser | undefined {
+  if (!isRecord(raw)) return undefined;
+  const name = String(raw.name ?? "").trim();
+  if (!name && raw.id == null) return undefined;
+  return { id: Number(raw.id) || 0, name: name || "Warehouse officer" };
+}
+
+function normalizeTransfer(raw: unknown): TransferHistoryEntry | null {
+  if (!isRecord(raw) || raw.id == null) return null;
+  const from =
+    asWarehouse(
+      raw.from_warehouse ?? raw.source_warehouse,
+      raw.from_warehouse_id ?? raw.source_warehouse_id,
+    ) ?? undefined;
+  const to =
+    asWarehouse(
+      raw.to_warehouse ?? raw.destination_warehouse,
+      raw.to_warehouse_id ?? raw.destination_warehouse_id,
+    ) ?? undefined;
+  const person =
+    asUser(raw.transferred_by) ??
+    asUser(raw.requested_by) ??
+    asUser(raw.created_by);
+  const product = isRecord(raw.product)
+    ? (raw.product as TransferHistoryEntry["product"])
+    : undefined;
+  const items = Array.isArray(raw.items) ? raw.items : undefined;
+  return {
+    ...(raw as TransferHistoryEntry),
+    id: Number(raw.id),
+    quantity: Number(raw.quantity) || 0,
+    status: String(raw.status ?? ""),
+    notes: (raw.notes ?? raw.note) as string | null,
+    created_at: String(raw.created_at ?? ""),
+    updated_at: String(raw.updated_at ?? raw.created_at ?? ""),
+    product,
+    items,
+    from_warehouse: from,
+    to_warehouse: to,
+    source_warehouse: asWarehouse(raw.source_warehouse) ?? from,
+    destination_warehouse: asWarehouse(raw.destination_warehouse) ?? to,
+    transferred_by: person,
+    requested_by: asUser(raw.requested_by) ?? person,
+  };
+}
+
+function unwrapTransfers(body: unknown): {
+  rows: TransferHistoryEntry[];
+  lastPage: number;
+  total: number;
+} {
+  if (!isRecord(body)) return { rows: [], lastPage: 1, total: 0 };
+  const payload = isRecord(body.data) ? body.data : body;
+  const list = Array.isArray(payload.items)
+    ? payload.items
+    : Array.isArray(payload.data)
+      ? payload.data
+      : Array.isArray(body.data)
+        ? body.data
+        : [];
+  const paging = isRecord(payload.pagination) ? payload.pagination : payload;
+  const rows = list
+    .map(normalizeTransfer)
+    .filter((row): row is TransferHistoryEntry => row != null);
+  return {
+    rows,
+    lastPage: Number(paging.last_page) || 1,
+    total: Number(paging.total) || rows.length,
+  };
 }
 
 type TransferActionResponse = { status?: string; success?: boolean; message?: string };
@@ -51,11 +147,13 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
       const { data } = await api.get<TransfersResponse>(INVENTORY_API.transfers, {
         params: { page: pageNum, per_page: 20 },
       });
-      if (data?.status === "success" && data?.data) {
+      const ok = data?.status === "success" || data?.data != null;
+      if (ok) {
+        const { rows, lastPage, total } = unwrapTransfers(data);
         set({
-          transfers: data.data.data ?? [],
-          lastPage: data.data.last_page ?? 1,
-          total: data.data.total ?? 0,
+          transfers: rows,
+          lastPage,
+          total,
         });
       } else {
         set({ transfers: [] });

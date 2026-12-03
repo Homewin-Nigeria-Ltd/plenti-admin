@@ -155,6 +155,8 @@ export type RiderChatState = {
     file?: File,
     durationSeconds?: number,
   ) => Promise<boolean>;
+  markConversationRead: (deliveryId: number) => Promise<boolean>;
+  startCall: (deliveryId: number) => Promise<{ ok: boolean; message?: string }>;
   setActiveDeliveryId: (deliveryId: number | null) => void;
   clearChat: () => void;
 };
