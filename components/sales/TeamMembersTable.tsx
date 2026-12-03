@@ -19,8 +19,6 @@ import {
 import { SalesAvatar, StatusPill, TargetBar } from "./SalesPrimitives";
 import { MakeAffiliateModal, type ConvertMember } from "./MakeAffiliateModal";
 import {
-  MOCK_MEMBER_EXTRAS,
-  MOCK_TEAM_NAMES,
   formatNairaCompact,
   num,
   pct,
@@ -57,34 +55,29 @@ export default function TeamMembersTable() {
     ? memberTeams.map((t) => t.name)
     : teams.length
       ? teams.map((t) => t.name)
-      : [...MOCK_TEAM_NAMES];
+      : [];
 
   const targetMonth =
     membersMonth ||
     teamMembers.find((member) => member.target?.month)?.target?.month ||
-    "November";
+    "-";
 
   const rows = useMemo(() => {
-    return (Array.isArray(teamMembers) ? teamMembers : []).map((member, index) => {
-      const extra = MOCK_MEMBER_EXTRAS[index % MOCK_MEMBER_EXTRAS.length];
-      const team = teamNameOf(member, extra.team);
+    return (Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
+      const team = teamNameOf(member, "-");
       const targetBlock = member.target;
-      const target = targetBlock
-        ? num(targetBlock.target_amount)
-        : extra.target;
-      const achieved = targetBlock
-        ? num(targetBlock.achieved_amount)
-        : extra.achieved;
+      const target = targetBlock ? num(targetBlock.target_amount) : null;
+      const achieved = targetBlock ? num(targetBlock.achieved_amount) : null;
       const progress = targetBlock
         ? num(targetBlock.achievement_pct)
-        : pct(achieved, target);
+        : null;
       const orders =
-        member.orders_count != null ? num(member.orders_count) : extra.orders;
+        member.orders_count != null ? num(member.orders_count) : null;
       const commission =
         member.commission_amount != null
           ? num(member.commission_amount)
-          : extra.commission;
-      const status = (member.status || extra.status) as string;
+          : null;
+      const status = (member.status || "") as string;
       return {
         id: member.id,
         name: member.name,
@@ -192,35 +185,35 @@ export default function TeamMembersTable() {
                       <div className="min-w-44">
                         <div className="mb-1 flex items-center justify-between gap-2 text-[12px]">
                           <span className="font-medium text-[#101828]">
-                            {formatNairaCompact(row.achieved)}
+                            {row.achieved == null ? "-" : formatNairaCompact(row.achieved)}
                           </span>
                           <span
                             className={
-                              row.progress >= 100
+                              (row.progress ?? 0) >= 100
                                 ? "font-medium text-[#027A48]"
                                 : "text-[#667085]"
                             }
                           >
-                            {row.progress}%
+                            {row.progress == null ? "-" : `${row.progress}%`}
                           </span>
                         </div>
                         <TargetBar
-                          pct={row.progress}
+                          pct={row.progress ?? 0}
                           color={
-                            row.progress >= 100
+                            (row.progress ?? 0) >= 100
                               ? "#12B76A"
-                              : progressTone(row.progress, "on_pace")
+                              : progressTone(row.progress ?? 0, "on_pace")
                           }
                         />
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.orders}</td>
+                    <td className="px-4 py-3 text-[13px] text-[#344054]">{row.orders ?? "-"}</td>
                     <td className="px-4 py-3 text-[13px] font-medium text-[#101828]">
-                      {formatNairaCompact(row.commission)}
+                      {row.commission == null ? "-" : formatNairaCompact(row.commission)}
                     </td>
                     <td className="px-4 py-3">
                       <StatusPill
-                        label={row.status || "Active"}
+                        label={row.status || "-"}
                         tone={
                           row.status?.toLowerCase() === "active"
                             ? "success"
@@ -258,8 +251,8 @@ export default function TeamMembersTable() {
                                   name: row.name,
                                   avatarUrl: row.avatarUrl,
                                   team: row.team,
-                                  orders: row.orders,
-                                  commission: row.commission,
+                                  orders: row.orders ?? 0,
+                                  commission: row.commission ?? 0,
                                   handle: row.handle,
                                 });
                               }}

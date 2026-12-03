@@ -13,7 +13,6 @@ import { cn } from "@/lib/utils";
 import { useWithdrawalsStore, type Withdrawal } from "@/store/sales/useWithdrawalsStore";
 import { SalesAvatar, StatusPill } from "./SalesPrimitives";
 import {
-  MOCK_WITHDRAWAL_EXTRAS,
   formatNaira,
   formatNairaCompact,
   num,
@@ -36,12 +35,6 @@ const FALLBACK_DECLINE_REASONS = [
   { id: "bank_details_mismatch", label: "Bank details don't match" },
   { id: "commission_under_review", label: "Commission is under review" },
   { id: "other", label: "Something else" },
-];
-
-const FALLBACK_WAITING_CHECKS = [
-  "Commission comes from 46 delivered orders since 14 Oct",
-  "No open refunds on his orders",
-  `3 orders still in progress. ${formatNaira(6150)} commission is pending and not included`,
 ];
 
 export function ReviewWithdrawalModal({
@@ -67,14 +60,13 @@ export function ReviewWithdrawalModal({
     setForcedDecline(startDecline);
     setReasonId("amount_exceeds_balance");
     setDetail(withdrawal);
-    const extra = MOCK_WITHDRAWAL_EXTRAS[0];
-    const openingBalance = num(
-      withdrawal.rep_balance ?? (withdrawal as { balance?: number }).balance,
-      extra.balance,
-    );
+    const rawBalance =
+      withdrawal.rep_balance ?? (withdrawal as { balance?: number }).balance;
     setMessage(
       withdrawal.suggested_decline_message ||
-        `Your balance is ${formatNaira(openingBalance)}. Send a new request for ${formatNaira(openingBalance)} or less and we will pay it today.`,
+        (rawBalance == null
+          ? ""
+          : `Your balance is ${formatNaira(num(rawBalance))}. Send a new request for ${formatNaira(num(rawBalance))} or less and we will pay it today.`),
     );
     void fetchWithdrawal(withdrawal.id).then((full) => {
       if (full) setDetail(full);
@@ -96,26 +88,31 @@ export function ReviewWithdrawalModal({
 
   if (!withdrawal) return null;
 
-  const extra = MOCK_WITHDRAWAL_EXTRAS[0];
   const source = detail || withdrawal;
-  const name = source?.user?.name || "Unknown";
+  const name = source?.user?.name || "-";
   const amount = num(source?.amount);
-  const balance = num(
-    source?.rep_balance ?? (source as { balance?: number }).balance,
-    extra.balance,
-  );
-  const shortfall = num(
-    source?.shortfall_amount ?? source?.checks?.shortfall_amount,
-    Math.max(0, amount - balance),
-  );
   const knownBalance =
     source?.rep_balance ?? (source as { balance?: number }).balance;
+  const balance = knownBalance == null ? null : num(knownBalance);
+  const shortfall = num(
+    source?.shortfall_amount ?? source?.checks?.shortfall_amount,
+    Math.max(0, amount - (balance ?? 0)),
+  );
   const exceeds =
     Boolean(source?.exceeds_balance) ||
     source?.checks?.balance_sufficient === false ||
     (knownBalance != null && amount > num(knownBalance));
-  const leftAfter = num(source?.balance_after, Math.max(0, balance - amount));
-  const pay = payToDetails(source?.pay_to, extra);
+  const leftAfter =
+    source?.balance_after != null
+      ? num(source.balance_after)
+      : balance == null
+        ? null
+        : Math.max(0, balance - amount);
+  const pay = payToDetails(source?.pay_to, {
+    bank: "-",
+    accountName: "-",
+    last4: "",
+  });
   const label = withdrawalStatusLabel(
     source?.status || "",
     source?.display_status,
@@ -124,13 +121,13 @@ export function ReviewWithdrawalModal({
   const requested =
     source?.requested_at_human ||
     relativeTime(source?.requested_at) ||
-    extra.requested;
+    "-";
   const reference = source?.reference || `WD-${withdrawal.id}`;
   const team =
     teamNameOf(source?.user, "") ||
     teamNameOf(source, "") ||
     (typeof source?.user?.team === "string" ? source.user.team : "") ||
-    "Port Harcourt";
+    "-";
   const position = source?.user?.position?.trim() || "Sales-rep";
   const firstName = name.split(" ")[0];
   const isClosed = label === "Paid" || label === "Declined";
@@ -247,11 +244,12 @@ export function ReviewWithdrawalModal({
           </p>
           {exceeds ? (
             <p className="mt-1 text-center text-[13px] text-[#D92D20]">
-              Balance is only {formatNaira(balance)}
+              Balance is only {balance == null ? "-" : formatNaira(balance)}
             </p>
           ) : (
             <p className="mt-1 text-center text-[13px] text-[#667085]">
-              Balance {formatNaira(balance)} · left after this {formatNaira(leftAfter)}
+              Balance {balance == null ? "-" : formatNaira(balance)} · left after this{" "}
+              {leftAfter == null ? "-" : formatNaira(leftAfter)}
             </p>
           )}
 
@@ -471,5 +469,5 @@ function buildCheckItems(
   }
 
   const lines = withdrawalCheckLines(source.checks);
-  return (lines ?? FALLBACK_WAITING_CHECKS).map((text) => ({ text }));
+  return (lines ?? []).map((text) => ({ text }));
 }

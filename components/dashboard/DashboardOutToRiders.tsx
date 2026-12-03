@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import type { Order } from "@/types/OrderTypes";
 import type { AdminRider } from "@/types/RiderTypes";
@@ -29,52 +29,54 @@ type RiderDisplayRow = {
 
 const AVATAR_COLORS = ["#F79009", "#12B76A", "#0E9384", "#EE46BC"];
 
-const DUMMY_COUNTS = { free: 14, onDelivery: 27, offline: 7 };
-
-const DUMMY_ROWS: RiderDisplayRow[] = [
-  {
-    id: "dummy-finding",
-    kind: "finding",
-    title: "Finding a rider",
-    titleClass: "text-[#F79009]",
-    detail: "ORD-2846 · Abuja North · 6 riders in range",
-    name: null,
-    asideLabel: "0:42",
-  },
-  {
-    id: "dummy-accepted",
-    kind: "accepted",
-    title: "Tunde B. accepted",
-    titleClass: "text-[#101828]",
-    detail: "ORD-2846 · Port Harcourt · at the warehouse",
-    name: "Tunde B.",
-  },
-  {
-    id: "dummy-on-the-way",
-    kind: "on_the_way",
-    title: "Kelechi E. on the way",
-    titleClass: "text-[#101828]",
-    detail: "ORD-2838 · Abuja North · ETA 11:32 AM",
-    name: "Kelechi E.",
-  },
-  {
-    id: "dummy-delivered",
-    kind: "delivered",
-    title: "Aisha B. delivered",
-    titleClass: "text-[#12B76A]",
-    detail: "ORD-2833 · Kano Main · 38 min trip",
-    name: "Aisha B.",
-    asideLabel: "11:02 AM",
-  },
-  {
-    id: "dummy-no-rider",
-    kind: "no_rider",
-    title: "No rider in range",
-    titleClass: "text-[#F04438]",
-    detail: "ORD-2841 · Kano Main · 5 min, no takers",
-    name: null,
-  },
-];
+function buildRows(orders: Order[]): RiderDisplayRow[] {
+  return orders
+    .slice(0, 5)
+    .map((order) => {
+      const riderName = order.plenti_delivery?.rider_name || order.rider?.name || null;
+      const status = (order.status || "").toLowerCase();
+      const place = order.shipping_address?.split(",").pop()?.trim() || "-";
+      const detail = `${order.order_number} · ${place}`;
+      if (!riderName) {
+        return {
+          id: String(order.id),
+          kind: "finding" as const,
+          title: "Finding a rider",
+          titleClass: "text-[#F79009]",
+          detail,
+          name: null,
+        };
+      }
+      if (status.includes("deliver") || status.includes("complete")) {
+        return {
+          id: String(order.id),
+          kind: "delivered" as const,
+          title: `${riderName} delivered`,
+          titleClass: "text-[#12B76A]",
+          detail,
+          name: riderName,
+        };
+      }
+      if (status.includes("transit")) {
+        return {
+          id: String(order.id),
+          kind: "on_the_way" as const,
+          title: `${riderName} on the way`,
+          titleClass: "text-[#101828]",
+          detail,
+          name: riderName,
+        };
+      }
+      return {
+        id: String(order.id),
+        kind: "accepted" as const,
+        title: `${riderName} accepted`,
+        titleClass: "text-[#101828]",
+        detail,
+        name: riderName,
+      };
+    });
+}
 
 function RowIcon({
   kind,
@@ -172,13 +174,12 @@ function RowAside({
 }
 
 export default function DashboardOutToRiders({
+  orders,
   riders,
 }: DashboardOutToRidersProps) {
   const router = useRouter();
-  const liveCounts = countRiders(riders);
-  const hasLiveCounts =
-    liveCounts.free + liveCounts.onDelivery + liveCounts.offline > 0;
-  const counts = hasLiveCounts ? liveCounts : DUMMY_COUNTS;
+  const counts = countRiders(riders);
+  const rows = buildRows(orders);
 
   return (
     <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5 min-w-0">
@@ -229,7 +230,12 @@ export default function DashboardOutToRiders({
       </div>
 
       <div className="divide-y divide-[#E4E6EB]">
-        {DUMMY_ROWS.map((row, index) => (
+        {rows.length === 0 ? (
+          <p className="py-8 text-center text-[13px] text-[#667085]">
+            No orders out to riders
+          </p>
+        ) : null}
+        {rows.map((row, index) => (
           <div key={row.id} className="flex items-start gap-2.5 py-3 first:pt-0 last:pb-0">
             <RowIcon
               kind={row.kind}

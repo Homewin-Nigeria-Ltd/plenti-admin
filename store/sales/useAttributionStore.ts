@@ -1,8 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import {
-  MOCK_ATTRIBUTION_ROWS,
-  MOCK_REP_LINK_STATS,
   downloadBlob,
   monthRange,
   num,
@@ -295,37 +293,10 @@ export const useAttributionStore = create<AttributionStore>((set, get) => ({
           error instanceof Error
             ? error.message
             : "Failed to fetch attribution",
-        funnel: {
-          clicks: MOCK_REP_LINK_STATS.clicks,
-          installs: MOCK_REP_LINK_STATS.installs,
-          signups: MOCK_REP_LINK_STATS.signups,
-          firstOrders: MOCK_REP_LINK_STATS.firstOrders,
-        },
-        rows: MOCK_ATTRIBUTION_ROWS.map((row, index) => ({
-          id: row.id,
-          rank: index + 1,
-          name: row.name,
-          team: row.team,
-          clicks: row.clicks,
-          installs: row.installs,
-          signups: row.signups,
-          firstOrders: row.firstOrders,
-          clickToInstall: row.clickToInstall,
-          installToSignup: row.installToSignup,
-          signupToOrder: row.signupToOrder,
-        })),
-        trend: [
-          { label: "27 Oct", value: 42 },
-          { label: "3 Nov", value: 58 },
-          { label: "10 Nov", value: 71 },
-          { label: "17 Nov", value: 64 },
-        ],
-        pagination: {
-          current_page: 1,
-          last_page: 1,
-          total: MOCK_ATTRIBUTION_ROWS.length,
-          per_page: 8,
-        },
+        funnel: { clicks: 0, installs: 0, signups: 0, firstOrders: 0 },
+        rows: [],
+        trend: [],
+        pagination: null,
         loading: false,
       });
     }

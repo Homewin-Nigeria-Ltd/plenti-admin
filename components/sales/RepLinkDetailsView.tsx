@@ -22,25 +22,7 @@ import { useWithdrawalsStore } from "@/store/sales/useWithdrawalsStore";
 import { useSalesStore } from "@/store/sales/useSalesStore";
 import { SalesAvatar, StatusPill } from "./SalesPrimitives";
 import { SalesTabNav } from "./SalesTabNav";
-import { MOCK_REP_LINKS, num } from "./salesView";
-
-const FALLBACK_ACTIVITY = [
-  { label: "4 Nov", value: 12, peak: false },
-  { label: "6 Nov", value: 18, peak: false },
-  { label: "8 Nov", value: 9, peak: false },
-  { label: "10 Nov", value: 22, peak: false },
-  { label: "12 Nov", value: 16, peak: false },
-  { label: "14 Nov", value: 41, peak: true },
-  { label: "17 Nov", value: 14, peak: false },
-];
-
-const FALLBACK_ATTRIBUTIONS = [
-  { name: "Ngozi Eze", event: "Ordered", via: "Link", when: "12 min ago" },
-  { name: "Samuel Ade", event: "Signed up", via: "Link", when: "1 hr ago" },
-  { name: "Halima Bello", event: "Installed", via: "Link", when: "2 hr ago" },
-  { name: "Peter Ojo", event: "Signed up", via: "Referral code", when: "3 hr ago" },
-  { name: "Mercy Udo", event: "Ordered", via: "Link", when: "5 hr ago" },
-];
+import { num } from "./salesView";
 
 const FUNNEL_COLORS = ["#C7D7FE", "#84ADFF", "#6172F3", "#3538CD"];
 
@@ -66,35 +48,35 @@ export function RepLinkDetailsView({ slug }: { slug: string }) {
     void fetchWithdrawals({ page: 1, perPage: 10, forBadge: true });
   }, [slug, fetchLink, fetchSalesOverview, fetchTeamMembers, fetchWithdrawals]);
 
-  const fallback = useMemo(
-    () =>
-      MOCK_REP_LINKS.find((item) => item.slug === slug || item.id === slug) ?? {
-        ...MOCK_REP_LINKS[0],
-        slug,
-        id: slug,
-      },
-    [slug],
-  );
+  if (!detail) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => router.push("/sales?tab=links")}
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-primary"
+        >
+          <ArrowLeft className="size-4" />
+          All rep links
+        </button>
+        {detailLoading ? (
+          <Skeleton className="h-40 w-full rounded-xl" />
+        ) : (
+          <p className="rounded-xl border border-[#E4E6EB] bg-white p-10 text-center text-sm text-[#667085]">
+            Rep link details are not available
+          </p>
+        )}
+      </div>
+    );
+  }
 
-  const link: RepLinkRow = detail?.link ?? {
-    ...fallback,
-    href: `plenti.link/${fallback.slug}`,
-  };
-  const funnel = detail?.funnel ?? {
-    clicks: link.clicks,
-    installs: link.installs,
-    signups: link.signups,
-    firstOrders: link.firstOrders,
-    rangeLabel: "1 to 17 Nov",
-    steps: [],
-  };
-  const activity = detail?.activity.length ? detail.activity : FALLBACK_ACTIVITY;
-  const attributions = detail
-    ? detail.attributions
-    : FALLBACK_ATTRIBUTIONS;
+  const link: RepLinkRow = detail.link;
+  const funnel = detail.funnel;
+  const activity = detail.activity;
+  const attributions = detail.attributions;
   const deactivated = link.status === "Deactivated";
   const href = link.href || `plenti.link/${link.slug}`;
-  const kpiHints = detail?.kpiHints ?? {
+  const kpiHints = detail.kpiHints ?? {
     clicks: funnel.rangeLabel || "Funnel",
     installs: `${ratio(funnel.installs, funnel.clicks)}% of clicks`,
     signups: `${ratio(funnel.signups, funnel.installs)}% of installs`,
@@ -110,18 +92,18 @@ export function RepLinkDetailsView({ slug }: { slug: string }) {
           { key: "first_orders", label: "First orders", count: funnel.firstOrders, pct: ratio(funnel.firstOrders, funnel.signups) },
         ];
   const funnelMax = Math.max(...funnelSteps.map((step) => step.count), 0);
-  const position = detail?.position || "Sales-rep";
+  const position = detail.position || "-";
   const teamLabel = link.team === "-" ? "-" : link.team;
   const rangeLabel = funnel.rangeLabel.replace(/^clicks to first order[·, ]*/i, "");
-  const typedCount = detail?.referralTypedCount ?? 0;
+  const typedCount = detail.referralTypedCount ?? 0;
   const memberCount =
     overview?.header?.reps_count != null
       ? num(overview.header.reps_count)
-      : pagination?.total ?? 24;
+      : pagination?.total ?? "-";
   const waitingCount =
     overview?.header?.pending_withdrawals_count != null
       ? num(overview.header.pending_withdrawals_count)
-      : withdrawalsSummary?.waiting_for_review?.count ?? 5;
+      : withdrawalsSummary?.waiting_for_review?.count ?? "-";
 
   const handleToggle = async () => {
     setToggling(true);

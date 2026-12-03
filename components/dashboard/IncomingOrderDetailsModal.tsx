@@ -135,14 +135,16 @@ export default function IncomingOrderDetailsModal({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-[#101828] truncate">{item.name}</p>
-                  <p
-                    className={cn(
-                      "text-[12px]",
-                      item.stockTone === "low" ? "text-[#F79009]" : "text-[#12B76A]",
-                    )}
-                  >
-                    {item.stockLabel}
-                  </p>
+                  {item.stockLabel ? (
+                    <p
+                      className={cn(
+                        "text-[12px]",
+                        item.stockTone === "low" ? "text-[#F79009]" : "text-[#12B76A]",
+                      )}
+                    >
+                      {item.stockLabel}
+                    </p>
+                  ) : null}
                 </div>
                 <p className="text-[12px] text-[#667085]">× {item.qty}</p>
                 <p className="text-sm font-semibold text-[#101828]">

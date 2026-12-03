@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,6 @@ import { useDebounce } from "use-debounce";
 import {
   formatCount,
   liveStatusTone,
-  MOCK_WAREHOUSES,
   riderAvatarTone,
   riderInitials,
   riderPhone,
@@ -52,7 +51,7 @@ export default function RiderRidersPanel() {
     });
   }, [page, debouncedSearch, warehouseId, status, fetchRiders]);
 
-  const warehouseOptions = warehouses.length > 0 ? warehouses : MOCK_WAREHOUSES;
+  const warehouseOptions = warehouses;
 
   return (
     <div className="space-y-4">
@@ -69,7 +68,8 @@ export default function RiderRidersPanel() {
             className="h-10 rounded-lg border-[#E4E6EB] bg-white pl-9 text-[13px] shadow-none focus-visible:ring-0"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-[#F2F4F7] p-1 [scrollbar-width:thin] sm:w-[340px]">
           <FilterChip
             active={warehouseId === "all"}
             onClick={() => {
@@ -91,7 +91,8 @@ export default function RiderRidersPanel() {
               {warehouse.name}
             </FilterChip>
           ))}
-          <span className="mx-1 h-4 w-px bg-[#E4E6EB]" />
+        </div>
+        <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-[#F2F4F7] p-1 [scrollbar-width:thin]">
           {STATUS_FILTERS.map((chip) => (
             <FilterChip
               key={chip.id}
@@ -104,6 +105,7 @@ export default function RiderRidersPanel() {
               {chip.label}
             </FilterChip>
           ))}
+        </div>
         </div>
       </div>
 
@@ -164,8 +166,8 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-lg px-3 py-1.5 text-[13px] font-medium",
-        active ? "bg-[#EEF4FF] text-primary" : "text-[#667085] hover:bg-[#F9FAFB]",
+        "shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+        active ? "bg-white text-[#101828] shadow-sm" : "text-[#475467] hover:text-[#101828]",
       )}
     >
       {children}

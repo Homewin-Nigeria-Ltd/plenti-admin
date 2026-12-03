@@ -240,6 +240,10 @@ export type CreateRiderPayload = {
   send_sms?: boolean;
 };
 
+export type UpdateRiderPayload = Partial<
+  Omit<CreateRiderPayload, "send_sms">
+>;
+
 export type CreateRiderResponse = {
   status?: string | boolean;
   success?: boolean;
@@ -473,6 +477,18 @@ export type RiderState = RiderListSlice & {
     data?: CreateRiderResponse["data"];
     errors?: Record<string, string[]>;
   }>;
+  updateRider: (
+    riderId: number,
+    payload: UpdateRiderPayload,
+  ) => Promise<{
+    ok: boolean;
+    message?: string;
+    data?: CreateRiderResponse["data"];
+    errors?: Record<string, string[]>;
+  }>;
+  loadRiderForResume: (
+    riderId: number,
+  ) => Promise<{ rider: AdminRider; documents: RiderDocument[] } | null>;
   uploadRiderDocument: (
     riderId: number,
     payload: { document_type: string; file: File; expires_at?: string },

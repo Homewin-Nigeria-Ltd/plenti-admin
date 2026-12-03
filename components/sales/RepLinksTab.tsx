@@ -33,7 +33,7 @@ import {
 import { PAGE_SIZE } from "@/lib/constant";
 import { useDebounce } from "use-debounce";
 import { SalesAvatar, StatusPill } from "./SalesPrimitives";
-import { MOCK_TEAM_NAMES } from "./salesView";
+
 import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 
 export function RepLinksTab({
@@ -85,7 +85,7 @@ export function RepLinksTab({
 
   const teamPills = useMemo(() => {
     if (teams.length) return teams.map((item) => ({ id: String(item.id), name: item.name }));
-    return MOCK_TEAM_NAMES.map((name) => ({ id: name, name }));
+    return [];
   }, [teams]);
 
   const stats = summary;
@@ -359,10 +359,10 @@ function AddRepLinkDrawer({
       }));
   const teams = options.teams.length
     ? options.teams
-    : MOCK_TEAM_NAMES.map((name, index) => ({ id: index + 1, name }));
+    : [];
   const markets = options.markets.length
     ? options.markets
-    : ["Mile 3 Market", "Wuse Market", "Kwari Market"];
+    : [];
 
   const create = async () => {
     if (!repId) {

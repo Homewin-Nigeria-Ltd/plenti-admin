@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { useLeaderboardStore } from "@/store/sales/useLeaderboardStore";
 import { SalesAvatar, Segmented } from "./SalesPrimitives";
 import {
-  MOCK_LEADERBOARD,
   formatNairaCompact,
   num,
   teamNameOf,
@@ -39,26 +38,13 @@ export default function LeaderboardTab() {
   const { podiumRows, restRows } = useMemo(() => {
     const hasApi = members.length > 0 || podium.length > 0;
     if (!hasApi) {
-      const mockRows: LeaderboardRow[] = MOCK_LEADERBOARD.map((row, index) => ({
-        id: index + 1,
-        rank: row.rank,
-        rankLabel: row.rank === 1 ? "1st" : row.rank === 2 ? "2nd" : row.rank === 3 ? "3rd" : String(row.rank),
-        name: row.name,
-        avatarUrl: null,
-        team: row.team,
-        sales: row.sales,
-        orders: row.orders,
-        newCustomers: row.newCustomers,
-        targetPct: row.targetPct,
-      }));
       return {
-        podiumRows: mockRows.slice(0, 3),
-        restRows: mockRows.slice(3),
+        podiumRows: [] as LeaderboardRow[],
+        restRows: [] as LeaderboardRow[],
       };
     }
 
     const mapMember = (member: any, index: number): LeaderboardRow => {
-      const mock = MOCK_LEADERBOARD[index] ?? MOCK_LEADERBOARD[0];
       const rank = num(member.rank, index + 1);
       return {
         id: member.id ?? rank,
@@ -66,9 +52,9 @@ export default function LeaderboardTab() {
         rankLabel:
           member.rank_label ||
           (rank === 1 ? "1st" : rank === 2 ? "2nd" : rank === 3 ? "3rd" : String(rank)),
-        name: member.name || mock.name,
+        name: member.name || "-",
         avatarUrl: member.avatar_url,
-        team: teamNameOf(member, mock.team),
+        team: teamNameOf(member, "-"),
         sales: num(
           member.sales_amount ??
             member.total_achieved ??
@@ -122,6 +108,10 @@ export default function LeaderboardTab() {
       ) : error && members.length === 0 && podium.length === 0 ? (
         <p className="rounded-xl border border-[#E4E6EB] bg-white p-8 text-center text-sm text-[#D92D20]">
           {error}
+        </p>
+      ) : podiumRows.length === 0 && restRows.length === 0 ? (
+        <p className="rounded-xl border border-[#E4E6EB] bg-white p-8 text-center text-sm text-[#667085]">
+          No leaderboard data yet
         </p>
       ) : (
         <>

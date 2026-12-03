@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -29,66 +29,6 @@ function getApiErrorMessage(error: unknown): string | null {
   return null;
 }
 
-const MOCK_RIDERS: AdminRider[] = [
-  {
-    id: 9001,
-    name: "Tunde Bakare",
-    email: "",
-    vehicle_label: "Bike",
-    rating: 4.8,
-    rider_status: "free",
-    location: "20 m from warehouse",
-    completed_rides: 3,
-    is_assignable: true,
-  },
-  {
-    id: 9002,
-    name: "Ifeanyi Uche",
-    email: "",
-    vehicle_label: "Bike",
-    rating: 4.8,
-    rider_status: "free",
-    location: "1.2 km away",
-    completed_rides: 4,
-    is_assignable: true,
-  },
-  {
-    id: 9003,
-    name: "Nkechi Eze",
-    email: "",
-    vehicle_label: "Bike",
-    rating: 4.7,
-    rider_status: "free",
-    rider_status_label: "Free · 2 trips today",
-    location: "800 m away",
-    completed_rides: 2,
-    is_assignable: true,
-  },
-  {
-    id: 9004,
-    name: "Segun Ojo",
-    email: "",
-    vehicle_label: "Bike",
-    rating: 4.6,
-    rider_status: "busy",
-    rider_status_label: "Free in 12 min",
-    location: "2.4 km away",
-    current_order_number: "ORD-2836",
-    completed_rides: 4,
-    is_assignable: false,
-  },
-  {
-    id: 9005,
-    name: "Yeni Okon",
-    email: "",
-    vehicle_label: "Bike",
-    rider_status: "offline",
-    rider_status_label: "Offline",
-    location: "last seen 8:40 AM",
-    is_assignable: false,
-  },
-];
-
 function isOffline(rider: AdminRider) {
   const status = `${rider.rider_status ?? ""} ${rider.status ?? ""} ${rider.rider_status_label ?? ""}`.toLowerCase();
   return status.includes("offline");
@@ -111,7 +51,7 @@ function riderMeta(rider: AdminRider) {
   const vehicle = rider.vehicle_label || rider.vehicle_type || MOCK.vehicle;
   const location =
     rider.location ||
-    (rider.current_order_number ? `On ${rider.current_order_number}` : "near warehouse");
+    (rider.current_order_number ? `On ${rider.current_order_number}` : "-");
   const trips =
     rider.completed_rides != null ? `${rider.completed_rides} trips today` : MOCK.trips;
   const rating = rider.rating != null ? `rated ${rider.rating}` : `rated ${MOCK.rating}`;
@@ -146,11 +86,11 @@ export function AssignRiderModal({
         params: { is_assignable: true },
       });
       const list = Array.isArray(data?.data) ? data.data : [];
-      setRiders(list.length > 0 ? list : MOCK_RIDERS);
+      setRiders(list);
     } catch (error) {
       console.error("Error fetching riders =>", error);
-      setRiders(MOCK_RIDERS);
-      toast.error(getApiErrorMessage(error) ?? "Showing nearby riders");
+      setRiders([]);
+      toast.error(getApiErrorMessage(error) ?? "Failed to load riders");
     } finally {
       setLoadingRiders(false);
     }

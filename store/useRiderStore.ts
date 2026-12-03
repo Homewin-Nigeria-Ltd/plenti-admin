@@ -423,6 +423,55 @@ export const useRiderStore = create<RiderState>((set, get) => ({
     }
   },
 
+  updateRider: async (riderId, payload) => {
+    set({ creatingRider: true });
+    try {
+      const body: Record<string, unknown> = {};
+      if (payload.full_name != null) {
+        body.full_name = payload.full_name.trim();
+        body.name = payload.full_name.trim();
+      }
+      if (payload.phone_number != null) body.phone_number = payload.phone_number.trim();
+      if (payload.home_address != null) body.home_address = payload.home_address.trim();
+      if (payload.vehicle_type != null) body.vehicle_type = payload.vehicle_type;
+      if (payload.vehicle_plate_number != null) {
+        body.vehicle_plate_number = payload.vehicle_plate_number.trim();
+      }
+      if (payload.warehouse_id != null) body.warehouse_id = payload.warehouse_id;
+      if (payload.email?.trim()) body.email = payload.email.trim();
+
+      const { data } = await api.put<CreateRiderResponse>(riderDetailPath(riderId), body);
+      await get().fetchOnboardingRiders({ page: 1, search: get().onboarding.lastQuery.search });
+      return { ok: true, message: data?.message, data: data?.data };
+    } catch (error) {
+      console.error("Error updating rider =>", error);
+      if (error instanceof AxiosError) {
+        const apiData = error.response?.data as Partial<CreateRiderResponse> | undefined;
+        return {
+          ok: false,
+          message:
+            typeof apiData?.message === "string" ? apiData.message : "Failed to update rider",
+          errors: apiData?.errors,
+        };
+      }
+      return { ok: false, message: "Failed to update rider" };
+    } finally {
+      set({ creatingRider: false });
+    }
+  },
+
+  loadRiderForResume: async (riderId) => {
+    try {
+      const { data } = await api.get<RiderDetailResponse>(riderDetailPath(riderId));
+      const rider = data?.data?.rider;
+      if (!rider) return null;
+      return { rider, documents: data.data.documents ?? rider.documents ?? [] };
+    } catch (error) {
+      console.error("Error loading rider for resume =>", error);
+      return null;
+    }
+  },
+
   uploadRiderDocument: async (riderId, payload) => {
     try {
       const form = new FormData();

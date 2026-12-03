@@ -32,15 +32,15 @@ const DISPLAY_ORDER = [
   "email",
 ] as const;
 
-export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
+const INTEGRATION_CATALOG: IntegrationCard[] = [
   {
     key: "paystack",
     name: "Paystack",
     category: "Payments",
     description:
       "Cards, bank transfer and USSD at checkout. Refunds and vendor payouts go out through it.",
-    status: "connected",
-    summary: "Live mode · last payment 2 min ago",
+    status: "not_connected",
+    summary: "-",
     editable: true,
     details: {},
     last_changed: null,
@@ -51,8 +51,8 @@ export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
     category: "Payments",
     description:
       "Bank transfers and collections. Settings are managed on the server.",
-    status: "connected",
-    summary: "Managed on the server",
+    status: "not_connected",
+    summary: "-",
     editable: false,
     details: {},
     last_changed: null,
@@ -62,8 +62,8 @@ export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
     name: "Termii",
     category: "SMS",
     description: "Order updates and delivery codes by SMS.",
-    status: "connected",
-    summary: "Balance ₦48,200 · about 12,000 SMS",
+    status: "not_connected",
+    summary: "-",
     editable: false,
     details: {},
     last_changed: null,
@@ -73,8 +73,8 @@ export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
     name: "Google Maps",
     category: "Maps and distance",
     description: "Rider tracking, delivery distance and the 10 m broadcast radius.",
-    status: "connected",
-    summary: "41,280 calls this month",
+    status: "not_connected",
+    summary: "-",
     editable: true,
     details: {},
     last_changed: null,
@@ -84,8 +84,8 @@ export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
     name: "Firebase",
     category: "Push notifications",
     description: "Push to the customer, rider and sales rep apps.",
-    status: "connected",
-    summary: "3 apps linked",
+    status: "not_connected",
+    summary: "-",
     editable: false,
     details: {},
     last_changed: null,
@@ -95,8 +95,8 @@ export const MOCK_INTEGRATION_CARDS: IntegrationCard[] = [
     name: "Email",
     category: "Email",
     description: "Receipts, invoices and admin emails. You can update the sending address.",
-    status: "connected",
-    summary: "Sending from mail.plenti.ng",
+    status: "not_connected",
+    summary: "-",
     editable: true,
     details: {},
     last_changed: null,
@@ -164,7 +164,7 @@ function mapStatus(raw: unknown): IntegrationStatus {
 function mapCard(raw: unknown, fallback?: IntegrationCard): IntegrationCard {
   const row = isRecord(raw) ? raw : {};
   const key = pickString(row.key, row.id, fallback?.key) || "integration";
-  const mock = MOCK_INTEGRATION_CARDS.find((item) => item.key === key);
+  const mock = INTEGRATION_CATALOG.find((item) => item.key === key);
   const base = fallback ?? mock;
   const details = isRecord(row.details) ? row.details : (base?.details ?? {});
   const lastRaw = row.last_changed;
@@ -181,8 +181,11 @@ function mapCard(raw: unknown, fallback?: IntegrationCard): IntegrationCard {
     name: pickString(row.name, base?.name) || key,
     category: pickString(row.category, base?.category) || "Integration",
     description: pickString(row.description, base?.description),
-    status: row.status != null ? mapStatus(row.status) : (base?.status ?? "not_connected"),
-    summary: pickString(row.summary, base?.summary) || "Not set up",
+    status:
+      row.status != null
+        ? mapStatus(row.status)
+        : (fallback?.status ?? "not_connected"),
+    summary: pickString(row.summary) || fallback?.summary || "-",
     editable: EDITABLE_KEYS.has(key),
     details,
     last_changed: lastChanged,
@@ -191,10 +194,14 @@ function mapCard(raw: unknown, fallback?: IntegrationCard): IntegrationCard {
 
 function mergeCards(apiCards: IntegrationCard[]): IntegrationCard[] {
   const byKey = new Map(apiCards.map((card) => [card.key, card]));
-  return DISPLAY_ORDER.map((key) => {
-    const mock = MOCK_INTEGRATION_CARDS.find((item) => item.key === key);
-    return byKey.get(key) ?? mock!;
+  const ordered = DISPLAY_ORDER.flatMap((key) => {
+    const card = byKey.get(key);
+    return card ? [card] : [];
   });
+  const rest = apiCards.filter(
+    (card) => !(DISPLAY_ORDER as readonly string[]).includes(card.key),
+  );
+  return [...ordered, ...rest];
 }
 
 type IntegrationStore = {
@@ -276,7 +283,7 @@ export const useIntegrationSettingsStore = create<IntegrationStore>((set, get) =
       });
     } catch (error) {
       set({
-        cards: MOCK_INTEGRATION_CARDS,
+        cards: [],
         loading: false,
         error: getApiErrorMessage(error),
       });

@@ -45,6 +45,10 @@ export default function IntegrationSettings() {
             <Skeleton key={index} className="h-40 rounded-xl" />
           ))}
         </div>
+      ) : cards.length === 0 ? (
+        <p className="rounded-xl border border-[#E4E6EB] bg-white p-10 text-center text-sm text-[#667085]">
+          No integrations found
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {cards.map((card) => (

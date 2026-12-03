@@ -28,17 +28,13 @@ export default function DashboardPeriodCards({
   const yesterdayRevenue = parseNumeric(today?.same_time_yesterday?.revenue);
   const change = today?.revenue_change_percent ?? 0;
   const hourly = elapsedHourlySeries(today?.hourly);
-  const FALLBACK_SPARK = [18, 22, 19, 28, 31, 26, 34, 30, 36, 41];
   const todaySpark =
     hourly.today.length > 0
       ? hourly.today
-      : overview?.stats.today_revenue.sparkline?.length
-        ? overview.stats.today_revenue.sparkline
-        : FALLBACK_SPARK;
-  const yesterdaySpark =
-    hourly.yesterday.length > 0 ? hourly.yesterday : [14, 18, 16, 21, 24, 20, 26, 22, 28, 30];
-  const todayOrders = today?.orders ?? 1284;
-  const avgOrder = today?.average_order_value ?? 18400;
+      : (overview?.stats.today_revenue.sparkline ?? []);
+  const yesterdaySpark = hourly.yesterday;
+  const todayOrders = today?.orders ?? 0;
+  const avgOrder = today?.average_order_value ?? 0;
   const toAccept = today?.to_accept ?? waitingCount;
 
   return (
@@ -127,32 +123,24 @@ export default function DashboardPeriodCards({
       <PeriodCard
         label="Past month"
         range={formatOverviewRange(month?.start, month?.end)}
-        revenue={month ? parseNumeric(month.revenue) : 2184500}
+        revenue={month ? parseNumeric(month.revenue) : 0}
         change={month?.revenue_change_percent ?? 0}
-        spark={
-          month?.series?.length
-            ? month.series.map((point) => parseNumeric(point.revenue))
-            : [22, 28, 24, 31, 36, 33, 41]
-        }
+        spark={month?.series?.map((point) => parseNumeric(point.revenue)) ?? []}
         sparkColor="#2F5BDB"
         comparison="previous month"
-        orders={month?.orders ?? 18420}
-        avgOrder={month?.average_order_value ?? 19600}
+        orders={month?.orders ?? 0}
+        avgOrder={month?.average_order_value ?? 0}
       />
       <PeriodCard
         label="Past year"
         range={formatOverviewRange(year?.start, year?.end, true)}
-        revenue={parseNumeric(year?.revenue) || 31200000}
+        revenue={parseNumeric(year?.revenue)}
         change={year?.revenue_change_percent ?? 0}
-        spark={
-          year?.series?.length
-            ? year.series.map((point) => parseNumeric(point.revenue))
-            : [18, 21, 19, 24, 23, 27, 26, 29, 28, 31, 30, 34]
-        }
+        spark={year?.series?.map((point) => parseNumeric(point.revenue)) ?? []}
         sparkColor="#F79009"
         comparison="previous year"
-        orders={year?.orders ?? 142800}
-        avgOrder={year?.average_order_value ?? 21800}
+        orders={year?.orders ?? 0}
+        avgOrder={year?.average_order_value ?? 0}
       />
     </div>
   );

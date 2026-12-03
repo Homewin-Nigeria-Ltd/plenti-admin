@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   Dialog,
@@ -15,7 +15,6 @@ import { useUserStore } from "@/store/useUserStore";
 import { Mail, Send, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import { MOCK_ROLE_OPTIONS, MOCK_WAREHOUSES } from "./userView";
 
 type AddUserModalProps = {
   isOpen: boolean;
@@ -38,9 +37,9 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps) {
     role?: string;
   }>({});
 
-  const roleOptions = options.roles.length > 0 ? options.roles : MOCK_ROLE_OPTIONS;
+  const roleOptions = options.roles;
   const apiWarehouses = options.warehouses;
-  const warehouses = apiWarehouses.length > 0 ? apiWarehouses : MOCK_WAREHOUSES;
+  const warehouses = apiWarehouses;
   const selectedRole = roleOptions.find((role) => role.slug === roleSlug || role.name === roleSlug);
 
   React.useEffect(() => {

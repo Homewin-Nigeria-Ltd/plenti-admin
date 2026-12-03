@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { formatCompactNaira, parseNumeric } from "@/lib/mappers/dashboard";
 import type { WarehouseApi } from "@/types/InventoryTypes";
@@ -9,65 +9,12 @@ type DashboardWarehousesProps = {
   warehouses: WarehouseApi[];
 };
 
-const FALLBACK_FILL = [72, 64, 48];
-const FALLBACK_DELIVERIES = [2, 1, 0];
-const FALLBACK_LOW = [3, 2, 1];
-const FALLBACK_OUT = [1, 2, 0];
-
-const DUMMY_WAREHOUSES: WarehouseApi[] = [
-  {
-    id: -1,
-    name: "Port Harcourt",
-    manager: null,
-    is_active: true,
-    total_products: 1240,
-    total_units: 1240,
-    total_worth: 48200000,
-    low_stock_products: 3,
-    out_of_stock_products: 1,
-    created_at: "",
-    updated_at: "",
-  },
-  {
-    id: -2,
-    name: "Abuja North",
-    manager: null,
-    is_active: true,
-    total_products: 980,
-    total_units: 980,
-    total_worth: 36100000,
-    low_stock_products: 2,
-    out_of_stock_products: 2,
-    created_at: "",
-    updated_at: "",
-  },
-  {
-    id: -3,
-    name: "Kano Main",
-    manager: null,
-    is_active: true,
-    total_products: 640,
-    total_units: 640,
-    total_worth: 21800000,
-    low_stock_products: 1,
-    out_of_stock_products: 0,
-    created_at: "",
-    updated_at: "",
-  },
-];
-
-function deliveryLabel(count: number) {
-  if (count <= 0) return "No delivery today";
-  if (count === 1) return "1 delivery today";
-  return `${count} deliveries today`;
-}
-
 export default function DashboardWarehouses({
   warehouses,
 }: DashboardWarehousesProps) {
   const router = useRouter();
 
-  const cards = warehouses.length > 0 ? warehouses : DUMMY_WAREHOUSES;
+  const cards = warehouses;
 
   return (
     <section>
@@ -81,21 +28,17 @@ export default function DashboardWarehouses({
           Search stock across warehouses
         </button>
       </div>
+      {cards.length === 0 ? (
+        <p className="rounded-2xl border border-[#E4E6EB] bg-white py-8 text-center text-[13px] text-[#667085]">
+          No warehouses yet
+        </p>
+      ) : null}
       <div className="flex gap-4 overflow-x-auto pb-1 snap-x snap-mandatory">
-          {cards.map((warehouse, index) => {
-            const slot = index % FALLBACK_FILL.length;
+          {cards.map((warehouse) => {
             const products = parseNumeric(warehouse.total_products);
             const value = parseNumeric(warehouse.total_worth);
-            const fill = FALLBACK_FILL[slot];
-            const deliveries = FALLBACK_DELIVERIES[slot];
-            const low =
-              warehouse.low_stock_products == null
-                ? FALLBACK_LOW[slot]
-                : parseNumeric(warehouse.low_stock_products);
-            const out =
-              warehouse.out_of_stock_products == null
-                ? FALLBACK_OUT[slot]
-                : parseNumeric(warehouse.out_of_stock_products);
+            const low = parseNumeric(warehouse.low_stock_products);
+            const out = parseNumeric(warehouse.out_of_stock_products);
             return (
               <article
                 key={warehouse.id}
@@ -115,8 +58,7 @@ export default function DashboardWarehouses({
                       {warehouse.name}
                     </p>
                     <p className="text-[12px] text-[#667085]">
-                      {products.toLocaleString()} products ·{" "}
-                      {deliveryLabel(deliveries)}
+                      {products.toLocaleString()} products
                     </p>
                   </div>
                 </div>
@@ -126,16 +68,7 @@ export default function DashboardWarehouses({
                     {formatCompactNaira(value)}
                   </p>
                 </div>
-                <div className="mt-3 h-1.5 rounded-full bg-[#F2F4F7] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#2F5BDB]"
-                    style={{ width: `${fill}%` }}
-                  />
-                </div>
-                <span className="mt-2 inline-flex rounded-full border border-[#E4E6EB] px-2.5 py-0.5 text-[12px] text-[#667085]">
-                  {fill}% of space used
-                </span>
-                <div className="mt-2.5 flex items-center gap-3 text-[12px]">
+                <div className="mt-3 flex items-center gap-3 text-[12px]">
                   <span className="inline-flex items-center gap-1.5 text-[#F79009]">
                     <span className="size-1.5 rounded-full bg-[#F79009]" />
                     {low} low

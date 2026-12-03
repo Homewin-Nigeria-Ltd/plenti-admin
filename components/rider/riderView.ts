@@ -104,12 +104,6 @@ export function formatCount(value: number | null | undefined): string {
   return String(value);
 }
 
-export const MOCK_WAREHOUSES = [
-  { id: 1, name: "Abuja North" },
-  { id: 2, name: "Port Harcourt" },
-  { id: 3, name: "Kano Main" },
-];
-
 export const MOCK_VEHICLES = [
   { value: "motorbike", label: "Motorbike", hint: "Up to 40 kg" },
   { value: "tricycle", label: "Tricycle", hint: "Up to 300 kg" },

@@ -38,10 +38,10 @@ export function RiderTabNav() {
               <Link
                 href={tab.href}
                 className={cn(
-                  "inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-medium whitespace-nowrap -mb-px",
+                  "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[14px] whitespace-nowrap",
                   active
-                    ? "border-primary text-primary"
-                    : "border-transparent text-[#667085] hover:text-[#101828]",
+                    ? "border-primary font-semibold text-[#101828]"
+                    : "border-transparent font-medium text-[#667085] hover:text-[#101828]",
                 )}
               >
                 {tab.label}
@@ -50,7 +50,7 @@ export function RiderTabNav() {
                     {count}
                   </span>
                 ) : count != null ? (
-                  <span className="text-[13px] font-medium text-[#98A2B3]">
+                  <span className="text-[12px] font-medium text-[#98A2B3]">
                     {formatCount(count)}
                   </span>
                 ) : null}

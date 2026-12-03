@@ -9,10 +9,6 @@ import type { TeamMemberDetailResponse } from "@/types/sales";
 import { AssignTargetModal } from "./AssignTargetModal";
 import { SalesAvatar, StatusPill, TargetBar } from "./SalesPrimitives";
 import {
-  MOCK_MEMBER_PROFILE,
-  MOCK_MEMBER_WITHDRAWALS,
-  MOCK_RECENT_ORDERS,
-  MOCK_TARGET_HISTORY,
   formatNaira,
   formatNairaCompact,
   leaderNameOf,
@@ -69,57 +65,52 @@ export default function TeamMemberDetailsView({
   const kpis = memberDetail?.kpis;
   const userId = num(profile.id, NaN);
   const name = pickString(profile.name, member.name) || "Sales rep";
-  const email =
-    pickString(profile.email, member.email) || MOCK_MEMBER_PROFILE.email;
-  const phone = pickString(profile.phone) || MOCK_MEMBER_PROFILE.phone;
-  const location =
-    pickString(profile.address) || MOCK_MEMBER_PROFILE.location;
+  const email = pickString(profile.email, member.email) || "-";
+  const phone = pickString(profile.phone) || "-";
+  const location = pickString(profile.address) || "-";
   const status = capitalizeStatus(
-    pickString(profile.status, member.status) || "Active",
+    pickString(profile.status, member.status) || "-",
   );
-  const role = pickString(profile.position) || "Sales rep";
+  const role = pickString(profile.position) || "-";
   const teamName = profile.team
-    ? `${teamNameOf(profile, MOCK_MEMBER_PROFILE.team)} team`
-    : MOCK_MEMBER_PROFILE.team;
-  const lead = profile.team
-    ? leaderNameOf(profile.team, MOCK_MEMBER_PROFILE.lead)
-    : MOCK_MEMBER_PROFILE.lead;
-  const joined =
-    pickString(profile.joined_label) || MOCK_MEMBER_PROFILE.joined;
+    ? `${teamNameOf(profile, "-")} team`
+    : "-";
+  const lead = profile.team ? leaderNameOf(profile.team, "-") : "-";
+  const joined = pickString(profile.joined_label) || "-";
 
-  const targetMonth = pickString(kpis?.target?.month) || "November";
-  const achieved = num(
+  const maybeNum = (value: unknown): number | null =>
+    value == null || value === "" || !Number.isFinite(Number(value))
+      ? null
+      : Number(value);
+  const money = (value: number | null) =>
+    value == null ? "-" : formatNaira(value);
+
+  const targetMonth = pickString(kpis?.target?.month) || "-";
+  const achieved = maybeNum(
     kpis?.target?.achieved_amount ?? memberDetail?.summary?.total_achieved,
-    2_740_000,
   );
-  const target = num(
+  const target = maybeNum(
     kpis?.target?.target_amount ?? memberDetail?.summary?.total_target,
-    2_250_000,
   );
-  const progress = num(
-    kpis?.target?.achievement_pct ?? memberDetail?.summary?.achievement_pct,
-    target ? Math.round((achieved / target) * 100) : 0,
-  );
+  const progress =
+    maybeNum(
+      kpis?.target?.achievement_pct ?? memberDetail?.summary?.achievement_pct,
+    ) ??
+    (achieved != null && target ? Math.round((achieved / target) * 100) : null);
   const bonusUnlocked = Boolean(kpis?.target?.bonus_unlocked);
-  const orders = num(
+  const orders = maybeNum(
     kpis?.orders?.total ?? memberDetail?.user?.total_orders,
-    46,
   );
-  const ordersInProgress = num(kpis?.orders?.in_progress, 2);
-  const customers = num(
-    kpis?.customers_served?.total,
-    MOCK_MEMBER_PROFILE.customersServed,
-  );
-  const newCustomers = num(kpis?.customers_served?.new_this_month, 11);
-  const balance = num(
+  const ordersInProgress = maybeNum(kpis?.orders?.in_progress);
+  const customers = maybeNum(kpis?.customers_served?.total);
+  const newCustomers = maybeNum(kpis?.customers_served?.new_this_month);
+  const balance = maybeNum(
     kpis?.commission_balance?.balance ??
       memberDetail?.summary?.pending_withdrawals_amount,
-    312_400,
   );
-  const requested = num(
+  const requested = maybeNum(
     kpis?.commission_balance?.requested_amount ??
       memberDetail?.summary?.pending_withdrawals_amount,
-    250_000,
   );
 
   const recentOrders: RecentOrderRow[] = useMemo(() => {
@@ -129,24 +120,21 @@ export default function TeamMemberDetailsView({
       : Array.isArray(rawOrders)
         ? rawOrders
         : null;
-    if (!items) return MOCK_RECENT_ORDERS;
+    if (!items) return [];
     return items.map((raw, i): RecentOrderRow => {
       const item = asRecord(raw);
       const user = asRecord(item.user);
       return {
         id:
           pickString(item.order_number, item.reference, item.id) ||
-          MOCK_RECENT_ORDERS[i]?.id ||
           `ORD-${i + 1}`,
         customer:
-          pickString(item.customer_name, item.customer, user.name) ||
-          "Customer",
+          pickString(item.customer_name, item.customer, user.name) || "-",
         product:
-          pickString(item.product, item.items_label, item.description) ||
-          "Order",
-        amount: num(item.amount ?? item.total, MOCK_RECENT_ORDERS[i]?.amount),
-        commission: num(item.commission, MOCK_RECENT_ORDERS[i]?.commission ?? 0),
-        status: pickString(item.status, item.display_status) || "Processing",
+          pickString(item.product, item.items_label, item.description) || "-",
+        amount: num(item.amount ?? item.total),
+        commission: num(item.commission, 0),
+        status: pickString(item.status, item.display_status) || "-",
       };
     });
   }, [memberDetail]);
@@ -157,7 +145,7 @@ export default function TeamMemberDetailsView({
       : Array.isArray(memberDetail?.targets)
         ? memberDetail.targets
         : null;
-    if (!rows) return MOCK_TARGET_HISTORY;
+    if (!rows) return [];
     return rows.slice(0, 4).map((raw): TargetHistoryRow => {
       const row = asRecord(raw);
       return {
@@ -180,7 +168,7 @@ export default function TeamMemberDetailsView({
     const rows = Array.isArray(memberDetail?.withdrawals)
       ? memberDetail.withdrawals
       : null;
-    if (!rows) return MOCK_MEMBER_WITHDRAWALS;
+    if (!rows) return [];
     return rows.slice(0, 3).map((raw): MemberWithdrawalRow => {
       const row = asRecord(raw);
       return {
@@ -253,21 +241,22 @@ export default function TeamMemberDetailsView({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title={`${targetMonth} target`}
-          value={formatNairaCompact(achieved)}
+          value={achieved == null ? "-" : formatNairaCompact(achieved)}
           extra={
             <div className="mt-2">
               <TargetBar
-                pct={progress}
-                color={progress >= 100 ? "#12B76A" : undefined}
+                pct={progress ?? 0}
+                color={(progress ?? 0) >= 100 ? "#12B76A" : undefined}
               />
               <p
                 className={`mt-1 text-[12px] ${
-                  bonusUnlocked || progress >= 100
+                  bonusUnlocked || (progress ?? 0) >= 100
                     ? "text-[#027A48]"
                     : "text-[#667085]"
                 }`}
               >
-                {progress}% of {formatNairaCompact(target)}
+                {progress == null ? "-" : `${progress}%`} of{" "}
+                {target == null ? "-" : formatNairaCompact(target)}
                 {bonusUnlocked ? " · bonus unlocked" : ""}
               </p>
             </div>
@@ -275,18 +264,20 @@ export default function TeamMemberDetailsView({
         />
         <StatCard
           title="Orders"
-          value={String(orders)}
-          hint={`${ordersInProgress} in progress`}
+          value={orders == null ? "-" : String(orders)}
+          hint={
+            ordersInProgress == null ? "-" : `${ordersInProgress} in progress`
+          }
         />
         <StatCard
           title="Customers served"
-          value={String(customers)}
-          hint={`${newCustomers} new this month`}
+          value={customers == null ? "-" : String(customers)}
+          hint={newCustomers == null ? "-" : `${newCustomers} new this month`}
         />
         <StatCard
           title="Commission balance"
-          value={formatNaira(balance)}
-          hint={`${formatNaira(requested)} requested`}
+          value={money(balance)}
+          hint={requested == null ? "-" : `${formatNaira(requested)} requested`}
         />
       </div>
 
@@ -341,6 +332,11 @@ export default function TeamMemberDetailsView({
         <div className="space-y-4">
           <section className="rounded-xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
             <h2 className="mb-3 text-[15px] font-semibold text-[#101828]">Target history</h2>
+            {history.length === 0 ? (
+              <p className="py-4 text-center text-[13px] text-[#667085]">
+                No target history
+              </p>
+            ) : null}
             <div className="space-y-3">
               {history.map((row) => (
                 <div key={row.month}>

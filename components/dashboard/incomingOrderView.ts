@@ -1,6 +1,5 @@
 import type { Order } from "@/types/OrderTypes";
 import type { WarehouseApi } from "@/types/InventoryTypes";
-import { FALLBACK_PHONE, fallbackWarehouseName } from "@/components/order/orderManagementView";
 import { format } from "date-fns";
 
 export type IncomingStockTone = "in" | "low" | "out";
@@ -59,56 +58,8 @@ export type DeclineReason = (typeof DECLINE_REASONS)[number]["id"];
 
 const AVATAR_COLORS = ["#F79009", "#EE46BC", "#2F5BDB", "#12B76A"];
 
-export function dummyIncomingDetail(): IncomingOrderDetail {
-  return {
-    id: null,
-    orderNumber: "ORD-2851",
-    placedLabel: "Placed 11:09 AM",
-    waitingLabel: "waiting 1 min",
-    isNew: true,
-    customerName: "Tobi Adewale",
-    customerInitial: "T",
-    customerColor: "#F79009",
-    phone: "+234 809 xxx 4412",
-    orderCountLabel: "6th order",
-    address: "24 Palm Avenue, GRA Phase 2",
-    distanceLabel: "3.2 km from Port Harcourt warehouse",
-    paid: true,
-    paymentLabel: "Paid · Card",
-    warehouseName: "Port Harcourt",
-    warehouseId: "ph",
-    items: [
-      {
-        id: "item-1",
-        name: "Thermocool 150L Chest Freezer",
-        stockLabel: "In stock · 1 left",
-        stockTone: "in",
-        qty: 1,
-        price: 389000,
-      },
-      {
-        id: "item-2",
-        name: "Binatone 1.5L Blender",
-        stockLabel: "Low · 2 left",
-        stockTone: "low",
-        qty: 1,
-        price: 42500,
-      },
-    ],
-    subtotal: 431500,
-    deliveryFee: 0,
-    deliveryNote: "Free over ₦105,000",
-    total: 431500,
-    warehouses: [
-      { id: "ph", name: "Port Harcourt", hint: "nearest, has every item" },
-      { id: "abuja", name: "Abuja North" },
-      { id: "kano", name: "Kano Main" },
-    ],
-  };
-}
-
 function orderCountLabel(total?: number) {
-  if (total == null || total <= 0) return "6th order";
+  if (total == null || total <= 0) return undefined;
   const value = Math.max(1, total);
   const mod10 = value % 10;
   const mod100 = value % 100;
@@ -154,15 +105,14 @@ export function buildIncomingDetail(
     shipmentWarehouse?.name ||
     order.kwik_pickup_warehouse?.name ||
     warehouses[0]?.name ||
-    fallbackWarehouseName(order.id);
+    "-";
   const items = (order.items ?? []).map((item, index) => {
-    const last = index === (order.items?.length ?? 1) - 1 && (order.items?.length ?? 0) > 1;
     return {
       id: String(item.id ?? index),
-      name: item.product_name || item.product?.name || "Item",
+      name: item.product_name || item.product?.name || "-",
       image: item.product?.image_url || item.product?.image_urls?.[0],
-      stockLabel: last ? "Low · 2 left" : "In stock · 1 left",
-      stockTone: (last ? "low" : "in") as IncomingStockTone,
+      stockLabel: "",
+      stockTone: "in" as IncomingStockTone,
       qty: item.quantity,
       price: Number(item.price) || 0,
     };
@@ -176,11 +126,7 @@ export function buildIncomingDetail(
           name: warehouse.name,
           hint: index === 0 ? "nearest, has every item" : undefined,
         }))
-      : [
-          { id: "ph", name: "Port Harcourt", hint: "nearest, has every item" },
-          { id: "abuja", name: "Abuja North" },
-          { id: "kano", name: "Kano Main" },
-        ];
+      : [];
 
   return {
     id: order.id,
@@ -192,10 +138,10 @@ export function buildIncomingDetail(
     customerInitial: order.user?.name?.[0] || "U",
     customerColor: color,
     customerAvatar: order.user?.avatar || order.user?.avatar_url || undefined,
-    phone: order.phone_number || order.user?.phone || FALLBACK_PHONE,
+    phone: order.phone_number || order.user?.phone || "-",
     orderCountLabel: orderCountLabel(order.user?.total_orders),
-    address: order.shipping_address || "24 Palm Avenue, GRA Phase 2",
-    distanceLabel: `3.2 km from ${warehouseName} warehouse`,
+    address: order.shipping_address || "-",
+    distanceLabel: undefined,
     paid,
     paymentLabel: paid
       ? `Paid · ${paymentMethodLabel(order.payment_method)}`
@@ -207,12 +153,10 @@ export function buildIncomingDetail(
         warehouses[0]?.id ||
         "current",
     ),
-    items: items.length
-      ? items
-      : [{ id: "item", name: "Order items", stockLabel: "In stock", stockTone: "in", qty: 1, price: Number(order.total) || 0 }],
+    items,
     subtotal,
     deliveryFee,
-    deliveryNote: deliveryFee === 0 ? "Free over ₦105,000" : undefined,
+    deliveryNote: undefined,
     total: Number(order.total) || subtotal + deliveryFee,
     warehouses: warehouseOptions,
   };
@@ -221,65 +165,4 @@ export function buildIncomingDetail(
 export function defaultDeclineMessage(detail: IncomingOrderDetail) {
   const item = detail.items[detail.items.length - 1]?.name || "item";
   return `Sorry, the ${item} sold out in ${detail.warehouseName}. We'll restock by Friday and send you a discount code.`;
-}
-
-export function dummyDetailFromRow(row: {
-  name: string;
-  initial: string;
-  color: string;
-  orderNumber: string;
-  time: string;
-  isNew: boolean;
-  products: string;
-  location: string;
-  payment: string;
-  paid: boolean;
-  amount: number;
-}): IncomingOrderDetail {
-  const names = row.products.split(" + ").filter(Boolean);
-  const items = names.map((name, index) => ({
-    id: `${row.orderNumber}-${index}`,
-    name,
-    stockLabel: index === names.length - 1 ? "Low · 2 left" : "In stock · 1 left",
-    stockTone: (index === names.length - 1 ? "low" : "in") as IncomingStockTone,
-    qty: 1,
-    price: index === names.length - 1 ? Math.round(row.amount * 0.18) : Math.round(row.amount * 0.82),
-  }));
-  return {
-    id: null,
-    orderNumber: row.orderNumber,
-    placedLabel: `Placed ${row.time}`,
-    waitingLabel: row.time,
-    isNew: row.isNew,
-    customerName: row.name,
-    customerInitial: row.initial,
-    customerColor: row.color,
-    phone: "+234 809 xxx 4412",
-    orderCountLabel: "6th order",
-    address: `Near ${row.location}`,
-    distanceLabel: `3.2 km from ${row.location} warehouse`,
-    paid: row.paid,
-    paymentLabel: row.payment,
-    warehouseName: row.location,
-    warehouseId: row.location,
-    items: items.length
-      ? items
-      : [
-          {
-            id: "item",
-            name: "Order items",
-            stockLabel: "In stock",
-            stockTone: "in",
-            qty: 1,
-            price: row.amount,
-          },
-        ],
-    subtotal: row.amount,
-    deliveryFee: 0,
-    deliveryNote: "Free over ₦105,000",
-    total: row.amount,
-    warehouses: [
-      { id: row.location, name: row.location, hint: "nearest, has every item" },
-    ],
-  };
 }

@@ -28,8 +28,6 @@ type Props = {
   onClose: () => void;
 };
 
-const MOCK_NET = 544700;
-
 export function StartSettlementModal({ open, onClose }: Props) {
   const {
     vendors,
@@ -51,15 +49,15 @@ export function StartSettlementModal({ open, onClose }: Props) {
 
   const vendor = vendors.find((item) => String(item.id) === vendorId);
   const netAmount = vendor
-    ? vendor.pending_amount ?? MOCK_NET
+    ? vendor.pending_amount ?? 0
     : 0;
-  const accountLast4 = last4(vendor?.account_number) || "4410";
+  const accountLast4 = last4(vendor?.account_number) || "-";
   const accountName = (
     vendor?.account_name ||
     vendor?.name ||
-    "STYLECITY NG LTD"
+    "-"
   ).toUpperCase();
-  const bankName = vendor?.bank_name || "GTBank";
+  const bankName = vendor?.bank_name || "-";
   const overThreshold = netAmount > 500000;
   const period = settlementPeriodLabel();
 
