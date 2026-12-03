@@ -7,3 +7,4 @@ export * from "./useLeaderboardStore";
 export * from "./useWithdrawalsStore";
 export * from "./useRepLinksStore";
 export * from "./useAttributionStore";
+export * from "./useAffiliatesStore";

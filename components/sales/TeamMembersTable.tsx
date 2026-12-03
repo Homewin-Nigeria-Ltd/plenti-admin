@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { MoreHorizontal, Search } from "lucide-react";
 import { useDebounce } from "use-debounce";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +10,14 @@ import { cn } from "@/lib/utils";
 import { PAGE_SIZE } from "@/lib/constant";
 import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 import { useSalesTeamsStore } from "@/store/sales/useSalesTeamsStore";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SalesAvatar, StatusPill, TargetBar } from "./SalesPrimitives";
+import { MakeAffiliateModal, type ConvertMember } from "./MakeAffiliateModal";
 import {
   MOCK_MEMBER_EXTRAS,
   MOCK_TEAM_NAMES,
@@ -27,6 +34,7 @@ export default function TeamMembersTable() {
   const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(1);
   const [teamFilter, setTeamFilter] = useState("all");
+  const [convertMember, setConvertMember] = useState<ConvertMember | null>(null);
   const {
     teamMembers,
     memberTeams,
@@ -88,6 +96,7 @@ export default function TeamMembersTable() {
         orders,
         commission,
         status,
+        handle: member.name.trim().split(/\s+/)[0]?.toLowerCase() || "rep",
       };
     });
   }, [teamMembers]);
@@ -219,10 +228,47 @@ export default function TeamMembersTable() {
                         }
                       />
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <span className="text-[13px] font-medium text-primary">
-                        View
-                      </span>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="text-[13px] font-medium text-primary">
+                          View
+                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="inline-flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
+                              aria-label={`Actions for ${row.name}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="min-w-[140px]"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <DropdownMenuItem
+                              className="text-[13px] text-[#344054]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConvertMember({
+                                  id: row.id,
+                                  name: row.name,
+                                  avatarUrl: row.avatarUrl,
+                                  team: row.team,
+                                  orders: row.orders,
+                                  commission: row.commission,
+                                  handle: row.handle,
+                                });
+                              }}
+                            >
+                              Convert
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -254,6 +300,15 @@ export default function TeamMembersTable() {
           </div>
         </div>
       </div>
+
+      <MakeAffiliateModal
+        member={convertMember}
+        open={convertMember != null}
+        onClose={() => setConvertMember(null)}
+        onConverted={() => {
+          void fetchTeamMembers(page, PAGE_SIZE, debouncedSearch);
+        }}
+      />
     </div>
   );
 }
