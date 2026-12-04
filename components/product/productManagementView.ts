@@ -97,8 +97,20 @@ export function listingBadgeClass(badge: ProductListingBadge): string {
   return "bg-[#FEF3F2] text-[#B42318]";
 }
 
+export function listingTextClass(badge: ProductListingBadge): string {
+  if (badge === "Published") return "text-[#027A48]";
+  if (badge === "Unpublished") return "text-[#667085]";
+  return "text-[#B42318]";
+}
+
+export function listingDotClass(badge: ProductListingBadge): string {
+  if (badge === "Published") return "bg-[#12B76A]";
+  if (badge === "Unpublished") return "bg-[#98A2B3]";
+  return "bg-[#F04438]";
+}
+
 export function stockToneClass(tone: "ok" | "warn" | "danger"): string {
-  if (tone === "ok") return "text-[#027A48]";
+  if (tone === "ok") return "text-[#667085]";
   if (tone === "warn") return "text-[#B54708]";
   return "text-[#B42318]";
 }

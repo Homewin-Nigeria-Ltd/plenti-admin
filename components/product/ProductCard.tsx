@@ -55,7 +55,7 @@ export default function ProductCard({
   const imageUrl = productDisplayImages(product)[0] ?? product.imageUrl;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[#EAECF0] bg-white">
+    <div className="relative overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
       <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
         {canDeleteProducts && onSelectedChange ? (
           <span
@@ -95,16 +95,18 @@ export default function ProductCard({
         />
       </div>
 
-      <div className="relative h-44 w-full bg-[#F8FAFC]">
-        {imageUrl ? (
-          <Image
-            src={imageUrl}
-            alt={product.name}
-            fill
-            className="object-contain p-4"
-            unoptimized
-          />
-        ) : null}
+      <div className="p-2 pb-0">
+        <div className="relative h-44 w-full overflow-hidden rounded-xl bg-[#F2F4F7]">
+          {imageUrl ? (
+            <Image
+              src={imageUrl}
+              alt={product.name}
+              fill
+              className="rounded-xl object-cover"
+              unoptimized
+            />
+          ) : null}
+        </div>
       </div>
 
       <div className="space-y-1 p-3.5">

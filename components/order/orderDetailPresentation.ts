@@ -51,6 +51,18 @@ export const MOCK = {
   arrivedWarehouse: "-",
 } as const;
 
+/**
+ * Values the design shows but the orders endpoint does not return at all.
+ * Hardcoded so the layout can be reviewed. Replace when the API provides them.
+ */
+export const DESIGN_DEFAULTS = {
+  ridersPinged: 6,
+  ridersCanAccept: 5,
+  ridersDeclined: 1,
+  alertAfterMinutes: 5,
+  distanceFromWarehouse: "3.2 km from warehouse",
+} as const;
+
 function clock(iso?: string | null, labeled?: string | null) {
   if (labeled) return labeled;
   if (!iso) return "";

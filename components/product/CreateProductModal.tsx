@@ -29,7 +29,7 @@ type CreateProductModalProps = {
   onClose: () => void;
 };
 
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 6;
 
 export function CreateProductModal({
   isOpen,
@@ -89,6 +89,19 @@ export function CreateProductModal({
     resetQueue();
   };
 
+  const subCategoryRequired =
+    (categoriesTree.find((category) => category.id === values.categoryId)
+      ?.subcategories?.length ?? 0) > 0;
+  const sellingPriceValue = Number(values.sellingPrice);
+  const canPublish =
+    selectedFiles.length > 0 &&
+    values.productName.trim() !== "" &&
+    values.categoryId != null &&
+    (!subCategoryRequired || values.subCategoryId != null) &&
+    values.brand.trim() !== "" &&
+    Number.isFinite(sellingPriceValue) &&
+    sellingPriceValue > 0;
+
   const submitProduct = async (mode: "draft" | "publish") => {
     if (!values.categoryId) {
       toast.error("Please select a category");
@@ -96,6 +109,18 @@ export function CreateProductModal({
     }
     if (!values.productName.trim()) {
       toast.error("Please enter a product name");
+      return;
+    }
+    if (
+      mode === "publish" &&
+      subCategoryRequired &&
+      values.subCategoryId == null
+    ) {
+      toast.error("Please select a sub-category");
+      return;
+    }
+    if (mode === "publish" && !values.brand.trim()) {
+      toast.error("Please enter a brand");
       return;
     }
     if (selectedFiles.length === 0) {
@@ -196,20 +221,20 @@ export function CreateProductModal({
           className="flex max-h-[92vh] w-[95vw] max-w-[980px]! flex-col gap-0 p-0 sm:max-w-[980px]!"
           showCloseButton={false}
         >
-          <DialogHeader className="relative border-b border-[#EAECF0] px-5 py-4 sm:px-6">
-            <DialogTitle className="text-lg font-semibold text-[#101828]">
+          <DialogHeader className="relative border-b border-[#E4E6EB] px-5 py-4 sm:px-6">
+            <DialogTitle className="text-[16px] font-semibold text-[#101828]">
               Create New Product
             </DialogTitle>
-            <DialogDescription className="text-sm text-[#667085]">
+            <DialogDescription className="text-[12px] text-[#667085]">
               Fields marked * are required
             </DialogDescription>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-full bg-[#F2F4F7]"
+              className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
             >
-              <X color="#344054" size={16} />
+              <X size={16} />
             </button>
           </DialogHeader>
 
@@ -230,7 +255,7 @@ export function CreateProductModal({
                 onFilesChosen={(files) => {
                   const remaining = MAX_PHOTOS - selectedFiles.length;
                   if (remaining <= 0) {
-                    toast.error("You can upload up to 8 photos");
+                    toast.error(`You can upload up to ${MAX_PHOTOS} photos`);
                     return;
                   }
                   enqueue(
@@ -247,11 +272,15 @@ export function CreateProductModal({
             }
           />
 
-          <div className="flex flex-col-reverse gap-2 border-t border-[#EAECF0] px-5 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+          <div className="flex flex-col gap-3 border-t border-[#E4E6EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p className="text-[12px] text-[#98A2B3]">
+              {canPublish ? "" : "Fill in the starred fields to publish"}
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
             <Button
               type="button"
-              variant="ghost"
-              className="h-10 rounded-lg text-[#344054]"
+              variant="outline"
+              className="h-10 rounded-lg border-[#E4E6EB] text-[13px] text-[#344054]"
               onClick={onClose}
               disabled={busy}
             >
@@ -260,7 +289,7 @@ export function CreateProductModal({
             <Button
               type="button"
               variant="outline"
-              className="h-10 rounded-lg border-[#D0D5DD] text-[#344054]"
+              className="h-10 rounded-lg border-[#E4E6EB] text-[13px] text-[#344054]"
               disabled={busy}
               onClick={() => submitProduct("draft")}
             >
@@ -269,8 +298,8 @@ export function CreateProductModal({
             <Button
               type="submit"
               form="create-product-form"
-              className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
-              disabled={busy}
+              className="h-10 rounded-lg bg-primary text-[13px] text-white hover:bg-primary/90 disabled:opacity-100 disabled:bg-primary/40"
+              disabled={busy || !canPublish}
             >
               {uploadingImage
                 ? selectedFiles.length > 1
@@ -280,6 +309,7 @@ export function CreateProductModal({
                   ? "Creating product..."
                   : "Publish product"}
             </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

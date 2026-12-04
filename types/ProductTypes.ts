@@ -123,6 +123,7 @@ export type ProductStatisticsCategory = {
   id: number;
   name?: string;
   count?: number;
+  product_count?: number;
   products_count?: number;
   total?: number;
 };

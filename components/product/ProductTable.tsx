@@ -9,12 +9,14 @@ import { DeleteProductModal } from "./DeleteProductModal";
 import { ProductActionsMenu } from "./ProductActionsMenu";
 import { UnpublishProductModal } from "./UnpublishProductModal";
 import { toast } from "sonner";
+import { Pencil } from "lucide-react";
 import { resolveCategoryLabels } from "@/lib/mappers/categories";
 import { productDisplayImages } from "@/lib/mappers/products";
 import { useProductStore } from "@/store/useProductStore";
 import ProductListFooter from "./ProductListFooter";
 import {
-  listingBadgeClass,
+  listingDotClass,
+  listingTextClass,
   productListingBadge,
   productSeller,
   productSku,
@@ -83,10 +85,10 @@ export default function ProductTable({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-[#EAECF0] bg-white">
-        <table className="min-w-[920px] w-full text-left">
+      <div className="overflow-x-auto rounded-2xl border border-[#E4E6EB] bg-white">
+        <table className="min-w-[940px] w-full text-left">
           <thead>
-            <tr className="border-b border-[#EAECF0] text-[12px] font-medium text-[#667085]">
+            <tr className="border-b border-[#E4E6EB] text-[12px] font-medium text-[#667085]">
               <th className="w-10 px-4 py-3">
                 {canDeleteProducts && onSelectedChange ? (
                   <Checkbox
@@ -96,14 +98,14 @@ export default function ProductTable({
                   />
                 ) : null}
               </th>
-              <th className="px-3 py-3">Product</th>
-              <th className="px-3 py-3">Category</th>
-              <th className="px-3 py-3">Seller</th>
-              <th className="px-3 py-3">Price</th>
-              <th className="px-3 py-3">Stock</th>
-              <th className="px-3 py-3">Status</th>
-              <th className="px-3 py-3">Last updated</th>
-              <th className="w-12 px-3 py-3" />
+              <th className="px-3 py-3.5">Product</th>
+              <th className="px-3 py-3.5">Category</th>
+              <th className="px-3 py-3.5">Sold by</th>
+              <th className="px-3 py-3.5 text-right">Price</th>
+              <th className="px-3 py-3.5">Stock</th>
+              <th className="px-3 py-3.5">Status</th>
+              <th className="px-3 py-3.5">Updated</th>
+              <th className="w-24 px-3 py-3.5" />
             </tr>
           </thead>
           <tbody>
@@ -123,7 +125,7 @@ export default function ProductTable({
               return (
                 <tr
                   key={product.id}
-                  className="border-b border-[#EAECF0] last:border-0"
+                  className="border-b border-[#EEF0F3] last:border-0"
                 >
                   <td className="px-4 py-3 align-middle">
                     {canDeleteProducts && onSelectedChange ? (
@@ -138,76 +140,106 @@ export default function ProductTable({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3.5">
                     <div className="flex items-center gap-3">
-                      <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-[#F8FAFC]">
+                      <div className="relative size-11 shrink-0 overflow-hidden rounded-xl bg-[#EEF1F5]">
                         {imageUrl ? (
                           <Image
                             src={imageUrl}
                             alt={product.name}
                             fill
-                            className="object-contain p-1"
+                            className="rounded-xl object-contain p-1.5"
                             unoptimized
                           />
                         ) : null}
                       </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-[#101828]">
+                      <div className="min-w-0 max-w-[220px]">
+                        <p className="line-clamp-2 text-[14px] font-semibold leading-5 text-[#101828]">
                           {product.name}
                         </p>
-                        <p className="text-[12px] text-[#98A2B3]">
-                          {productSku(product)}
+                        <p className="truncate text-[12px] text-[#98A2B3]">
+                          {[
+                            productSku(product) !== "-"
+                              ? productSku(product)
+                              : null,
+                            product.brand?.trim() || null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "-"}
                         </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-[13px] text-[#344054]">
+                  <td className="px-3 py-3.5 text-[13px] text-[#344054]">
                     {categoryLabels.category}
                   </td>
-                  <td className="px-3 py-3 text-[13px] text-[#344054]">
-                    {productSeller(product)}
+                  <td className="px-3 py-3.5">
+                    <p className="text-[13px] font-semibold text-[#101828]">
+                      {productSeller(product)}
+                    </p>
+                    <p className="text-[12px] text-[#98A2B3]">
+                      {productSeller(product)} stock
+                    </p>
                   </td>
-                  <td className="px-3 py-3 text-[13px] font-medium text-[#101828]">
+                  <td className="px-3 py-3.5 text-right text-[13px] font-semibold text-[#101828]">
                     {formatCurrency(product.price)}
                   </td>
                   <td
-                    className={`px-3 py-3 text-[13px] font-medium ${stockToneClass(stock.tone)}`}
+                    className={`max-w-[130px] px-3 py-3.5 text-[12px] font-medium ${stockToneClass(stock.tone)}`}
                   >
                     {stock.text}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3.5">
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${listingBadgeClass(badge)}`}
+                      className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${listingTextClass(badge)}`}
                     >
+                      <span
+                        className={`size-1.5 rounded-full ${listingDotClass(badge)}`}
+                      />
                       {badge}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-[13px] text-[#667085]">
+                  <td className="px-3 py-3.5 text-[13px] text-[#667085]">
                     {productUpdatedLabel(product)}
                   </td>
-                  <td className="px-3 py-3 text-right">
-                    <ProductActionsMenu
-                      product={product}
-                      canEditProducts={canEditProducts}
-                      canDeleteProducts={canDeleteProducts}
-                      canPublishProducts={canPublishProducts}
-                      isPublishing={!!togglingStatusById[String(product.id)]}
-                      triggerClassName="bg-transparent shadow-none"
-                      onEdit={() => {
-                        setSelectedProduct(product);
-                        setIsEditModalOpen(true);
-                      }}
-                      onUnpublish={() => setProductToUnpublish(product)}
-                      onPublish={async () => {
-                        const ok = await toggleProductStatus(product.id);
-                        if (ok) toast.success("Product published");
-                        else toast.error("Failed to update product status");
-                      }}
-                      onDelete={() => {
-                        setProductToDelete(product);
-                        setIsDeleteModalOpen(true);
-                      }}
-                    />
+                  <td className="px-3 py-3.5">
+                    <div className="flex items-center justify-end gap-1">
+                      {canEditProducts ? (
+                        <button
+                          type="button"
+                          aria-label={`Edit ${product.name}`}
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
+                          onClick={() => {
+                            setSelectedProduct(product);
+                            setIsEditModalOpen(true);
+                          }}
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                      ) : null}
+                      <ProductActionsMenu
+                        product={product}
+                        canEditProducts={canEditProducts}
+                        canDeleteProducts={canDeleteProducts}
+                        canPublishProducts={canPublishProducts}
+                        isPublishing={!!togglingStatusById[String(product.id)]}
+                        triggerClassName="bg-transparent shadow-none text-[#667085] hover:bg-[#F2F4F7]"
+                        onEdit={() => {
+                          setSelectedProduct(product);
+                          setIsEditModalOpen(true);
+                        }}
+                        onUnpublish={() => setProductToUnpublish(product)}
+                        onPublish={async () => {
+                          const ok = await toggleProductStatus(product.id);
+                          if (ok) toast.success("Product published");
+                          else toast.error("Failed to update product status");
+                        }}
+                        onDelete={() => {
+                          setProductToDelete(product);
+                          setIsDeleteModalOpen(true);
+                        }}
+                      />
+                    </div>
                   </td>
                 </tr>
               );

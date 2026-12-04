@@ -361,13 +361,13 @@ export function EditProductModal({
           className="flex max-h-[92vh] w-[95vw] max-w-[980px]! flex-col gap-0 p-0 sm:max-w-[980px]!"
           showCloseButton={false}
         >
-          <DialogHeader className="relative border-b border-[#EAECF0] px-5 py-4 sm:px-6">
+          <DialogHeader className="relative border-b border-[#E4E6EB] px-5 py-4 sm:px-6">
             <div className="flex items-start justify-between gap-3 pr-10">
               <div>
-                <DialogTitle className="text-lg font-semibold text-[#101828]">
+                <DialogTitle className="text-[16px] font-semibold text-[#101828]">
                   Edit Product
                 </DialogTitle>
-                <DialogDescription className="text-sm text-[#667085]">
+                <DialogDescription className="text-[12px] text-[#667085]">
                   {productSku(product)} · last edited {productUpdatedLabel(product)}{" "}
                   by {editor}
                 </DialogDescription>
@@ -382,9 +382,9 @@ export function EditProductModal({
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-full bg-[#F2F4F7]"
+              className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
             >
-              <X color="#344054" size={16} />
+              <X size={16} />
             </button>
           </DialogHeader>
 
@@ -431,7 +431,7 @@ export function EditProductModal({
             }
           />
 
-          <div className="flex flex-col-reverse gap-2 border-t border-[#EAECF0] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex flex-col-reverse gap-2 border-t border-[#E4E6EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             {onRequestDelete ? (
               <Button
                 type="button"
@@ -448,8 +448,8 @@ export function EditProductModal({
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
               <Button
                 type="button"
-                variant="ghost"
-                className="h-10 rounded-lg text-[#344054]"
+                variant="outline"
+                className="h-10 rounded-lg border-[#E4E6EB] text-[13px] text-[#344054]"
                 onClick={onClose}
                 disabled={isSaving}
               >
