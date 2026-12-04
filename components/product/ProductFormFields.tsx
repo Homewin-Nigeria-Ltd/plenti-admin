@@ -12,7 +12,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import type { AdminCategory } from "@/types/ProductTypes";
 import { cn } from "@/lib/utils";
-import { Plus, X } from "lucide-react";
+import { Info, Plus, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
@@ -37,6 +37,17 @@ export type ProductFormValues = {
   stockQty: string;
   visibility: ProductVisibility;
 };
+
+/** Inputs in the product modals: flat, no focus ring or shadow. */
+export const productControlClass =
+  "h-10 rounded-lg border-[#E4E6EB] bg-white text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:border-[#98A2B3] focus-visible:ring-0";
+
+const productSelectClass =
+  "h-10 w-full! rounded-lg border-[#E4E6EB] bg-white text-[13px] shadow-none focus-visible:border-[#98A2B3] focus-visible:ring-0 data-[placeholder]:text-[#98A2B3]";
+
+const cardClass = "rounded-xl border border-[#E4E6EB] bg-white p-4";
+
+const DESCRIPTION_MAX = 1000;
 
 const NAMED_VARIANT_DOTS: Array<{ match: RegExp; color: string }> = [
   { match: /black|noir|obsidian|starlit/i, color: "#101828" },
@@ -112,7 +123,7 @@ export function Field({
       <div className="flex items-center justify-between gap-2">
         <Label
           htmlFor={htmlFor}
-          className="text-[13px] font-medium text-[#344054]"
+          className="text-[12px] font-medium text-[#344054]"
         >
           {label}
           {required ? <span className="text-[#D92D20]"> *</span> : null}
@@ -138,22 +149,19 @@ export function VisibilityOption({
   description: string;
 }) {
   return (
-    <label
-      className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3",
-        checked ? "border-primary bg-primary/5" : "border-[#EAECF0] bg-white",
-      )}
-    >
+    <label className="flex cursor-pointer items-start gap-2.5">
       <input
         type="radio"
         name={name}
         checked={checked}
         onChange={onChange}
-        className="mt-1 size-4 accent-primary"
+        className="mt-0.5 size-4 accent-primary"
       />
       <span>
-        <span className="block text-sm font-medium text-[#101828]">{title}</span>
-        <span className="mt-0.5 block text-xs text-[#667085]">
+        <span className="block text-[13px] font-medium text-[#101828]">
+          {title}
+        </span>
+        <span className="mt-0.5 block text-[12px] text-[#667085]">
           {description}
         </span>
       </span>
@@ -195,9 +203,15 @@ function ProductVariantsField({
   };
 
   return (
-    <section className="rounded-2xl border border-[#EAECF0] p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[15px] font-semibold text-[#101828]">Variants</p>
+    <section className={cardClass}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[13px] font-semibold text-[#101828]">Variants</p>
+          <p className="mt-1 text-[12px] leading-5 text-[#667085]">
+            Turn on if it comes in colours or sizes. Each option gets its own
+            stock.
+          </p>
+        </div>
         <Switch
           checked={enabled}
           onCheckedChange={(next) => {
@@ -211,7 +225,7 @@ function ProductVariantsField({
       </div>
       {enabled ? (
         <div className="mt-3 space-y-2">
-          <p className="text-[13px] text-[#667085]">Colour</p>
+          <p className="text-[12px] text-[#667085]">Colour</p>
           <div className="flex flex-wrap items-center gap-2">
             {variants.map((variant) => (
               <span
@@ -252,7 +266,7 @@ function ProductVariantsField({
                   }
                 }}
                 placeholder="Colour name"
-                className="h-8 w-32 rounded-full border border-[#D0D5DD] px-3 text-[13px] text-[#344054] outline-none placeholder:text-[#98A2B3] focus:border-primary"
+                className="h-8 w-32 rounded-full border border-[#D0D5DD] px-3 text-[13px] text-[#344054] outline-none placeholder:text-[#98A2B3] focus:border-[#98A2B3]"
               />
             ) : (
               <button
@@ -265,11 +279,7 @@ function ProductVariantsField({
             )}
           </div>
         </div>
-      ) : (
-        <p className="mt-1 text-[13px] text-[#667085]">
-          Colour, size or other options shoppers can pick.
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -321,31 +331,33 @@ export function ProductFormBody({
       onSubmit={onSubmit}
       className="flex-1 overflow-y-auto px-5 py-5 sm:px-6"
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-6">
           <section className="space-y-3">
-            <div>
-              <p className="text-sm font-semibold text-[#101828]">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[13px] font-semibold text-[#101828]">
                 Photos <span className="text-[#D92D20]">*</span>
               </p>
-              <p className="text-xs text-[#98A2B3]">
-                {photoCount}/{maxPhotos} · First photo is the cover
+              <p className="text-[12px] text-[#98A2B3]">
+                {photoCount} of {maxPhotos} · first photo is the cover
               </p>
             </div>
             {photos}
           </section>
 
           <section className="space-y-3">
-            <p className="text-sm font-semibold text-[#101828]">Basic details</p>
+            <p className="text-[13px] font-semibold text-[#101828]">
+              Basic details
+            </p>
             <Field label="Product name" required htmlFor={`${formId}-name`}>
               <Input
                 id={`${formId}-name`}
-                placeholder="e.g. Galaxy A15 128GB"
+                placeholder="e.g. Infinix Hot 40i 128GB"
                 value={values.productName}
                 onChange={(event) =>
                   onChange({ productName: event.target.value })
                 }
-                className="h-10 rounded-lg border-[#EAECF0]"
+                className={productControlClass}
                 required
               />
             </Field>
@@ -366,9 +378,9 @@ export function ProductFormBody({
                 >
                   <SelectTrigger
                     id={`${formId}-category`}
-                    className="h-10 w-full! rounded-lg border-[#EAECF0]"
+                    className={productSelectClass}
                   >
-                    <SelectValue placeholder="Pick a category" />
+                    <SelectValue placeholder="Choose a category" />
                   </SelectTrigger>
                   <SelectContent>
                     {categoriesTree.map((category) => (
@@ -379,7 +391,11 @@ export function ProductFormBody({
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Sub-category" htmlFor={`${formId}-subCategory`}>
+              <Field
+                label="Sub-category"
+                required
+                htmlFor={`${formId}-subCategory`}
+              >
                 <Select
                   value={
                     values.subCategoryId == null
@@ -400,9 +416,18 @@ export function ProductFormBody({
                 >
                   <SelectTrigger
                     id={`${formId}-subCategory`}
-                    className="h-10 w-full! rounded-lg border-[#EAECF0]"
+                    className={cn(
+                      productSelectClass,
+                      "disabled:bg-[#F2F4F7] disabled:opacity-100",
+                    )}
                   >
-                    <SelectValue placeholder="Pick a sub-category too" />
+                    <SelectValue
+                      placeholder={
+                        values.categoryId
+                          ? "Pick a sub-category"
+                          : "Pick a category first"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {availableSubCategories.map((subCategory) => (
@@ -417,66 +442,70 @@ export function ProductFormBody({
                 </Select>
               </Field>
             </div>
-            <p className="text-xs text-[#98A2B3]">
-              Missing a category? Categories and sub-categories are managed
-              under{" "}
+            <p className="text-[12px] text-[#98A2B3]">
+              Missing a category? Categories and sub-categories are managed in{" "}
               <Link
-                href="/product/categories"
+                href="/configuration/categories"
                 className="font-medium text-primary underline-offset-2 hover:underline"
               >
-                Categories
+                System Config
               </Link>
               .
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Brand" htmlFor={`${formId}-brand`}>
+              <Field label="Brand" required htmlFor={`${formId}-brand`}>
                 <Input
                   id={`${formId}-brand`}
-                  placeholder="e.g. Samsung, Hisense"
+                  placeholder="e.g. Infinix"
                   value={values.brand}
                   onChange={(event) => onChange({ brand: event.target.value })}
-                  className="h-10 rounded-lg border-[#EAECF0]"
+                  className={productControlClass}
                 />
               </Field>
               <Field label="Model or size" htmlFor={`${formId}-model`}>
                 <Input
                   id={`${formId}-model`}
-                  placeholder="e.g. A15, 128GB, 50kg"
+                  placeholder="e.g. X6528 · 128GB"
                   value={values.modelName}
                   onChange={(event) =>
                     onChange({ modelName: event.target.value })
                   }
-                  className="h-10 rounded-lg border-[#EAECF0]"
+                  className={productControlClass}
                 />
               </Field>
             </div>
             <Field label="Description" htmlFor={`${formId}-description`}>
               <textarea
                 id={`${formId}-description`}
-                placeholder="What is it, what is in the box, why it's worth buying"
+                placeholder="What it is, what is in the box, what makes it worth buying"
                 value={values.description}
+                maxLength={DESCRIPTION_MAX}
                 onChange={(event) =>
                   onChange({ description: event.target.value })
                 }
-                className="min-h-24 w-full resize-none rounded-lg border border-[#EAECF0] px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                className="min-h-24 w-full resize-none rounded-lg border border-[#E4E6EB] bg-white px-3 py-2 text-[13px] shadow-none outline-none placeholder:text-[#98A2B3] focus:border-[#98A2B3]"
               />
+              <p className="text-[11px] text-[#98A2B3]">
+                {values.description.length.toLocaleString("en-US")} /{" "}
+                {DESCRIPTION_MAX.toLocaleString("en-US")}
+              </p>
             </Field>
           </section>
 
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-[#101828]">
+          <section className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <p className="text-[13px] font-semibold text-[#101828]">
                 Specifications
               </p>
-              <p className="text-xs text-[#98A2B3]">
+              <p className="text-[12px] text-[#98A2B3]">
                 Shown in a table on the product page
               </p>
             </div>
-            <div className="space-y-2">
+            <div>
               {values.specs.map((spec, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-[1fr_1fr_auto] gap-2"
+                  className="grid grid-cols-[1fr_1fr_auto] items-center border-t border-[#E4E6EB]"
                 >
                   <Input
                     placeholder="e.g. Storage"
@@ -490,7 +519,7 @@ export function ProductFormBody({
                         ),
                       })
                     }
-                    className="h-10 rounded-lg border-[#EAECF0]"
+                    className="h-11 rounded-none border-0 bg-[#F9FAFB] px-4 text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
                   />
                   <Input
                     placeholder="e.g. 128GB"
@@ -504,11 +533,11 @@ export function ProductFormBody({
                         ),
                       })
                     }
-                    className="h-10 rounded-lg border-[#EAECF0]"
+                    className="h-11 rounded-none border-0 border-l border-[#E4E6EB] px-4 text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
                   />
                   <button
                     type="button"
-                    className="flex size-10 items-center justify-center text-[#98A2B3]"
+                    className="flex size-11 items-center justify-center text-[#98A2B3] hover:text-[#344054]"
                     onClick={() =>
                       onChange({
                         specs:
@@ -528,7 +557,7 @@ export function ProductFormBody({
             </div>
             <button
               type="button"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary"
+              className="flex w-full items-center gap-1 border-t border-[#E4E6EB] px-4 py-3 text-[13px] font-medium text-primary"
               onClick={() =>
                 onChange({
                   specs: [...values.specs, { key: "", value: "" }],
@@ -541,23 +570,23 @@ export function ProductFormBody({
           </section>
         </div>
 
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <p className="text-sm font-semibold text-[#101828]">Pricing</p>
+        <div className="min-w-0 space-y-4">
+          <section className={cn(cardClass, "space-y-3")}>
+            <p className="text-[13px] font-semibold text-[#101828]">Pricing</p>
             <Field label="Selling price" required htmlFor={`${formId}-selling`}>
               <div className="relative">
-                <span className="absolute top-1/2 left-3 -translate-y-1/2 text-sm text-[#667085]">
+                <span className="absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-[#98A2B3]">
                   ₦
                 </span>
                 <Input
                   id={`${formId}-selling`}
                   type="number"
-                  placeholder="215,000"
+                  placeholder="0"
                   value={values.sellingPrice}
                   onChange={(event) =>
                     onChange({ sellingPrice: event.target.value })
                   }
-                  className="h-10 rounded-lg border-[#EAECF0] pl-7"
+                  className={cn(productControlClass, "pl-7")}
                   required
                 />
               </div>
@@ -570,50 +599,50 @@ export function ProductFormBody({
               }
             >
               <div className="relative">
-                <span className="absolute top-1/2 left-3 -translate-y-1/2 text-sm text-[#667085]">
+                <span className="absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-[#98A2B3]">
                   ₦
                 </span>
                 <Input
                   id={`${formId}-compare`}
                   type="number"
-                  placeholder="Optional"
+                  placeholder="0"
                   value={values.compareAt}
                   onChange={(event) =>
                     onChange({ compareAt: event.target.value })
                   }
-                  className="h-10 rounded-lg border-[#EAECF0] pl-7"
+                  className={cn(productControlClass, "pl-7")}
                 />
               </div>
             </Field>
           </section>
 
-          <section className="space-y-3">
-            <p className="text-sm font-semibold text-[#101828]">
+          <section className={cn(cardClass, "space-y-3")}>
+            <p className="text-[13px] font-semibold text-[#101828]">
               Identification
             </p>
             <Field
               label="SKU"
               htmlFor={`${formId}-sku`}
-              hint={mode === "edit" ? "Auto. You can edit" : undefined}
+              hint="Auto, you can edit it"
             >
               <Input
                 id={`${formId}-sku`}
-                placeholder="Auto-generated from name and brand"
+                placeholder="Generated from name and brand"
                 value={values.sku}
                 onChange={(event) => onChange({ sku: event.target.value })}
-                className="h-10 rounded-lg border-[#EAECF0]"
+                className={cn(productControlClass, "bg-[#F9FAFB]")}
               />
             </Field>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Barcode" htmlFor={`${formId}-barcode`}>
                 <Input
                   id={`${formId}-barcode`}
-                  placeholder="If it has one"
+                  placeholder="Optional"
                   value={values.barcode}
                   onChange={(event) =>
                     onChange({ barcode: event.target.value })
                   }
-                  className="h-10 rounded-lg border-[#EAECF0]"
+                  className={productControlClass}
                 />
               </Field>
               <Field label="Weight" htmlFor={`${formId}-weight`}>
@@ -623,21 +652,21 @@ export function ProductFormBody({
                     type="number"
                     min={0}
                     step="0.01"
-                    placeholder="kg"
+                    placeholder="0.0"
                     value={values.weight}
                     onChange={(event) =>
                       onChange({ weight: event.target.value })
                     }
-                    className="h-10 rounded-lg border-[#EAECF0] pr-10"
+                    className={cn(productControlClass, "pr-9")}
                   />
-                  <span className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-[#98A2B3]">
+                  <span className="absolute top-1/2 right-3 -translate-y-1/2 text-[13px] text-[#98A2B3]">
                     kg
                   </span>
                 </div>
               </Field>
             </div>
-            <p className="text-xs text-[#98A2B3]">
-              Weight decides which riders can take it
+            <p className="text-[12px] text-[#98A2B3]">
+              Weight decides which riders can carry it.
             </p>
           </section>
 
@@ -648,49 +677,72 @@ export function ProductFormBody({
             onChange={(variants) => onChange({ variants, hasVariants: true })}
           />
 
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-[#101828]">Stock</p>
-              {mode === "edit" ? (
-                <p className="text-xs text-[#98A2B3]">
+          {mode === "create" ? (
+            <div className="flex items-start gap-2 rounded-xl bg-[#EEF4FF] px-3.5 py-3 text-[12px] leading-5 text-[#344054]">
+              <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+              <p>
+                Stock comes next. After you publish, record a delivery in
+                Inventory so customers can buy it.
+              </p>
+            </div>
+          ) : (
+            <section className={cn(cardClass, "space-y-3")}>
+              <div className="flex items-center justify-between">
+                <p className="text-[13px] font-semibold text-[#101828]">
+                  Stock
+                </p>
+                <p className="text-[12px] text-[#98A2B3]">
                   {values.stockQty || "0"} units
                 </p>
-              ) : null}
-            </div>
-            {warehouses.length > 0 ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
-                <Field label="Warehouse" htmlFor={`${formId}-warehouse`}>
-                  <Select
-                    value={
-                      values.warehouseId == null
-                        ? ""
-                        : String(values.warehouseId)
-                    }
-                    onValueChange={(value) => {
-                      const parsed = Number(value);
-                      onChange({
-                        warehouseId: Number.isFinite(parsed) ? parsed : null,
-                      });
-                    }}
-                  >
-                    <SelectTrigger
-                      id={`${formId}-warehouse`}
-                      className="h-10 w-full! rounded-lg border-[#EAECF0]"
+              </div>
+              {warehouses.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+                  <Field label="Warehouse" htmlFor={`${formId}-warehouse`}>
+                    <Select
+                      value={
+                        values.warehouseId == null
+                          ? ""
+                          : String(values.warehouseId)
+                      }
+                      onValueChange={(value) => {
+                        const parsed = Number(value);
+                        onChange({
+                          warehouseId: Number.isFinite(parsed) ? parsed : null,
+                        });
+                      }}
                     >
-                      <SelectValue placeholder="Select warehouse" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {warehouses.map((warehouse) => (
-                        <SelectItem
-                          key={warehouse.id}
-                          value={String(warehouse.id)}
-                        >
-                          {warehouse.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
+                      <SelectTrigger
+                        id={`${formId}-warehouse`}
+                        className={productSelectClass}
+                      >
+                        <SelectValue placeholder="Select warehouse" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {warehouses.map((warehouse) => (
+                          <SelectItem
+                            key={warehouse.id}
+                            value={String(warehouse.id)}
+                          >
+                            {warehouse.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Qty" htmlFor={`${formId}-stock`}>
+                    <Input
+                      id={`${formId}-stock`}
+                      type="number"
+                      min={0}
+                      value={values.stockQty}
+                      onChange={(event) =>
+                        onChange({ stockQty: event.target.value })
+                      }
+                      className={cn(productControlClass, "w-24")}
+                    />
+                  </Field>
+                </div>
+              ) : (
                 <Field label="Qty" htmlFor={`${formId}-stock`}>
                   <Input
                     id={`${formId}-stock`}
@@ -700,57 +752,37 @@ export function ProductFormBody({
                     onChange={(event) =>
                       onChange({ stockQty: event.target.value })
                     }
-                    className="h-10 w-24 rounded-lg border-[#EAECF0]"
+                    className={productControlClass}
                   />
                 </Field>
-              </div>
-            ) : (
-              <Field label="Qty" htmlFor={`${formId}-stock`}>
-                <Input
-                  id={`${formId}-stock`}
-                  type="number"
-                  min={0}
-                  value={values.stockQty}
-                  onChange={(event) =>
-                    onChange({ stockQty: event.target.value })
-                  }
-                  className="h-10 rounded-lg border-[#EAECF0]"
-                />
-              </Field>
-            )}
-            <Link
-              href="/inventory"
-              className="inline-flex text-xs font-medium text-primary underline-offset-2 hover:underline"
-            >
-              Manage stock in Inventory
-            </Link>
-          </section>
+              )}
+              <Link
+                href="/inventory"
+                className="inline-flex text-[12px] font-medium text-primary underline-offset-2 hover:underline"
+              >
+                Manage stock in Inventory
+              </Link>
+            </section>
+          )}
 
-          <section className="space-y-3">
-            <p className="text-sm font-semibold text-[#101828]">Visibility</p>
+          <section className={cn(cardClass, "space-y-3")}>
+            <p className="text-[13px] font-semibold text-[#101828]">
+              Visibility
+            </p>
             <VisibilityOption
               name={`${formId}-visibility`}
               checked={values.visibility === "publish"}
               onChange={() => onChange({ visibility: "publish" })}
               title={mode === "edit" ? "Published" : "Publish now"}
-              description="Live on the storefront as soon as you save."
+              description="Customers can find and buy it"
             />
             <VisibilityOption
               name={`${formId}-visibility`}
               checked={values.visibility === "unpublished"}
               onChange={() => onChange({ visibility: "unpublished" })}
               title={mode === "edit" ? "Unpublished" : "Save as unpublished"}
-              description="Hidden from the shop until you publish."
+              description="Hidden from the shop until you publish"
             />
-            {mode === "create" ? (
-              <VisibilityOption
-                name={`${formId}-visibility`}
-                checked={values.visibility === "draft"}
-                onChange={() => onChange({ visibility: "draft" })}
-                title="Keep as draft"
-                description="Come back to this later. Drafts stay in this list."
-              />
-            ) : null}
           </section>
         </div>
       </div>

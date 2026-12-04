@@ -138,13 +138,21 @@ export const useProductStore = create<ProductState>((set, get) => ({
           raw.total ?? raw.total_products ?? raw.all ?? raw.products_count,
         ),
         published: numberOrUndef(
-          raw.published ?? raw.published_count ?? raw.active,
+          raw.active_products ??
+            raw.published ??
+            raw.published_count ??
+            raw.active,
         ),
         unpublished: numberOrUndef(
-          raw.unpublished ?? raw.unpublished_count ?? raw.inactive,
+          raw.inactive_products ??
+            raw.unpublished ??
+            raw.unpublished_count ??
+            raw.inactive,
         ),
         out_of_stock: numberOrUndef(
-          raw.out_of_stock ?? raw.out_of_stock_count,
+          raw.out_of_stock_products ??
+            raw.out_of_stock ??
+            raw.out_of_stock_count,
         ),
         categories: categories as ProductStatistics["categories"],
       };

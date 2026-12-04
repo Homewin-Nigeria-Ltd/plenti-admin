@@ -8,7 +8,7 @@ import { getProductPermissions } from "@/lib/modulePermissions";
 import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useProductStore } from "@/store/useProductStore";
-import { LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
+import { ChevronDown, LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -150,7 +150,7 @@ export default function ProductCatalog() {
     const map = new Map<number, number>();
     for (const row of statistics?.categories ?? []) {
       const count = Number(
-        row.products_count ?? row.count ?? row.total,
+        row.product_count ?? row.products_count ?? row.count ?? row.total,
       );
       if (Number.isFinite(row.id) && Number.isFinite(count)) {
         map.set(row.id, count);
@@ -223,7 +223,7 @@ export default function ProductCatalog() {
                     Bulk upload
                   </Button>
                   <Button
-                    className="h-9 rounded-lg bg-[#0B1E66] hover:bg-[#0B1E66]/90 text-[13px] font-medium text-white"
+                    className="h-9 rounded-lg bg-primary hover:bg-primary/90 text-[13px] font-medium text-white"
                     onClick={() => setIsCreateModalOpen(true)}
                   >
                     <Plus className="size-3.5" />
@@ -234,73 +234,39 @@ export default function ProductCatalog() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <div className="flex min-w-max items-center gap-1">
-              <button
-                type="button"
+          <div className="overflow-x-auto border-b border-[#E4E6EB]">
+            <div className="flex min-w-max items-center gap-6">
+              <CategoryTab
+                active={selectedCategoryId == null}
+                label="All"
+                count={
+                  statsLoading ? "-" : Number(allCount).toLocaleString("en-US")
+                }
                 onClick={() => setSelectedCategoryId(null)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap",
-                  selectedCategoryId == null
-                    ? "bg-[#0B1E66] text-white"
-                    : "text-[#667085] hover:bg-[#F2F4F7]",
-                )}
-              >
-                All
-                <span
-                  className={cn(
-                    "text-[12px]",
-                    selectedCategoryId == null
-                      ? "text-white/80"
-                      : "text-[#98A2B3]",
-                  )}
-                >
-                  {statsLoading ? "-" : Number(allCount).toLocaleString("en-US")}
-                </span>
-              </button>
+              />
               {parentCategories.map((category) => {
-                const active = selectedCategoryId === category.id;
                 const count = categoryCountById.get(category.id);
                 return (
-                  <button
+                  <CategoryTab
                     key={category.id}
-                    type="button"
+                    active={selectedCategoryId === category.id}
+                    label={category.name}
+                    count={
+                      statsLoading
+                        ? "-"
+                        : count != null
+                          ? count.toLocaleString("en-US")
+                          : null
+                    }
                     onClick={() => setSelectedCategoryId(category.id)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap",
-                      active
-                        ? "bg-[#0B1E66] text-white"
-                        : "text-[#667085] hover:bg-[#F2F4F7]",
-                    )}
-                  >
-                    {category.name}
-                    {statsLoading ? (
-                      <span
-                        className={cn(
-                          "text-[12px]",
-                          active ? "text-white/80" : "text-[#98A2B3]",
-                        )}
-                      >
-                        -
-                      </span>
-                    ) : count != null ? (
-                      <span
-                        className={cn(
-                          "text-[12px]",
-                          active ? "text-white/80" : "text-[#98A2B3]",
-                        )}
-                      >
-                        {count.toLocaleString("en-US")}
-                      </span>
-                    ) : null}
-                  </button>
+                  />
                 );
               })}
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-[#EAECF0] bg-white px-3 max-w-full lg:max-w-md">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#E4E6EB] bg-white px-3">
               <Search className="size-4 shrink-0 text-[#98A2B3]" />
               <Input
                 className="h-9 border-0 p-0 shadow-none placeholder:text-[#98A2B3] focus-visible:ring-0"
@@ -309,15 +275,24 @@ export default function ProductCatalog() {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
               <select
                 value={sellerFilter}
                 onChange={(event) => setSellerFilter(event.target.value)}
-                className="h-9 rounded-lg border border-[#EAECF0] bg-white px-3 text-[13px] text-[#344054] outline-none"
+                className="h-10 appearance-none rounded-lg border border-[#E4E6EB] bg-white pl-3 pr-9 text-[13px] font-medium text-[#344054] outline-none"
               >
                 <option value="all">All sellers</option>
                 <option value="Plenti">Plenti</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
+            </div>
+            <div className="flex items-center rounded-xl bg-[#F2F4F7] p-1">
+              <FilterChip
+                active={listingFilter === "all"}
+                onClick={() => setListingFilter("all")}
+              >
+                All
+              </FilterChip>
               <FilterChip
                 active={listingFilter === "published"}
                 onClick={() => toggleListingFilter("published")}
@@ -336,34 +311,34 @@ export default function ProductCatalog() {
               >
                 Out of stock
               </FilterChip>
-              <div className="ml-auto flex items-center rounded-lg border border-[#EAECF0] p-0.5">
-                <button
-                  type="button"
-                  aria-label="List view"
-                  className={cn(
-                    "flex size-8 items-center justify-center rounded-md",
-                    viewMode === "list"
-                      ? "bg-[#F2F4F7] text-[#101828]"
-                      : "text-[#98A2B3]",
-                  )}
-                  onClick={() => setViewMode("list")}
-                >
-                  <List className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Grid view"
-                  className={cn(
-                    "flex size-8 items-center justify-center rounded-md",
-                    viewMode === "grid"
-                      ? "bg-[#F2F4F7] text-[#101828]"
-                      : "text-[#98A2B3]",
-                  )}
-                  onClick={() => setViewMode("grid")}
-                >
-                  <LayoutGrid className="size-4" />
-                </button>
-              </div>
+            </div>
+            <div className="flex items-center rounded-xl bg-[#F2F4F7] p-1">
+              <button
+                type="button"
+                aria-label="Grid view"
+                className={cn(
+                  "flex size-8 items-center justify-center rounded-lg",
+                  viewMode === "grid"
+                    ? "bg-white text-[#101828] shadow-sm"
+                    : "text-[#667085]",
+                )}
+                onClick={() => setViewMode("grid")}
+              >
+                <LayoutGrid className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="List view"
+                className={cn(
+                  "flex size-8 items-center justify-center rounded-lg",
+                  viewMode === "list"
+                    ? "bg-white text-[#101828] shadow-sm"
+                    : "text-[#667085]",
+                )}
+                onClick={() => setViewMode("list")}
+              >
+                <List className="size-4" />
+              </button>
             </div>
           </div>
 
@@ -449,6 +424,36 @@ export default function ProductCatalog() {
   );
 }
 
+function CategoryTab({
+  active,
+  label,
+  count,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  count: string | null;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-3 text-[13px] transition-colors",
+        active
+          ? "border-primary font-semibold text-[#101828]"
+          : "border-transparent font-medium text-[#475467] hover:text-[#101828]",
+      )}
+    >
+      {label}
+      {count != null ? (
+        <span className="text-[12px] font-normal text-[#98A2B3]">{count}</span>
+      ) : null}
+    </button>
+  );
+}
+
 function FilterChip({
   active,
   onClick,
@@ -463,10 +468,10 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "h-9 rounded-lg border px-3 text-[13px] font-medium",
+        "h-8 whitespace-nowrap rounded-lg px-3.5 text-[13px] font-medium transition-colors",
         active
-          ? "border-[#0B1E66] bg-[#EEF2FF] text-[#0B1E66]"
-          : "border-[#EAECF0] bg-white text-[#344054] hover:bg-[#F9FAFB]",
+          ? "bg-white font-semibold text-[#101828] shadow-sm"
+          : "text-[#475467] hover:text-[#101828]",
       )}
     >
       {children}

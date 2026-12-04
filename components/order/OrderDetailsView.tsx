@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  DESIGN_DEFAULTS,
   MOCK,
   displayRiderName,
   displayStatusLabel,
@@ -40,7 +41,6 @@ import {
   ORDER_STATUS_TABS,
   acceptPlentiOrder,
   customerAvatar,
-  customerInitial,
   declinePlentiOrder,
   itemProductImage,
   itemProductName,
@@ -79,6 +79,8 @@ import {
   MapPin,
   Phone,
   Printer,
+  Radio,
+  User,
   X,
 } from "lucide-react";
 import Image from "next/image";
@@ -162,7 +164,7 @@ function timelineDot(tone: string) {
   if (tone === "ok") return "bg-[#12B76A]";
   if (tone === "wait") return "bg-[#F79009]";
   if (tone === "alert") return "bg-[#F04438]";
-  if (tone === "info") return "bg-[#2F5BDB]";
+  if (tone === "info") return "bg-primary";
   return "bg-[#D0D5DD]";
 }
 
@@ -399,7 +401,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
   if (loadingSingle || (singleOrder != null && !orderMatchesUrl)) {
     return (
       <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
-        <Loader2 className="size-8 animate-spin text-[#2F5BDB]" />
+        <Loader2 className="size-8 animate-spin text-primary" />
         <p className="text-sm text-[#667085]">Loading order details…</p>
       </div>
     );
@@ -409,7 +411,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
     return (
       <div className="rounded-xl border border-[#E4E6EB] bg-white p-12 text-center">
         <p className="text-sm text-[#667085]">Order not found.</p>
-        <Link href="/order" className="mt-3 inline-block text-sm font-medium text-[#2F5BDB]">
+        <Link href="/order" className="mt-3 inline-block text-sm font-medium text-primary">
           Back to orders
         </Link>
       </div>
@@ -470,7 +472,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
     if (text.includes("cancel")) return "bg-[#FEF3F2] text-[#D92D20]";
     if (text.includes("deliver")) return "bg-[#ECFDF3] text-[#027A48]";
     if (text.includes("transit") || text.includes("rider assigned")) {
-      return "bg-[#EEF4FF] text-[#2F5BDB]";
+      return "bg-[#EEF4FF] text-primary";
     }
     if (text.includes("pending") || text.includes("finding") || text.includes("processing")) {
       return "bg-[#FFF6ED] text-[#F38744]";
@@ -541,7 +543,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               </button>
               <button
                 type="button"
-                className="h-9 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white hover:bg-[#2F5BDB]/90"
+                className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white hover:bg-primary/90"
                 onClick={() => setAcceptOpen(true)}
               >
                 Accept order
@@ -561,7 +563,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               {canAssignRider ? (
                 <button
                   type="button"
-                  className="h-9 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white"
+                  className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white"
                   onClick={() => setAssignOpen(true)}
                 >
                   Assign Rider
@@ -580,7 +582,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               </button>
               <button
                 type="button"
-                className="h-9 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white"
+                className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white"
                 onClick={() => setTransitOpen(true)}
               >
                 Mark In Transit
@@ -599,7 +601,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               </button>
               <a
                 href={`tel:${riderPhone.replace(/\s/g, "")}`}
-                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white"
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white"
               >
                 <Phone className="size-3.5" />
                 Call rider
@@ -619,7 +621,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white"
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white"
               >
                 <Printer className="size-3.5" />
                 Print invoice
@@ -710,8 +712,8 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-2xl border border-[#E4E6EB] bg-white px-4 py-4 sm:px-6">
-        <div className="flex min-w-[640px] items-start">
+      <div className="overflow-x-auto rounded-2xl border border-[#E4E6EB] bg-white px-5 py-3.5 sm:px-6">
+        <div className="flex min-w-[640px] items-center justify-between gap-4">
           {(phase === "canceled"
             ? [
                 { id: "placed", label: "Placed" },
@@ -719,7 +721,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 { id: "canceled", label: "Canceled by customer" },
               ]
             : FULFILLMENT_STEPS
-          ).map((step, index, list) => {
+          ).map((step, index) => {
             const canceledStep = phase === "canceled" && step.id === "canceled";
             const done = canceledStep ? false : index < currentStep;
             const active = canceledStep ? true : index === currentStep;
@@ -727,71 +729,67 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               ? MOCK.canceled
               : stepTimestamp(order, index, phase);
             return (
-              <div key={step.id} className="flex flex-1 items-start">
-                <div className="flex min-w-0 flex-col items-center text-center">
-                  <span
-                    className={cn(
-                      "flex size-7 items-center justify-center rounded-full text-[12px]",
-                      canceledStep
-                        ? "border border-[#F04438] bg-[#F04438] text-white"
-                        : done
-                        ? "border border-[#12B76A] bg-[#12B76A] text-white"
+              <div key={step.id} className="flex items-center gap-2.5">
+                <span
+                  className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded-full",
+                    canceledStep
+                      ? "border border-[#F04438] bg-[#F04438] text-white"
+                      : done
+                        ? "border border-[#CDEBD9] bg-[#ECFDF3] text-[#12B76A]"
                         : active
-                          ? "border-2 border-[#2F5BDB] bg-white"
-                          : "border border-[#D0D5DD] bg-white",
-                    )}
-                  >
-                    {done ? (
-                      <Check className="size-3.5" />
-                    ) : canceledStep ? (
-                      <X className="size-3.5" />
-                    ) : active ? (
-                      <span className="size-2 rounded-full bg-[#2F5BDB]" />
-                    ) : null}
-                  </span>
+                          ? "size-6 border-2 border-primary bg-white"
+                          : "border border-dashed border-[#D0D5DD] bg-white",
+                  )}
+                >
+                  {done ? (
+                    <Check className="size-3.5" strokeWidth={2.5} />
+                  ) : canceledStep ? (
+                    <X className="size-3.5" />
+                  ) : null}
+                </span>
+                <div className="min-w-0 leading-tight">
                   <p
                     className={cn(
-                      "mt-2 text-[12px] font-medium",
+                      "text-[13px]",
                       canceledStep
-                        ? "text-[#D92D20]"
-                        : done || active
-                          ? "text-[#101828]"
-                          : "text-[#98A2B3]",
+                        ? "font-medium text-[#D92D20]"
+                        : active
+                          ? "font-semibold text-primary"
+                          : done
+                            ? "font-medium text-[#101828]"
+                            : "font-medium text-[#98A2B3]",
                     )}
                   >
                     {step.label}
                   </p>
                   {time ? (
-                    <p className="text-[11px] text-[#98A2B3]">{time}</p>
+                    <p className="mt-0.5 text-[11px] text-[#98A2B3]">{time}</p>
                   ) : null}
                 </div>
-                {index < list.length - 1 ? (
-                  <div
-                    className={cn(
-                      "mt-3.5 h-px flex-1",
-                      list[index + 1]?.id === "canceled"
-                        ? "bg-[#F04438]"
-                        : index + 1 < currentStep
-                          ? "bg-[#12B76A]"
-                          : "bg-[#E4E6EB]",
-                    )}
-                  />
-                ) : null}
               </div>
             );
           })}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+        <section
+          className={cn(
+            "rounded-2xl border bg-white p-4 sm:p-5",
+            phase === "finding_rider" && (plenti || canAssignRider)
+              ? "border-[#B7C8F5]"
+              : "border-[#E4E6EB]",
+          )}
+        >
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#101828]">Rider</h2>
             {phase !== "canceled" && plenti ? (
               <div className="relative group">
                 <button
                   type="button"
-                  className="text-[12px] font-medium text-[#2F5BDB]"
+                  className="text-[12px] font-medium text-primary"
                   aria-describedby="how-riders-picked-tip"
                 >
                   How riders are picked
@@ -821,30 +819,53 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <span className="mt-0.5 size-8 rounded-full bg-[#EEF4FF]" />
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Radio className="size-4" />
+                  </span>
                   <div>
-                    <p className="text-sm font-semibold text-[#101828]">Finding a rider</p>
-                    <p className="text-[12px] text-[#667085]">
-                      Sent to {MOCK.ridersPinged} riders within 100 m. {MOCK.ridersCanAccept} can still accept.
+                    <p className="text-sm font-semibold text-[#101828]">
+                      Finding a rider
                     </p>
-                    <p className="mt-1 text-[12px] text-[#98A2B3]">
-                      If nobody accepts in 8 minutes you get an alert.
+                    <p className="mt-0.5 text-[12px] text-[#667085]">
+                      Sent to {DESIGN_DEFAULTS.ridersPinged} riders within 100 m
+                      {" · "}
+                      {DESIGN_DEFAULTS.ridersCanAccept} can still accept
+                      {" · "}
+                      {DESIGN_DEFAULTS.ridersDeclined} declined
                     </p>
                   </div>
                 </div>
-                <span className="text-sm font-semibold text-[#2F5BDB]">
+                <span className="text-[22px] font-semibold leading-none tabular-nums text-primary">
                   {formatElapsed(elapsed)}
                 </span>
               </div>
-              {canAssignRider ? (
-                <button
-                  type="button"
-                  className="text-[12px] font-medium text-[#2F5BDB]"
-                  onClick={() => setAssignOpen(true)}
-                >
-                  Assign rider yourself
-                </button>
-              ) : null}
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EAECF0]">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      ((elapsed ?? 0) /
+                        (DESIGN_DEFAULTS.alertAfterMinutes * 60)) *
+                        100,
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <p className="text-[#98A2B3]">
+                  {`If nobody accepts in ${DESIGN_DEFAULTS.alertAfterMinutes} minutes you'll get an alert.`}
+                </p>
+                {canAssignRider ? (
+                  <button
+                    type="button"
+                    className="font-medium text-primary"
+                    onClick={() => setAssignOpen(true)}
+                  >
+                    Assign Rider yourself
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {phase === "finding_rider" && !plenti && !canAssignRider ? (
@@ -878,7 +899,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 </div>
                 <a
                   href={`tel:${riderPhone.replace(/\s/g, "")}`}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#2F5BDB]"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-primary"
                 >
                   <Phone className="size-3.5" />
                   Call
@@ -918,7 +939,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 <div className="relative h-28 overflow-hidden rounded-xl bg-[#E8F0E6]">
                   <div className="absolute inset-0 opacity-40 [background-image:linear-gradient(#c5d5c4_1px,transparent_1px),linear-gradient(90deg,#c5d5c4_1px,transparent_1px)] [background-size:18px_18px]" />
                   <MapPin className="absolute left-8 top-8 size-5 text-[#12B76A]" />
-                  <MapPin className="absolute right-10 top-12 size-5 text-[#2F5BDB]" />
+                  <MapPin className="absolute right-10 top-12 size-5 text-primary" />
                   <span className="absolute bottom-2 left-3 rounded-md bg-white/90 px-2 py-0.5 text-[11px] text-[#344054]">
                     {MOCK.inTransit} · {MOCK.distanceLeft}
                   </span>
@@ -937,51 +958,6 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
             </p>
           ) : null}
         </section>
-
-        <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
-          <h2 className="mb-3 text-sm font-semibold text-[#101828]">Customer</h2>
-          <div className="flex items-start gap-3">
-            <Avatar className="size-10">
-              {avatar ? <AvatarImage src={avatar} alt={name} /> : null}
-              <AvatarFallback
-                className="text-sm font-medium text-white"
-                style={{ backgroundColor: AVATAR_COLORS[0] }}
-              >
-                {customerInitial(name)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#101828]">{name}</p>
-              <p className="text-[12px] text-[#667085]">
-                {detail.phone}
-                {detail.orderCountLabel ? ` · ${detail.orderCountLabel}` : ""}
-              </p>
-              {order.user?.email ? (
-                <p className="text-[12px] text-[#667085]">{order.user.email}</p>
-              ) : null}
-              <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-[#98A2B3]">
-                Delivery address
-              </p>
-              <p className="text-[13px] text-[#344054]">{detail.address}</p>
-              {detail.distanceLabel ? (
-                <p className="text-[12px] text-[#667085]">{detail.distanceLabel}</p>
-              ) : null}
-              {order.shipping_details || order.shippingDetails || order.delivery_tracking ? (
-                <>
-                  <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-[#98A2B3]">
-                    Shipping details
-                  </p>
-                  <p className="text-[13px] text-[#344054]">
-                    {order.shipping_details ||
-                      order.shippingDetails ||
-                      order.delivery_tracking}
-                  </p>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </section>
-      </div>
 
       <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
         <h2 className="mb-3 text-sm font-semibold text-[#101828]">Delivery</h2>
@@ -1044,14 +1020,13 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
             type="button"
             disabled={isBroadcasting}
             onClick={() => void broadcastDelivery()}
-            className="mt-4 h-10 w-full rounded-lg bg-[#2F5BDB] text-[13px] font-medium text-white hover:bg-[#2F5BDB]/90 disabled:opacity-60 sm:w-auto sm:px-4"
+            className="mt-4 h-10 w-full rounded-lg bg-primary text-[13px] font-medium text-white hover:bg-primary/90 disabled:opacity-60 sm:w-auto sm:px-4"
           >
             {isBroadcasting ? "Broadcasting…" : "Broadcast to riders"}
           </button>
         ) : null}
       </section>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-[#101828]">Items</h2>
@@ -1132,7 +1107,51 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
           </div>
         </section>
 
-        <div className="space-y-4">
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
+            <h2 className="mb-3 text-sm font-semibold text-[#101828]">Customer</h2>
+            <div className="flex items-start gap-3">
+              <Avatar className="size-11">
+                {avatar ? <AvatarImage src={avatar} alt={name} /> : null}
+                <AvatarFallback className="bg-[#FDE68A] text-[#92400E]">
+                  <User className="size-5 fill-current" />
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#101828]">{name}</p>
+                <p className="text-[12px] text-[#667085]">
+                  {detail.phone}
+                  {detail.orderCountLabel ? ` · ${detail.orderCountLabel}` : ""}
+                </p>
+                {order.user?.email ? (
+                  <p className="text-[12px] text-[#667085]">{order.user.email}</p>
+                ) : null}
+                <p className="mt-3 text-[13px] text-[#344054]">Delivery address</p>
+                <p className="text-[13px] text-[#344054]">
+                  {detail.address}
+                  {" · "}
+                  {detail.distanceLabel ?? DESIGN_DEFAULTS.distanceFromWarehouse}
+                </p>
+                {order.shipping_details ||
+                order.shippingDetails ||
+                order.delivery_tracking ? (
+                  <>
+                    <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-[#98A2B3]">
+                      Shipping details
+                    </p>
+                    <p className="text-[13px] text-[#344054]">
+                      {order.shipping_details ||
+                        order.shippingDetails ||
+                        order.delivery_tracking}
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
           <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
             <h2 className="mb-3 text-sm font-semibold text-[#101828]">Payment Details</h2>
             <dl className="space-y-2 text-[13px]">
@@ -1229,7 +1248,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               type="button"
               disabled={submitting}
               onClick={() => void handleAccept()}
-              className="h-9 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white hover:bg-[#2F5BDB]/90 disabled:opacity-60"
+              className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white hover:bg-primary/90 disabled:opacity-60"
             >
               {submitting ? "Accepting…" : "Accept order"}
             </button>

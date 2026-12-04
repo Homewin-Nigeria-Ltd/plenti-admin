@@ -105,7 +105,7 @@ export function UnpublishProductModal({
             </Button>
             <Button
               type="button"
-              className="h-10 rounded-lg bg-[#0B1E66] text-white hover:bg-[#0B1E66]/90"
+              className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
               onClick={handleUnpublish}
               disabled={!product || isToggling}
             >

@@ -2,7 +2,7 @@
 
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { ImageIcon, Upload, X } from "lucide-react";
+import { Upload, X } from "lucide-react";
 import Image from "next/image";
 import * as React from "react";
 
@@ -56,7 +56,7 @@ export function ProductImagesField({
                   className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full border border-neutral-200 bg-white shadow-sm"
                   aria-label="Remove image"
                 >
-                  <X size={12} color="#0B1E66" />
+                  <X size={12} className="text-primary" />
                 </button>
               ) : null}
             </div>
@@ -85,7 +85,7 @@ export function ProductImagesField({
                 className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full border border-neutral-200 bg-white shadow-sm"
                 aria-label="Remove selected image"
               >
-                <X size={12} color="#0B1E66" />
+                <X size={12} className="text-primary" />
               </button>
             </div>
           ))}
@@ -103,11 +103,12 @@ export function ProductImagesField({
         }}
         onDragLeave={() => setIsDragging(false)}
         className={cn(
-          "rounded-xl border-2 border-dashed p-6 text-center transition-colors",
+          "rounded-xl border border-dashed text-center transition-colors",
+          isCover ? "px-6 py-8" : "border-2 p-6",
           isDragging
             ? "border-primary bg-primary/5"
             : isCover
-              ? "border-[#D0D5DD] bg-[#F8FAFC]"
+              ? "border-[#D0D5DD] bg-white"
               : "border-neutral-200 bg-neutral-50",
         )}
       >
@@ -127,25 +128,32 @@ export function ProductImagesField({
           className="flex cursor-pointer flex-col items-center gap-2"
         >
           {isCover ? (
-            <ImageIcon className="size-8 text-[#98A2B3]" />
+            <span className="flex size-10 items-center justify-center rounded-full border border-[#E4E6EB] bg-white text-[#344054] shadow-xs">
+              <Upload className="size-4" />
+            </span>
           ) : (
             <Upload className="size-10 text-primary" />
           )}
           <p
             className={cn(
               "font-medium",
-              isCover ? "text-sm text-[#344054]" : "text-primary",
+              isCover ? "text-[13px] text-[#101828]" : "text-primary",
             )}
           >
-            {hasImages
-              ? "Add more images"
-              : isCover
-                ? "Drag photos here or browse"
-                : "Upload images"}
+            {isCover ? (
+              <>
+                {hasImages ? "Add more photos" : "Drag photos here"} or{" "}
+                <span className="text-primary">browse</span>
+              </>
+            ) : hasImages ? (
+              "Add more images"
+            ) : (
+              "Upload images"
+            )}
           </p>
-          <p className="text-xs text-[#98A2B3]">
+          <p className="text-[12px] text-[#98A2B3]">
             {isCover
-              ? "JPG or PNG. Square crops with a plain background work best."
+              ? "JPG or PNG, up to 5 MB each. Square photos on a plain background look best."
               : "Click or drag PNG/JPG files. You can select multiple."}
           </p>
         </label>
