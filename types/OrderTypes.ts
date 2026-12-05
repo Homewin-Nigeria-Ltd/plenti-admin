@@ -315,6 +315,8 @@ export type OrderState = {
     payment_method?: string;
     start_date?: string;
     end_date?: string;
+    user_id?: number | string;
+    per_page?: number;
   }) => Promise<boolean>;
   fetchIncomingOrders: (params?: {
     page?: number;

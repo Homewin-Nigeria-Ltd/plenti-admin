@@ -127,6 +127,8 @@ export const useOrderStore = create<OrderState>((set) => ({
     const paymentMethod = params?.payment_method?.trim() ?? "";
     const startDate = params?.start_date?.trim() ?? "";
     const endDate = params?.end_date?.trim() ?? "";
+    const userId = params?.user_id;
+    const perPage = params?.per_page ?? PAGE_SIZE;
     set({
       loading: true,
       error: null,
@@ -146,7 +148,7 @@ export const useOrderStore = create<OrderState>((set) => ({
       const query: Record<string, string | number> = {
         page,
         search,
-        per_page: PAGE_SIZE,
+        per_page: perPage,
       };
       if (deliveryProvider) {
         query.delivery_provider = deliveryProvider;
@@ -156,6 +158,9 @@ export const useOrderStore = create<OrderState>((set) => ({
       if (paymentMethod) query.payment_method = paymentMethod;
       if (startDate) query.start_date = startDate;
       if (endDate) query.end_date = endDate;
+      if (userId != null && String(userId).trim() !== "") {
+        query.user_id = userId;
+      }
 
       const { data } = await api.get<OrdersListResponse>(ORDERS_API.getOrders, {
         params: query,

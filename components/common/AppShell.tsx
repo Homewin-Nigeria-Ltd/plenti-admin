@@ -60,7 +60,9 @@ export default function AppShell({
             pathname === "/product" ||
             pathname.startsWith("/product/") ||
             pathname === "/rider" ||
-            pathname.startsWith("/rider/")
+            pathname.startsWith("/rider/") ||
+            pathname === "/customer" ||
+            pathname.startsWith("/customer/")
               ? "bg-[#F7F8FA]"
               : "bg-white",
           )}
