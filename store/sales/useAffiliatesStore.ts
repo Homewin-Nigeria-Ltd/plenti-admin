@@ -111,6 +111,7 @@ type AffiliatesState = {
   }) => Promise<boolean>;
   makeAffiliate: (userId: number) => Promise<boolean>;
   makeSalesRep: (userId: number) => Promise<boolean>;
+  resendInvite: (userId: number) => Promise<boolean>;
 };
 
 export const useAffiliatesStore = create<AffiliatesState>((set, get) => ({
@@ -226,6 +227,18 @@ export const useAffiliatesStore = create<AffiliatesState>((set, get) => ({
     } catch (error: unknown) {
       set({ acting: false });
       throw new Error(apiMessage(error, "Failed to switch to sales rep"));
+    }
+  },
+
+  resendInvite: async (userId) => {
+    set({ acting: true });
+    try {
+      await api.post(`/api/admin/sales/affiliates/${userId}/resend-invite`);
+      set({ acting: false });
+      return true;
+    } catch (error: unknown) {
+      set({ acting: false });
+      throw new Error(apiMessage(error, "Failed to resend invite email"));
     }
   },
 }));

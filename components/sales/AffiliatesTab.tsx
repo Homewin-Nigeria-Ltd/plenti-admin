@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { MoreHorizontal, Search } from "lucide-react";
+import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_SIZE } from "@/lib/constant";
@@ -44,12 +51,15 @@ export default function AffiliatesTab() {
   const {
     affiliates,
     loading,
+    acting,
     pagination,
     fetchAffiliates,
+    resendInvite,
   } = useAffiliatesStore();
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(1);
+  const [resendingId, setResendingId] = useState<number | null>(null);
 
   useEffect(() => {
     void fetchAffiliates(page, PAGE_SIZE, debouncedSearch);
@@ -61,6 +71,20 @@ export default function AffiliatesTab() {
     : pagination
       ? Math.ceil(pagination.total / (pagination.per_page || PAGE_SIZE)) || 1
       : 1;
+
+  const handleResendInvite = async (userId: number, name: string) => {
+    setResendingId(userId);
+    try {
+      await resendInvite(userId);
+      toast.success(`Invite resent to ${name}`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to resend invite",
+      );
+    } finally {
+      setResendingId(null);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -137,9 +161,60 @@ export default function AffiliatesTab() {
                         <StatusPill label={status.label} tone={status.tone} />
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <span className="text-[13px] font-medium text-primary">
-                          View
-                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="inline-flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
+                              aria-label={`Actions for ${row.name}`}
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="min-w-[160px]"
+                          >
+                            <DropdownMenuItem
+                              className="text-[13px] text-[#344054]"
+                              onClick={() => {
+                                if (row.affiliate_login_url) {
+                                  window.open(
+                                    row.affiliate_login_url,
+                                    "_blank",
+                                    "noopener,noreferrer",
+                                  );
+                                  return;
+                                }
+                                if (row.download_link) {
+                                  const href = row.download_link.startsWith("http")
+                                    ? row.download_link
+                                    : `https://${row.download_link}`;
+                                  window.open(href, "_blank", "noopener,noreferrer");
+                                }
+                              }}
+                            >
+                              View
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-[13px] text-[#344054]"
+                              disabled={
+                                acting ||
+                                resendingId === (row.user_id ?? row.id)
+                              }
+                              onClick={() =>
+                                void handleResendInvite(
+                                  row.user_id ?? row.id,
+                                  row.name,
+                                )
+                              }
+                            >
+                              {resendingId === (row.user_id ?? row.id)
+                                ? "Resending…"
+                                : "Resend email"}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   );
