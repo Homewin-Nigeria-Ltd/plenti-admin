@@ -163,10 +163,10 @@ export function ExportReportModal({
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[calc(100%-1.5rem)] max-w-lg gap-0 overflow-hidden rounded-2xl border-[#E4E6EB] p-0 sm:max-w-lg"
+        className="flex max-h-[min(92dvh,720px)] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-2xl border-[#E4E6EB] p-0 sm:w-full sm:max-w-lg"
       >
-        <div className="flex items-start justify-between gap-3 px-6 pt-6">
-          <div>
+        <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-5 sm:px-6 sm:pt-6">
+          <div className="min-w-0">
             <DialogTitle className="text-[18px] font-semibold text-[#101828]">
               Export report
             </DialogTitle>
@@ -178,16 +178,16 @@ export function ExportReportModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
           >
             <X className="size-4" />
           </button>
         </div>
 
-        <div className="space-y-5 px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <p className="mb-2 text-[13px] font-medium text-[#344054]">Reports</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {EXPORT_REPORT_OPTIONS.map((option) => {
                 const checked = reports.includes(option.id);
                 return (
@@ -228,18 +228,18 @@ export function ExportReportModal({
               ))}
             </div>
             {period === "custom" ? (
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-9 rounded-lg border border-[#E4E6EB] px-2 text-[13px]"
+                  className="h-9 w-full rounded-lg border border-[#E4E6EB] px-2 text-[13px]"
                 />
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-9 rounded-lg border border-[#E4E6EB] px-2 text-[13px]"
+                  className="h-9 w-full rounded-lg border border-[#E4E6EB] px-2 text-[13px]"
                 />
               </div>
             ) : (
@@ -262,7 +262,7 @@ export function ExportReportModal({
               <SelectTrigger className="h-10 w-full rounded-lg border-[#E4E6EB] bg-white text-[13px]">
                 <SelectValue placeholder="All warehouses" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper" className="max-h-60">
                 <SelectItem value="all">
                   All warehouses
                   {warehouses.length > 0 ? ` (${warehouses.length})` : ""}
@@ -278,7 +278,7 @@ export function ExportReportModal({
 
           <div>
             <p className="mb-2 text-[13px] font-medium text-[#344054]">Format</p>
-            <div className="inline-flex rounded-lg bg-[#F2F4F7] p-0.5">
+            <div className="inline-flex max-w-full flex-wrap rounded-lg bg-[#F2F4F7] p-0.5">
               {(
                 [
                   { id: "csv", label: "CSV" },
@@ -304,8 +304,8 @@ export function ExportReportModal({
           </div>
 
           <div className="rounded-xl border border-[#E4E6EB] p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
+            <div className="flex items-start justify-between gap-3 sm:items-center">
+              <div className="min-w-0">
                 <p className="text-[13px] font-medium text-[#101828]">
                   Send this every Monday
                 </p>
@@ -316,6 +316,7 @@ export function ExportReportModal({
               <Switch
                 checked={scheduleWeekly}
                 onCheckedChange={setScheduleWeekly}
+                className="shrink-0"
               />
             </div>
             {scheduleWeekly ? (
@@ -332,19 +333,19 @@ export function ExportReportModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-[#E4E6EB] px-6 py-4">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-[#E4E6EB] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="text-[12px] text-[#667085]">
             {loadingExportEstimate
               ? "Estimating rows…"
               : exportEstimate?.estimated_rows_label ||
                 (reports.length === 0 ? "Pick reports" : "—")}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
-              className="h-10 rounded-lg border-[#E4E6EB] px-4 text-[14px] font-medium text-[#344054]"
+              className="h-10 flex-1 rounded-lg border-[#E4E6EB] px-4 text-[14px] font-medium text-[#344054] sm:flex-none"
             >
               Cancel
             </Button>
@@ -352,7 +353,7 @@ export function ExportReportModal({
               type="button"
               disabled={busy || creatingExport || reports.length === 0}
               onClick={() => void handleExport()}
-              className="h-10 rounded-lg bg-primary px-4 text-[14px] font-medium text-white hover:bg-primary/90 disabled:opacity-70"
+              className="h-10 flex-1 rounded-lg bg-primary px-4 text-[14px] font-medium text-white hover:bg-primary/90 disabled:opacity-70 sm:flex-none"
             >
               <Download className="size-4" />
               {busy || creatingExport ? "Exporting…" : "Export"}
