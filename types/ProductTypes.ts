@@ -28,6 +28,7 @@ export type CreateProductRequest = {
   stock: number;
   category_id: number;
   is_active: boolean;
+  is_priority?: boolean;
   image_urls: string[];
   bulk_tiers: ProductBulkTier[];
   discount_percent?: number;
@@ -56,6 +57,7 @@ export type CreateProductResponse = {
     image_url: string | null;
     images: string[];
     is_active: boolean;
+    is_priority?: boolean;
     average_rating: number | null;
     category?: { id: number; name?: string | null } | null;
   };
@@ -77,6 +79,7 @@ export type UpdateProductRequest = {
   stock?: number;
   category_id?: number;
   is_active?: boolean;
+  is_priority?: boolean;
   image_urls?: string[];
   bulk_tiers?: ProductBulkTier[];
   discount_percent?: number | null;
@@ -100,6 +103,7 @@ export type UpdateProductResponse = {
     image_url: string | null;
     images: string[] | null;
     is_active: boolean;
+    is_priority?: boolean;
     category?: { id: number; name?: string | null } | null;
   };
 };
@@ -208,6 +212,7 @@ export type AdminProductsResponse = {
       images?: unknown;
       image_urls?: unknown;
       is_active: boolean;
+      is_priority?: boolean;
       category?: {
         id: number;
         name?: string | null;

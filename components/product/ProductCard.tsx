@@ -91,6 +91,9 @@ export default function ProductCard({
         <span className={`badge ${getStatusBadgeClass(product.status)}`}>
           {product.status}
         </span>
+        {product.isPriority ? (
+          <span className="badge bg-[#EEF4FF] text-primary">Priority</span>
+        ) : null}
         {discountPercent !== null && (
           <span className="badge badge-danger">{discountPercent}% off</span>
         )}

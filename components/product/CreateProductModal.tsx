@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { useProductStore } from "@/store/useProductStore";
@@ -63,6 +64,7 @@ export function CreateProductModal({
   >(null);
   const [bulkTiers, setBulkTiers] = React.useState([emptyBulkTierRow()]);
   const [discountPercent, setDiscountPercent] = React.useState("");
+  const [isPriority, setIsPriority] = React.useState(false);
   const [selectedFiles, setSelectedFiles] = React.useState<File[]>([]);
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const selectedPreviews = useFilesPreview(selectedFiles);
@@ -158,6 +160,7 @@ export function CreateProductModal({
       stock,
       category_id: resolvedCategoryId,
       is_active: true,
+      is_priority: isPriority,
       image_urls: uploadResult.urls,
       bulk_tiers: parsedTiers.tiers,
       discount_percent: discount,
@@ -186,6 +189,7 @@ export function CreateProductModal({
     setSelectedWarehouseId(null);
     setBulkTiers([emptyBulkTierRow()]);
     setDiscountPercent("");
+    setIsPriority(false);
     setSelectedFiles([]);
     resetQueue();
     onClose();
@@ -406,6 +410,22 @@ export function CreateProductModal({
                 Permanent product discount. It does not expire. Timed promotions
                 belong on Flash Sales.
               </p>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-input p-4">
+              <div>
+                <Label htmlFor="is_priority" className="text-[#101928] font-medium">
+                  Priority product
+                </Label>
+                <p className="mt-1 text-xs text-[#667085]">
+                  Feature this product higher in listings.
+                </p>
+              </div>
+              <Switch
+                id="is_priority"
+                checked={isPriority}
+                onCheckedChange={setIsPriority}
+              />
             </div>
 
             <ProductImagesField

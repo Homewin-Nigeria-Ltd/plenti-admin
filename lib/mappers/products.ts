@@ -161,6 +161,7 @@ export function mapAdminProductsToUi(
       subCategory: labels.subCategory,
       stockLevel: stock,
       status,
+      isPriority: !!p.is_priority,
       imageUrl,
       images,
     };
