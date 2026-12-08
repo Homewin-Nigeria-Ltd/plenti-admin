@@ -29,6 +29,7 @@ export type Product = {
   subCategory: string;
   stockLevel: number;
   status: ProductStatus;
+  isPriority?: boolean;
   imageUrl: string;
   images?: string[];
 };

@@ -155,7 +155,12 @@ export default function ProductTable({
             );
           })()}
           <div>
-            <p className="font-medium text-primary-700">{product.name}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium text-primary-700">{product.name}</p>
+              {product.isPriority ? (
+                <span className="badge bg-[#EEF4FF] text-primary">Priority</span>
+              ) : null}
+            </div>
             <p className="text-neutral-500 text-xs">Product ID: {product.id}</p>
             <p className="text-neutral-500 text-xs">{product.description}</p>
           </div>

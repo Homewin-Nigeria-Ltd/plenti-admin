@@ -28,6 +28,7 @@ export type CreateProductRequest = {
   stock: number;
   category_id: number;
   is_active: boolean;
+  is_priority?: boolean;
   image_urls: string[];
   bulk_tiers: ProductBulkTier[];
   discount_percent?: number;
@@ -56,6 +57,7 @@ export type CreateProductResponse = {
     image_url: string | null;
     images: string[];
     is_active: boolean;
+    is_priority?: boolean;
     average_rating: number | null;
     category?: { id: number; name?: string | null } | null;
   };
@@ -77,6 +79,7 @@ export type UpdateProductRequest = {
   stock?: number;
   category_id?: number;
   is_active?: boolean;
+  is_priority?: boolean;
   image_urls?: string[];
   bulk_tiers?: ProductBulkTier[];
   discount_percent?: number | null;
@@ -100,8 +103,34 @@ export type UpdateProductResponse = {
     image_url: string | null;
     images: string[] | null;
     is_active: boolean;
+    is_priority?: boolean;
     category?: { id: number; name?: string | null } | null;
   };
+};
+
+export type ProductExportJobStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed"
+  | (string & {});
+
+export type ProductExportJob = {
+  id: number;
+  type: string;
+  status: ProductExportJobStatus;
+  format: string;
+  filters: unknown;
+  file_path: string | null;
+  file_name: string | null;
+  download_url: string | null;
+  user_id: number | null;
+  total_records: number | null;
+  processed_records: number | null;
+  error_message: string | null;
+  completed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 };
 
 export type ProductState = {
@@ -114,6 +143,14 @@ export type ProductState = {
   deletingById: Record<string, boolean>;
   bulkDeleting: boolean;
   bulkDeleteError: string | null;
+  exportingProducts: boolean;
+  exportPhase: "idle" | "creating" | "polling" | "downloading";
+  exportJobs: ProductExportJob[];
+  exportJobsPage: number;
+  exportJobsLastPage: number;
+  exportJobsTotal: number;
+  loadingExportJobs: boolean;
+  exportJobsError: string | null;
   error: string | null;
   categoriesError: string | null;
   createProductError: string | null;
@@ -137,6 +174,10 @@ export type ProductState = {
     categoryId?: number | null;
     search?: string;
   }) => Promise<boolean>;
+  exportProducts: () => Promise<{ ok: boolean; message: string }>;
+  fetchProductExports: (page?: number) => Promise<boolean>;
+  downloadProductExport: (jobId: number) => Promise<boolean>;
+  deleteProductExport: (jobId: number) => Promise<boolean>;
 
   toggleProductStatus: (productId: string | number) => Promise<boolean>;
   deleteProduct: (productId: string | number) => Promise<boolean>;
@@ -171,6 +212,7 @@ export type AdminProductsResponse = {
       images?: unknown;
       image_urls?: unknown;
       is_active: boolean;
+      is_priority?: boolean;
       category?: {
         id: number;
         name?: string | null;

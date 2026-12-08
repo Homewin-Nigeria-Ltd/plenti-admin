@@ -9,13 +9,14 @@ import { getProductPermissions } from "@/lib/modulePermissions";
 import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useProductStore } from "@/store/useProductStore";
-import { Plus, Search } from "lucide-react";
+import { Download, History, Loader2, Plus, Search } from "lucide-react";
 import Image from "next/image";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { CreateProductModal } from "./CreateProductModal";
 import { BulkDeleteProductModal } from "./DeleteProductModal";
+import ProductExportHistoryModal from "./ProductExportHistoryModal";
 import ProductGrid from "./ProductGrid";
 import ProductTable from "./ProductTable";
 
@@ -31,6 +32,9 @@ export default function ProductCatalog() {
     lastPage,
     totalItems,
     perPage,
+    exportProducts,
+    exportingProducts,
+    exportPhase,
   } = useProductStore();
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<
     number | null
@@ -38,6 +42,7 @@ export default function ProductCatalog() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [viewMode, setViewMode] = React.useState<"grid" | "list">("grid");
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [isExportHistoryOpen, setIsExportHistoryOpen] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<Set<number>>(
     () => new Set(),
   );
@@ -133,6 +138,44 @@ export default function ProductCatalog() {
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                className="btn btn-outline w-full sm:w-auto rounded-lg"
+                onClick={() => setIsExportHistoryOpen(true)}
+              >
+                <History className="size-4" />
+                <span className="hidden sm:inline">Export history</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="btn btn-outline w-full sm:w-auto rounded-lg"
+                disabled={exportingProducts}
+                onClick={async () => {
+                  const toastId = toast.loading("Starting product export…");
+                  const result = await exportProducts();
+                  if (result.ok) {
+                    toast.success(result.message, { id: toastId });
+                    return;
+                  }
+                  toast.error(result.message, { id: toastId });
+                }}
+              >
+                {exportingProducts ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Download className="size-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {exportPhase === "polling"
+                    ? "Preparing…"
+                    : exportPhase === "downloading"
+                      ? "Downloading…"
+                      : "Export CSV"}
+                </span>
+                <span className="sm:hidden">Export</span>
+              </Button>
               {canDeleteProducts ? (
                 <Button
                   variant="outline"
@@ -350,6 +393,10 @@ export default function ProductCatalog() {
             productIds={Array.from(selectedIds)}
             onClose={() => setIsBulkDeleteOpen(false)}
             onDeleted={() => setSelectedIds(new Set())}
+          />
+          <ProductExportHistoryModal
+            isOpen={isExportHistoryOpen}
+            onClose={() => setIsExportHistoryOpen(false)}
           />
         </>
       )}
