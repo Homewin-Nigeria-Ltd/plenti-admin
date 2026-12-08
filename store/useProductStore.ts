@@ -150,10 +150,8 @@ async function downloadExportBlob(
   }
 
   const disposition = response.headers["content-disposition"];
-  const filename =
-    filenameFromDisposition(disposition, preferredName) ||
-    preferredName ||
-    "products.csv";
+  const fallbackName = preferredName ?? "products.csv";
+  const filename = filenameFromDisposition(disposition, fallbackName);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -650,7 +648,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
 function filenameFromDisposition(
   header: unknown,
-  fallback = "products.csv",
+  fallback: string = "products.csv",
 ): string {
   if (typeof header !== "string" || !header) return fallback;
   const utfMatch = header.match(/filename\*=UTF-8''([^;]+)/i);
