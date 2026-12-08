@@ -104,6 +104,31 @@ export type UpdateProductResponse = {
   };
 };
 
+export type ProductExportJobStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed"
+  | (string & {});
+
+export type ProductExportJob = {
+  id: number;
+  type: string;
+  status: ProductExportJobStatus;
+  format: string;
+  filters: unknown;
+  file_path: string | null;
+  file_name: string | null;
+  download_url: string | null;
+  user_id: number | null;
+  total_records: number | null;
+  processed_records: number | null;
+  error_message: string | null;
+  completed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
 export type ProductState = {
   products: Product[];
   loadingProducts: boolean;
@@ -114,6 +139,14 @@ export type ProductState = {
   deletingById: Record<string, boolean>;
   bulkDeleting: boolean;
   bulkDeleteError: string | null;
+  exportingProducts: boolean;
+  exportPhase: "idle" | "creating" | "polling" | "downloading";
+  exportJobs: ProductExportJob[];
+  exportJobsPage: number;
+  exportJobsLastPage: number;
+  exportJobsTotal: number;
+  loadingExportJobs: boolean;
+  exportJobsError: string | null;
   error: string | null;
   categoriesError: string | null;
   createProductError: string | null;
@@ -137,6 +170,10 @@ export type ProductState = {
     categoryId?: number | null;
     search?: string;
   }) => Promise<boolean>;
+  exportProducts: () => Promise<{ ok: boolean; message: string }>;
+  fetchProductExports: (page?: number) => Promise<boolean>;
+  downloadProductExport: (jobId: number) => Promise<boolean>;
+  deleteProductExport: (jobId: number) => Promise<boolean>;
 
   toggleProductStatus: (productId: string | number) => Promise<boolean>;
   deleteProduct: (productId: string | number) => Promise<boolean>;

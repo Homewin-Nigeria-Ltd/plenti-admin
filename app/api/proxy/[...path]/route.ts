@@ -69,7 +69,9 @@ async function handleRequest(
     const isMultipart = (request.headers.get("content-type") ?? "").includes(
       "multipart/form-data",
     );
-    const isExport = path.endsWith("/export");
+    // Only file-download endpoints return blobs. Create/status/history stay JSON.
+    const isExport =
+      path.endsWith("/export") || path.endsWith("/download");
 
     let response: Response;
 
