@@ -191,6 +191,7 @@ export function CreateProductModal({
       ...(values.barcode.trim() ? { barcode: values.barcode.trim() } : {}),
       ...(weightValue != null ? { weight: weightValue } : {}),
       is_active: isActive,
+      is_priority: values.isPriority,
       stock: 0,
     });
 

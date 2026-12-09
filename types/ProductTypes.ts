@@ -39,6 +39,7 @@ export type CreateProductRequest = {
   barcode?: string;
   weight?: number | null;
   is_active: boolean;
+  is_priority?: boolean;
   stock?: number;
 };
 
@@ -81,10 +82,36 @@ export type UpdateProductRequest = {
   stock?: number;
   category_id?: number;
   is_active?: boolean;
+  is_priority?: boolean;
   image_urls?: string[];
   bulk_tiers?: ProductBulkTier[];
   discount_percent?: number | null;
   weight?: number | null;
+};
+
+export type ProductExportFormat = "csv" | "excel";
+
+export type ProductExportJob = {
+  id: number;
+  type?: string;
+  format?: ProductExportFormat | string;
+  status: string;
+  progress_pct?: number;
+  current_step_label?: string | null;
+  file_name?: string | null;
+  download_url?: string | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+  error?: string | null;
+};
+
+export type CreateProductExportBody = {
+  format: ProductExportFormat;
+  category_id?: number | null;
+  search?: string;
+  is_active?: boolean | 0 | 1;
+  include_inactive?: boolean | 0 | 1;
+  max_stock?: number;
 };
 
 export type UpdateProductResponse = {
@@ -174,6 +201,22 @@ export type ProductState = {
   bulkDeleteProducts: (
     productIds: Array<string | number>,
   ) => Promise<{ ok: boolean; notFoundIds: number[] }>;
+  exportHistory: ProductExportJob[];
+  loadingExportHistory: boolean;
+  creatingProductExport: boolean;
+  fetchExportHistory: () => Promise<boolean>;
+  createProductExport: (
+    body: CreateProductExportBody,
+  ) => Promise<ProductExportJob | null>;
+  createOrdersExport: (body: {
+    format: ProductExportFormat;
+  }) => Promise<ProductExportJob | null>;
+  fetchExportStatus: (exportId: number) => Promise<ProductExportJob | null>;
+  downloadExport: (
+    exportId: number,
+    fileName?: string,
+  ) => Promise<boolean>;
+  deleteExport: (exportId: number) => Promise<boolean>;
 };
 
 export type AdminProductsResponse = {
@@ -213,6 +256,7 @@ export type AdminProductsResponse = {
       images?: unknown;
       image_urls?: unknown;
       is_active: boolean;
+      is_priority?: boolean;
       category?: {
         id: number;
         name?: string | null;

@@ -43,4 +43,5 @@ export type Product = {
   warehouseName?: string | null;
   updatedAt?: string | null;
   updatedBy?: string | null;
+  isPriority?: boolean;
 };

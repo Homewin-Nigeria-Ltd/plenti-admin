@@ -8,12 +8,13 @@ import { getProductPermissions } from "@/lib/modulePermissions";
 import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useProductStore } from "@/store/useProductStore";
-import { ChevronDown, LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
+import { ChevronDown, Download, LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { CreateProductModal } from "./CreateProductModal";
 import { BulkDeleteProductModal } from "./DeleteProductModal";
+import { ProductExportModal } from "./ProductExportModal";
 import ProductGrid from "./ProductGrid";
 import ProductTable from "./ProductTable";
 import {
@@ -46,6 +47,7 @@ export default function ProductCatalog() {
     React.useState<ProductListingFilter>("all");
   const [sellerFilter, setSellerFilter] = React.useState("all");
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<Set<number>>(
     () => new Set(),
   );
@@ -208,6 +210,16 @@ export default function ProductCatalog() {
                   }}
                 >
                   Delete selected
+                </Button>
+              ) : null}
+              {canViewProducts ? (
+                <Button
+                  variant="outline"
+                  className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] font-medium text-[#344054]"
+                  onClick={() => setIsExportModalOpen(true)}
+                >
+                  <Download className="size-3.5" />
+                  Export
                 </Button>
               ) : null}
               {canCreateProducts ? (
@@ -411,6 +423,27 @@ export default function ProductCatalog() {
           <CreateProductModal
             isOpen={isCreateModalOpen && canCreateProducts}
             onClose={() => setIsCreateModalOpen(false)}
+          />
+          <ProductExportModal
+            open={isExportModalOpen && canViewProducts}
+            onClose={() => setIsExportModalOpen(false)}
+            filters={(() => {
+              const listing = listingFilterToQuery(listingFilter);
+              return {
+                category_id: selectedCategoryId,
+                search: debouncedSearch,
+                ...(listing.isActive !== undefined
+                  ? { is_active: listing.isActive }
+                  : {}),
+                ...(listing.includeInactive !== undefined
+                  ? { include_inactive: listing.includeInactive }
+                  : {}),
+                ...(listing.maxStock !== undefined
+                  ? { max_stock: listing.maxStock }
+                  : {}),
+              };
+            })()}
+            totalItems={totalItems}
           />
           <BulkDeleteProductModal
             isOpen={isBulkDeleteOpen && canDeleteProducts}
