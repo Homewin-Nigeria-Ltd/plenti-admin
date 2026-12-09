@@ -110,6 +110,7 @@ function valuesFromProduct(
     warehouseId,
     stockQty: String(product.stockLevel ?? 0),
     visibility: product.status === "Unavailable" ? "unpublished" : "publish",
+    isPriority: !!product.isPriority,
   };
 }
 
@@ -304,6 +305,11 @@ export function EditProductModal({
     const isActive = values.visibility === "publish";
     const currentlyActive = product.status !== "Unavailable";
     if (isActive !== currentlyActive) patch.is_active = isActive;
+
+    const currentlyPriority = !!product.isPriority;
+    if (values.isPriority !== currentlyPriority) {
+      patch.is_priority = values.isPriority;
+    }
 
     const imagesChanged =
       selectedFiles.length > 0 ||

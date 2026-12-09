@@ -36,6 +36,7 @@ export type ProductFormValues = {
   warehouseId: number | null;
   stockQty: string;
   visibility: ProductVisibility;
+  isPriority: boolean;
 };
 
 /** Inputs in the product modals: flat, no focus ring or shadow. */
@@ -102,6 +103,7 @@ export function emptyProductFormValues(): ProductFormValues {
     warehouseId: null,
     stockQty: "0",
     visibility: "publish",
+    isPriority: false,
   };
 }
 
@@ -783,6 +785,27 @@ export function ProductFormBody({
               title={mode === "edit" ? "Unpublished" : "Save as unpublished"}
               description="Hidden from the shop until you publish"
             />
+          </section>
+
+          <section className={cn(cardClass, "space-y-3")}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[13px] font-semibold text-[#101828]">
+                  Priority product
+                </p>
+                <p className="text-[12px] text-[#667085]">
+                  Surface this product higher in shop rankings and featured
+                  lists.
+                </p>
+              </div>
+              <Switch
+                checked={values.isPriority}
+                onCheckedChange={(checked) =>
+                  onChange({ isPriority: checked })
+                }
+                aria-label="Priority product"
+              />
+            </div>
           </section>
         </div>
       </div>

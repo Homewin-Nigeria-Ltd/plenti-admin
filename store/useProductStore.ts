@@ -1,9 +1,13 @@
 import api from "@/lib/api";
+import { downloadBlob } from "@/components/sales/salesView";
 import type { Product } from "@/data/products";
 import type {
   AdminProductsResponse,
+  CreateProductExportBody,
   CreateProductRequest,
   CreateProductResponse,
+  ProductExportFormat,
+  ProductExportJob,
   ProductState,
   ProductStatistics,
   PublicCategoriesResponse,
@@ -34,6 +38,87 @@ function getApiErrorMessage(err: unknown): string | null {
   return typeof message === "string" ? message : null;
 }
 
+function unwrapData<T>(payload: unknown): T | null {
+  if (!isRecord(payload)) return null;
+  if (payload.data != null && typeof payload.data === "object") {
+    return payload.data as T;
+  }
+  return payload as T;
+}
+
+function filenameFromDisposition(
+  header: string | undefined,
+  fallback: string,
+): string {
+  if (!header) return fallback;
+  const match = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(header);
+  if (!match?.[1]) return fallback;
+  try {
+    return decodeURIComponent(match[1].replace(/"/g, "").trim());
+  } catch {
+    return match[1].replace(/"/g, "").trim() || fallback;
+  }
+}
+
+function normalizeExportJob(raw: unknown): ProductExportJob | null {
+  if (!isRecord(raw)) return null;
+  const id = Number(raw.id ?? raw.export_id);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const status =
+    typeof raw.status === "string" && raw.status.trim()
+      ? raw.status.trim()
+      : "pending";
+  return {
+    id,
+    type: typeof raw.type === "string" ? raw.type : undefined,
+    format:
+      typeof raw.format === "string"
+        ? (raw.format as ProductExportFormat | string)
+        : undefined,
+    status,
+    progress_pct: numberOrUndef(raw.progress_pct ?? raw.progress),
+    current_step_label:
+      typeof raw.current_step_label === "string"
+        ? raw.current_step_label
+        : typeof raw.step === "string"
+          ? raw.step
+          : null,
+    file_name:
+      typeof raw.file_name === "string"
+        ? raw.file_name
+        : typeof raw.filename === "string"
+          ? raw.filename
+          : null,
+    download_url:
+      typeof raw.download_url === "string" ? raw.download_url : null,
+    created_at: typeof raw.created_at === "string" ? raw.created_at : null,
+    completed_at:
+      typeof raw.completed_at === "string" ? raw.completed_at : null,
+    error:
+      typeof raw.error === "string"
+        ? raw.error
+        : typeof raw.message === "string" && status === "failed"
+          ? raw.message
+          : null,
+  };
+}
+
+function normalizeExportList(payload: unknown): ProductExportJob[] {
+  const root = unwrapData<unknown>(payload) ?? payload;
+  const list = Array.isArray(root)
+    ? root
+    : isRecord(root) && Array.isArray(root.data)
+      ? root.data
+      : isRecord(root) &&
+          isRecord(root.data) &&
+          Array.isArray((root.data as { data?: unknown }).data)
+        ? ((root.data as { data: unknown[] }).data)
+        : [];
+  return list
+    .map((item) => normalizeExportJob(item))
+    .filter((job): job is ProductExportJob => job !== null);
+}
+
 export const useProductStore = create<ProductState>((set, get) => ({
   products: [],
   loadingProducts: false,
@@ -57,6 +142,9 @@ export const useProductStore = create<ProductState>((set, get) => ({
   lastQuery: { page: 1, perPage: 20, categoryId: null, search: "" },
   statistics: null,
   loadingStatistics: false,
+  exportHistory: [],
+  loadingExportHistory: false,
+  creatingProductExport: false,
 
   fetchCategories: async () => {
     set({ loadingCategories: true, categoriesError: null });
@@ -445,6 +533,145 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return { ok: false, notFoundIds: [] };
     } finally {
       set({ bulkDeleting: false });
+    }
+  },
+
+  fetchExportHistory: async () => {
+    set({ loadingExportHistory: true });
+    try {
+      const { data } = await api.get<unknown>("/api/admin/exports", {
+        params: { type: "products" },
+      });
+      set({ exportHistory: normalizeExportList(data) });
+      return true;
+    } catch (error) {
+      console.error("Error fetching export history =>", error);
+      set({ exportHistory: [] });
+      return false;
+    } finally {
+      set({ loadingExportHistory: false });
+    }
+  },
+
+  createProductExport: async (body: CreateProductExportBody) => {
+    set({ creatingProductExport: true });
+    try {
+      const payload: Record<string, unknown> = {
+        format: body.format,
+      };
+      if (body.category_id != null && body.category_id > 0) {
+        payload.category_id = body.category_id;
+      }
+      if (body.search?.trim()) payload.search = body.search.trim();
+      if (body.is_active !== undefined) payload.is_active = body.is_active;
+      if (body.include_inactive !== undefined) {
+        payload.include_inactive = body.include_inactive;
+      }
+      if (body.max_stock !== undefined) payload.max_stock = body.max_stock;
+
+      const { data } = await api.post<unknown>(
+        "/api/admin/exports/products",
+        payload,
+      );
+      const nested = unwrapData<unknown>(data);
+      const job = normalizeExportJob(nested) ?? normalizeExportJob(data);
+      if (job) {
+        set((state) => ({
+          exportHistory: [
+            job,
+            ...state.exportHistory.filter((item) => item.id !== job.id),
+          ],
+        }));
+      }
+      return job;
+    } catch (error) {
+      console.error("Error creating product export =>", error);
+      return null;
+    } finally {
+      set({ creatingProductExport: false });
+    }
+  },
+
+  createOrdersExport: async (body) => {
+    try {
+      const { data } = await api.post<unknown>("/api/admin/exports/orders", {
+        format: body.format,
+      });
+      const nested = unwrapData<unknown>(data);
+      return normalizeExportJob(nested) ?? normalizeExportJob(data);
+    } catch (error) {
+      console.error("Error creating orders export =>", error);
+      return null;
+    }
+  },
+
+  fetchExportStatus: async (exportId) => {
+    try {
+      const { data } = await api.get<unknown>(
+        `/api/admin/exports/${exportId}/status`,
+      );
+      const nested = unwrapData<unknown>(data);
+      const job = normalizeExportJob(nested) ?? normalizeExportJob(data);
+      if (job) {
+        set((state) => ({
+          exportHistory: state.exportHistory.map((item) =>
+            item.id === job.id ? { ...item, ...job } : item,
+          ),
+        }));
+      }
+      return job;
+    } catch (error) {
+      console.error("Error fetching export status =>", error);
+      return null;
+    }
+  },
+
+  downloadExport: async (exportId, fileName) => {
+    try {
+      const response = await api.get(
+        `/api/admin/exports/${exportId}/download`,
+        {
+          responseType: "blob",
+          headers: {
+            Accept:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv, application/octet-stream, */*",
+          },
+        },
+      );
+      const blob =
+        response.data instanceof Blob
+          ? response.data
+          : new Blob([response.data]);
+      if (blob.type.includes("application/json")) {
+        return false;
+      }
+      const disposition = response.headers?.["content-disposition"] as
+        | string
+        | undefined;
+      const filename = filenameFromDisposition(
+        disposition,
+        fileName || `plenti-products-export-${exportId}`,
+      );
+      downloadBlob(blob, filename, blob.type || "application/octet-stream");
+      return true;
+    } catch (error) {
+      console.error("Error downloading export =>", error);
+      return false;
+    }
+  },
+
+  deleteExport: async (exportId) => {
+    try {
+      await api.delete(`/api/admin/exports/${exportId}`);
+      set((state) => ({
+        exportHistory: state.exportHistory.filter(
+          (item) => item.id !== exportId,
+        ),
+      }));
+      return true;
+    } catch (error) {
+      console.error("Error deleting export =>", error);
+      return false;
     }
   },
 }));

@@ -137,13 +137,24 @@ export interface ChannelDelivery {
 export interface CreateTemplateRequest {
   name: string;
   type: TemplateTypes;
+  trigger?: string;
   channel: TemplateChannels;
+  channels?: string[];
   title: string;
   message: string;
+  channel_contents?: Record<string, unknown>;
+  opens_screen?: string;
+  quiet_hours_enabled?: boolean;
+  variable_definitions?: Record<string, unknown>;
   is_active?: boolean;
 }
 
-export type TemplateChannels = "in_app" | "sms" | "email" | "push";
+export type TemplateChannels =
+  | "in_app"
+  | "sms"
+  | "email"
+  | "push"
+  | "whatsapp";
 
 export type TemplateTypes =
   | "promotional"
@@ -151,50 +162,245 @@ export type TemplateTypes =
   | "alert"
   | "system";
 
-export interface NotificationTemplate extends Required<CreateTemplateRequest> {
+export interface NotificationTemplate {
   id: number;
-  key: string;
-  variables: string[];
-  variable_definitions: Record<string, any> | null;
-  usage_count: number;
-  last_used_at: string | null;
-  created_by: number;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
+  name: string;
+  type: TemplateTypes;
+  trigger?: string | null;
+  channel: TemplateChannels;
+  channels?: string[];
+  title: string;
+  message: string;
+  is_active: boolean;
+  opens_screen?: string | null;
+  quiet_hours_enabled?: boolean;
+  key?: string;
+  variables?: string[];
+  variable_definitions?: Record<string, unknown> | null;
+  usage_count?: number;
+  last_used_at?: string | null;
+  created_by?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
 }
+
+export type TemplateOptions = {
+  triggers: { value: string; label: string; category?: string }[];
+  screens: { value: string; label: string }[];
+  channels?: string[];
+  placeholders?: string[];
+  quiet_hours?: {
+    start?: string;
+    end?: string;
+    label?: string;
+  };
+  /** legacy */
+  variables?: { key: string; label: string }[];
+};
 
 export type CreateCampaignPayload = {
   name: string;
   subject: string;
   message: string;
-  channel: "push" | "email" | "sms";
-  target_audience: "all" | "active" | "inactive" | "new" | "riders";
+  channel: "push" | "email" | "sms" | "whatsapp";
+  channels?: string[];
+  target_audience: string;
+  audience_label?: string;
   notification_template_id: number;
-  custom_filters?: Record<string, any>;
-  scheduled_at?: string | Date; // ISO date string if scheduled later
+  custom_filters?: Record<string, unknown>;
+  scheduled_at?: string | Date;
+  recurrence_rule?: string | null;
+  recurrence_label?: string | null;
+  is_draft?: boolean;
+  is_repeating?: boolean;
 };
 
-export interface Campaign extends Required<CreateCampaignPayload> {
-  id: number;
-  status: string;
-  delivered_count: number;
-  template: NotificationTemplate;
-  delivery_rate: number;
-  opened_count: number;
-  open_rate: number;
-  clicked_count: number;
-  click_rate: number;
-  failed_count: number;
-  failure_rate: number;
-  created_at: Date;
+export interface CampaignAudience {
+  label?: string;
+  target_audience?: string;
+  recipients_count?: number;
 }
 
+export interface Campaign {
+  id: number;
+  name: string;
+  subject?: string;
+  message?: string;
+  channel?: string;
+  channels?: string[];
+  audience?: CampaignAudience | null;
+  target_audience?: string;
+  audience_label?: string | null;
+  notification_template_id?: number;
+  custom_filters?: Record<string, unknown>;
+  scheduled_at?: string | Date | null;
+  sent_at?: string | null;
+  when_label?: string | null;
+  recurrence_rule?: string | null;
+  recurrence_label?: string | null;
+  status: string;
+  delivered_count?: number;
+  recipients_count?: number;
+  delivered_pct?: number;
+  opened_pct?: number;
+  orders_revenue?: number | string | null;
+  template?: NotificationTemplate;
+  delivery_rate?: number;
+  opened_count?: number;
+  open_rate?: number;
+  clicked_count?: number;
+  click_rate?: number;
+  failed_count?: number;
+  failure_rate?: number;
+  created_at?: string | Date;
+  orders_attributed?: number | string | null;
+}
+
+export type CampaignKpis = {
+  sent_this_month?: {
+    month?: string;
+    messages_count?: number;
+    campaigns_count?: number;
+  };
+  delivered?: {
+    rate_pct?: number;
+    by_channel?: Record<string, number>;
+  };
+  opened_or_tapped?: {
+    rate_pct?: number;
+    previous_month?: string;
+    pts_change?: number;
+  };
+  orders_from_campaigns?: {
+    revenue?: number;
+    window_days?: number;
+  };
+  /** legacy/docs shape */
+  delivered_rate?: number;
+  open_rate?: number;
+  scheduled?: number;
+};
+
+export type AudienceEstimateRequest = {
+  audience: string;
+  conditions: { field: string; value: string | number | boolean }[];
+};
+
+export type AudienceEstimate = {
+  audience: string;
+  matched_count: number;
+  channel_reach?: {
+    push?: number;
+    sms?: number;
+    email?: number;
+    whatsapp?: number;
+  };
+  /** legacy docs shape */
+  push_reachable?: number;
+  sms_reachable?: number;
+  email_reachable?: number;
+};
+
+export type AudienceConditionOption = {
+  value: string | number | boolean;
+  label: string;
+};
+
+export type AudienceConditionDef = {
+  field: string;
+  label: string;
+  value_type?: "select" | "number" | "boolean" | string;
+  options?: AudienceConditionOption[];
+};
+
+export type AudienceOptions = {
+  audiences: { value: string; label: string }[];
+  conditions: AudienceConditionDef[];
+  /** legacy shapes */
+  categories?: { value: number | string; label: string }[];
+  teams?: { value: number | string; label: string }[];
+  cities?: string[];
+};
+
+export type AuditLogEntry = {
+  id: number | string;
+  source?: string;
+  time_label?: string | null;
+  occurred_at?: string | null;
+  title: string;
+  subtitle?: string | null;
+  sent_by?: string | null;
+  channels?: string[];
+  channel?: string;
+  channel_label?: string | null;
+  recipient?: string | null;
+  status: string;
+  status_label?: string | null;
+  sent_at?: string | null;
+  by?: string | null;
+  delivered_count?: number | null;
+  total_count?: number | null;
+  delivered_label?: string | null;
+};
+
+export type QuickSendRecipientUser = {
+  id: number;
+  name: string;
+  avatar_url?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  phone_masked?: string | null;
+  role?: string | null;
+  role_label?: string | null;
+  has_app?: boolean;
+};
+
+export type QuickSendGroup = {
+  key: string;
+  label: string;
+  count: number;
+};
+
+export type QuickSendSmsPricing = {
+  segment_length?: number;
+  cost_per_segment_ngn?: number;
+};
+
+export type QuickSendRecipientsResult = {
+  users: QuickSendRecipientUser[];
+  groups: QuickSendGroup[];
+  placeholders?: string[];
+  sms_pricing?: QuickSendSmsPricing | null;
+};
+
+export type QuickSendItem = {
+  id: number;
+  subject?: string | null;
+  title?: string | null;
+  message?: string | null;
+  recipient_label: string;
+  channels: string[];
+  recipients_count?: number;
+  status: string;
+  created_at?: string | null;
+  sent_at?: string | null;
+};
+
 export type SendNotificationPayload = {
+  send_to?: "person" | "group";
   channel: string;
-  recipient: number;
+  channels?: string[];
+  recipient?: number;
+  user_id?: number;
+  recipient_ids?: number[];
+  group_key?: string;
+  group_label?: string;
+  message_type?: string;
+  subject?: string;
   title: string;
   message: string;
+  scheduled_at?: string;
 };
 
 /** GET/PUT {{admin_url}}/notifications/settings */
