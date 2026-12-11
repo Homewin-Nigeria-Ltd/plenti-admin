@@ -2,6 +2,7 @@ import { useAccountStore } from "@/store/useAccountStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useDashboardStore } from "@/store/useDashboardStore";
 import { useFinanceStore } from "@/store/useFinanceStore";
+import { useHomeSectionsStore } from "@/store/useHomeSectionsStore";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { useMarketingStore } from "@/store/useMarketingStore";
 import { useOrderStore } from "@/store/useOrderStore";
@@ -22,6 +23,7 @@ const STORES: ResettableStore[] = [
   useAccountStore,
   useDashboardStore,
   useFinanceStore,
+  useHomeSectionsStore,
   useInventoryStore,
   useMarketingStore,
   useOrderStore,

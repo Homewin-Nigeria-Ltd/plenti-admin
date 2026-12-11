@@ -1,4 +1,8 @@
-import type { InventoryItemApi, WarehouseApi } from "@/types/InventoryTypes";
+import type {
+  InventoryItemApi,
+  RestockRecommendationItem,
+  WarehouseApi,
+} from "@/types/InventoryTypes";
 
 export type StockCellTone = "out" | "low" | "ok" | "elsewhere";
 
@@ -116,17 +120,20 @@ export function relativeTimeLabel(iso: string | null | undefined): string {
 export function transferStatusLabel(status: string): {
   label: string;
   className: string;
+  dotClass: string;
 } {
   const value = (status || "").toLowerCase();
   if (
     value === "pending" ||
     value === "waiting" ||
+    value === "waiting_for_approval" ||
     value === "requested" ||
     value.includes("await")
   ) {
     return {
       label: "Waiting for approval",
       className: "bg-[#FFFAEB] text-[#B54708]",
+      dotClass: "bg-[#F79009]",
     };
   }
   if (
@@ -137,7 +144,8 @@ export function transferStatusLabel(status: string): {
   ) {
     return {
       label: "On the road",
-      className: "bg-[#EEF4FF] text-[#3538CD]",
+      className: "bg-[#EFF4FF] text-primary",
+      dotClass: "bg-primary",
     };
   }
   if (
@@ -145,14 +153,23 @@ export function transferStatusLabel(status: string): {
     value === "complete" ||
     value === "received"
   ) {
-    return { label: "Received", className: "bg-[#ECFDF3] text-[#027A48]" };
+    return {
+      label: "Received",
+      className: "bg-[#ECFDF3] text-[#027A48]",
+      dotClass: "bg-[#12B76A]",
+    };
   }
   if (value === "rejected" || value === "cancelled" || value === "declined") {
-    return { label: "Rejected", className: "bg-[#FEF3F2] text-[#B42318]" };
+    return {
+      label: "Rejected",
+      className: "bg-[#FEF3F2] text-[#B42318]",
+      dotClass: "bg-[#F04438]",
+    };
   }
   return {
     label: status.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) || "-",
     className: "bg-[#F2F4F7] text-[#344054]",
+    dotClass: "bg-[#98A2B3]",
   };
 }
 
@@ -227,6 +244,13 @@ export function movementLabel(actionType: string): MovementTone {
       dotClass: "bg-[#6172F3]",
     };
   }
+  if (value === "transfer_in") {
+    return {
+      label: "Transfer in",
+      className: "bg-[#FFFAEB] text-[#B54708]",
+      dotClass: "bg-[#F79009]",
+    };
+  }
   if (
     value === "stock_transfer" ||
     value === "transfer_out" ||
@@ -288,3 +312,117 @@ export const REJECT_TRANSFER_REASONS = [
   "Quantities are wrong",
   "Something else",
 ] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Map GET /admin/inventory/reorder-recommendations item → UI row. */
+export function normalizeReorderRecommendation(
+  raw: unknown,
+): RestockRecommendationItem | null {
+  if (!isRecord(raw)) return null;
+  const productId = Number(raw.product_id ?? raw.id);
+  if (!Number.isFinite(productId) || productId <= 0) return null;
+
+  const warehouse = isRecord(raw.warehouse) ? raw.warehouse : null;
+  const warehouseId = Number(raw.warehouse_id ?? warehouse?.id);
+  let warehouseName: string | null = null;
+  if (typeof raw.warehouse_name === "string" && raw.warehouse_name.trim()) {
+    warehouseName = raw.warehouse_name.trim();
+  } else if (typeof warehouse?.name === "string" && warehouse.name.trim()) {
+    warehouseName = warehouse.name.trim();
+  }
+
+  const supplierObj = isRecord(raw.supplier) ? raw.supplier : null;
+  const supplierName =
+    typeof raw.supplier === "string"
+      ? raw.supplier
+      : typeof supplierObj?.name === "string"
+        ? supplierObj.name
+        : "Unknown supplier";
+  const supplierId = Number(raw.supplier_id ?? supplierObj?.id);
+
+  const qty =
+    Number(
+      raw.recommended_quantity ??
+        raw.recommended_restock_quantity ??
+        raw.suggested_qty,
+    ) || 0;
+  const unitCost = Number(raw.unit_cost ?? raw.unit_price ?? raw.price);
+  const estimatedCost = Number(raw.estimated_cost);
+  const avgDaily = Number(
+    raw.avg_daily_sales ?? raw.daily_velocity,
+  );
+  const runsOut = Number(
+    raw.runs_out_in_days ?? raw.days_until_stockout,
+  );
+  const sold30 = raw.units_sold_30_days ?? raw.units_sold_30days;
+  const urgency =
+    typeof raw.urgency === "string"
+      ? raw.urgency
+      : typeof raw.priority === "string"
+        ? raw.priority
+        : "medium";
+
+  return {
+    type: typeof raw.type === "string" ? raw.type : "recommendation",
+    product_id: productId,
+    product_name:
+      typeof raw.product_name === "string"
+        ? raw.product_name
+        : typeof raw.name === "string"
+          ? raw.name
+          : `Product #${productId}`,
+    sku: typeof raw.sku === "string" ? raw.sku : null,
+    category: typeof raw.category === "string" ? raw.category : "",
+    supplier: supplierName,
+    current_stock: Number(raw.current_stock ?? raw.stock) || 0,
+    daily_velocity: Number.isFinite(avgDaily) ? avgDaily : 0,
+    units_sold_30days:
+      sold30 == null || sold30 === ""
+        ? ""
+        : String(sold30),
+    days_until_stockout: Number.isFinite(runsOut) ? runsOut : 0,
+    predicted_stockout_date:
+      typeof raw.predicted_stockout_date === "string"
+        ? raw.predicted_stockout_date
+        : "",
+    recommended_restock_quantity: qty,
+    already_requested: Number(raw.already_requested) || 0,
+    priority: urgency,
+    potential_revenue_loss: Number(raw.potential_revenue_loss) || 0,
+    estimated_cost: Number.isFinite(estimatedCost) ? estimatedCost : null,
+    reason: typeof raw.reason === "string" ? raw.reason : "",
+    status: typeof raw.status === "string" ? raw.status : null,
+    urgency: typeof raw.urgency === "string" ? raw.urgency : null,
+    reorder_point:
+      raw.reorder_point == null ? null : Number(raw.reorder_point),
+    warehouse_id:
+      Number.isFinite(warehouseId) && warehouseId > 0 ? warehouseId : null,
+    warehouse_name: warehouseName,
+    supplier_id:
+      Number.isFinite(supplierId) && supplierId > 0 ? supplierId : null,
+    unit_price: Number.isFinite(unitCost) ? unitCost : null,
+    supplier_contact:
+      typeof raw.supplier_contact === "string"
+        ? raw.supplier_contact
+        : typeof supplierObj?.contact_name === "string"
+          ? supplierObj.contact_name
+          : typeof supplierObj?.contact === "string"
+            ? supplierObj.contact
+            : null,
+    supplier_phone:
+      typeof raw.supplier_phone === "string"
+        ? raw.supplier_phone
+        : typeof supplierObj?.phone === "string"
+          ? supplierObj.phone
+          : null,
+    supplier_lead_days: Number(
+      raw.supplier_lead_days ??
+        raw.lead_days ??
+        supplierObj?.delivery_days,
+    ) || null,
+    image_url: typeof raw.image_url === "string" ? raw.image_url : null,
+  };
+}
