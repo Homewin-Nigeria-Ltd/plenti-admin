@@ -13,10 +13,18 @@ export const INVENTORY_API = {
   adjustStock: "/api/admin/inventory",
   transfer: "/api/admin/inventory/transfer",
   transfers: "/api/admin/inventory/transfers",
+  stockTransfers: "/api/admin/inventory/stock-transfers",
   transferRequests: "/api/admin/inventory/transfer-requests",
   auditLog: "/api/admin/inventory/audit-log",
+  auditLogSummary: "/api/admin/inventory/audit-log/summary",
   lowStockAlerts: "/api/admin/inventory/low-stock-alerts",
-  restockRecommendations: "/api/admin/restock-recommendations",
+  outOfStock: "/api/admin/inventory/out-of-stock",
+  stockAlerts: "/api/admin/inventory/alerts",
+  alertSettings: "/api/admin/inventory/alert-settings",
+  /** @deprecated Prefer reorderRecommendations */
+  restockRecommendations: "/api/admin/inventory/reorder-recommendations",
+  reorderRecommendations: "/api/admin/inventory/reorder-recommendations",
+  reorderRequests: "/api/admin/inventory/reorder-requests",
   suppliers: "/api/admin/inventory/suppliers",
   stockByWarehouse: "/api/admin/inventory/stock-by-warehouse",
   newStock: "/api/admin/inventory/new-stock",
@@ -26,12 +34,28 @@ export function inventorySupplierPath(id: string | number): string {
   return `/api/admin/inventory/suppliers/${id}`;
 }
 
+export function inventoryReorderRequestPath(id: string | number): string {
+  return `/api/admin/inventory/reorder-requests/${id}`;
+}
+
+export function inventoryReorderRequestStatusPath(id: string | number): string {
+  return `/api/admin/inventory/reorder-requests/${id}/status`;
+}
+
+export function inventoryStockTransferPath(transferId: number | string): string {
+  return `/api/admin/inventory/stock-transfers/${transferId}`;
+}
+
 export function inventoryTransferApprovePath(transferId: number | string): string {
   return `/api/admin/inventory/transfer/${transferId}/approve`;
 }
 
 export function inventoryTransferRejectPath(transferId: number | string): string {
   return `/api/admin/inventory/transfer/${transferId}/reject`;
+}
+
+export function inventoryTransferReceivePath(transferId: number | string): string {
+  return `/api/admin/inventory/transfer/${transferId}/receive`;
 }
 
 export const mockWarehouses: Warehouse[] = [

@@ -158,18 +158,6 @@ export default function InventoryStockView() {
                 </span>
               ) : null}
             </FilterChip>
-            <FilterChip
-              active={stockFilter === "elsewhere"}
-              tone="elsewhere"
-              onClick={() =>
-                void fetchStockByWarehouse({
-                  page: 1,
-                  stock_status: "elsewhere",
-                })
-              }
-            >
-              Get somewhere
-            </FilterChip>
           </div>
         </div>
 
@@ -324,7 +312,7 @@ function FilterChip({
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
-  tone?: "low" | "out" | "elsewhere";
+  tone?: "low" | "out";
 }) {
   return (
     <button
@@ -333,14 +321,12 @@ function FilterChip({
       className={cn(
         "rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap",
         active
-          ? "bg-[#101828] text-white"
+          ? "bg-primary text-white"
           : tone === "low"
             ? "text-[#B54708] hover:bg-[#FFFAEB]"
             : tone === "out"
               ? "text-[#B42318] hover:bg-[#FEF3F2]"
-              : tone === "elsewhere"
-                ? "text-[#0E9384] hover:bg-[#F0FDFA]"
-                : "text-[#667085] hover:bg-[#F2F4F7]",
+              : "text-[#667085] hover:bg-[#F2F4F7]",
       )}
     >
       {children}

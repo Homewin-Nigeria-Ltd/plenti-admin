@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRightLeft, Plus } from "lucide-react";
 import api from "@/lib/api";
 import { INVENTORY_API } from "@/data/inventory";
-import type { LowStockAlertsResponse } from "@/types/InventoryTypes";
+import type { StockAlertsResponse } from "@/types/InventoryTypes";
 import { useTransfersStore } from "@/store/useTransfersStore";
 import { InventoryTabNav } from "./InventoryTabNav";
 import { NewStockTransferModal } from "./NewStockTransferModal";
@@ -41,7 +41,12 @@ export function InventoryLayoutClient() {
 
   const hideChrome = pathname.includes("/inventory/warehouse");
   const isSuppliers = pathname.startsWith("/inventory/suppliers");
-  const isStockTab = pathname === "/inventory";
+  const showWarehouseStrip =
+    !isSuppliers &&
+    (pathname === "/inventory" ||
+      pathname.startsWith("/inventory/stock-transfer") ||
+      pathname.startsWith("/inventory/audit-log") ||
+      pathname.startsWith("/inventory/reorder-recommendations"));
   const setCreateOpen = useSuppliersStore((s) => s.setCreateOpen);
 
   React.useEffect(() => {
@@ -61,13 +66,14 @@ export function InventoryLayoutClient() {
 
   React.useEffect(() => {
     api
-      .get<LowStockAlertsResponse>(INVENTORY_API.lowStockAlerts)
-      .then(({ data }) => {
-        if (data?.status === "success" && data?.data?.count != null) {
-          setStockAlertsCount(data.data.count);
-        }
+      .get<StockAlertsResponse>(INVENTORY_API.stockAlerts, {
+        params: { page: 1, per_page: 1 },
       })
-      .catch(() => setStockAlertsCount(3));
+      .then(({ data }) => {
+        const count = data?.data?.counts?.all;
+        if (typeof count === "number") setStockAlertsCount(count);
+      })
+      .catch(() => setStockAlertsCount(null));
   }, []);
 
   const warehouseColumns =
@@ -130,7 +136,7 @@ export function InventoryLayoutClient() {
         </div>
       </div>
 
-      {isStockTab ? (
+      {showWarehouseStrip ? (
         <div className="-mx-1 overflow-x-auto">
           <div className="flex min-w-max items-center gap-1 px-1">
             <WarehouseChip

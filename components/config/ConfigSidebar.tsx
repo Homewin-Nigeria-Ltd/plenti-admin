@@ -6,6 +6,7 @@ import {
   Bell,
   CalendarClock,
   Database,
+  Home,
   LayoutGrid,
   Link2,
   MessageSquare,
@@ -58,6 +59,11 @@ const CONFIG_NAV = [
     href: "/configuration/categories",
     label: "Categories",
     icon: LayoutGrid,
+  },
+  {
+    href: "/configuration/home-sections",
+    label: "Home Sections",
+    icon: Home,
   },
   {
     href: "/configuration/pay-later",
