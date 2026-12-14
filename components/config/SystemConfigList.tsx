@@ -43,6 +43,13 @@ const configItems: ConfigItem[] = [
     icon: "/icons/receipt-disscount.png",
     href: "/configuration/commissions-structure",
   },
+  {
+    id: "home-sections",
+    title: "Home Sections",
+    description: "Manage product groups shown on the customer home page",
+    icon: "/icons/grid-nine.png",
+    href: "/configuration/home-sections",
+  },
   // {
   //   id: "integration",
   //   title: "Integration Setting",
