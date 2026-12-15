@@ -69,7 +69,8 @@ async function handleRequest(
     const isMultipart = (request.headers.get("content-type") ?? "").includes(
       "multipart/form-data",
     );
-    const isExport = path.endsWith("/export");
+    const isExport =
+      path.endsWith("/export") || path.endsWith("/download");
 
     let response: Response;
 
