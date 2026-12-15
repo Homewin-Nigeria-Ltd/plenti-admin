@@ -117,10 +117,13 @@ export default function ProductCard({
           {product.name}
         </h3>
         <div className="flex items-end justify-between gap-2 pt-1">
-          <p className="text-[15px] font-semibold text-[#101828]">
+          <p className="shrink-0 text-[15px] font-semibold text-[#101828]">
             {formatCurrency(product.price)}
           </p>
-          <p className={`text-[12px] font-medium ${stockToneClass(stock.tone)}`}>
+          <p
+            title={stock.tooltip ?? stock.text}
+            className={`min-w-0 truncate text-right text-[12px] font-medium ${stockToneClass(stock.tone)}`}
+          >
             {stock.text}
           </p>
         </div>

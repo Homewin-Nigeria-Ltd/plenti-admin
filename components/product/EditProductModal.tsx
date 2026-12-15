@@ -27,7 +27,7 @@ import {
 import type { UpdateProductRequest } from "@/types/ProductTypes";
 import { productSku, productUpdatedLabel } from "./productManagementView";
 
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 6;
 function productImageUrls(product: Product): string[] {
   const fromImages = (product.images ?? []).filter(
     (url): url is string =>
@@ -413,7 +413,7 @@ export function EditProductModal({
                   const remaining =
                     MAX_PHOTOS - existingImageUrls.length - selectedFiles.length;
                   if (remaining <= 0) {
-                    toast.error("You can upload up to 8 photos");
+                    toast.error(`You can upload up to ${MAX_PHOTOS} photos`);
                     return;
                   }
                   enqueue(

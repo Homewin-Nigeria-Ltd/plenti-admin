@@ -1,6 +1,7 @@
 import api from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/constant";
-import { INVENTORY_API } from "@/data/inventory";
+import { INVENTORY_API, warehousePath } from "@/data/inventory";
+import { toastApiError } from "@/lib/apiError";
 import type {
   InventoryItemApi,
   InventoryListResponse,
@@ -51,6 +52,10 @@ export type InventoryStoreState = InventoryState & {
   setSelectedWarehouseId: (id: string) => void;
   newTransferOpen: boolean;
   setNewTransferOpen: (open: boolean) => void;
+  warehouseCreateOpen: boolean;
+  setWarehouseCreateOpen: (open: boolean) => void;
+  deletingWarehouse: boolean;
+  deleteWarehouse: (id: number) => Promise<boolean>;
   fetchStockByWarehouse: (params?: {
     page?: number;
     stock_status?: StockByWarehouseFilter;
@@ -199,6 +204,35 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   setSelectedWarehouseId: (id) => set({ selectedWarehouseId: id }),
   newTransferOpen: false,
   setNewTransferOpen: (open) => set({ newTransferOpen: open }),
+  warehouseCreateOpen: false,
+  setWarehouseCreateOpen: (open) => set({ warehouseCreateOpen: open }),
+  deletingWarehouse: false,
+
+  deleteWarehouse: async (id) => {
+    set({ deletingWarehouse: true });
+    try {
+      const { data } = await api.delete<{ status?: string; message?: string }>(
+        warehousePath(id),
+      );
+      if (data?.status && data.status !== "success") {
+        toastApiError(data, "Failed to delete warehouse");
+        return false;
+      }
+      set((state) => ({
+        warehouses: state.warehouses.filter((w) => Number(w.id) !== Number(id)),
+        selectedWarehouseId:
+          state.selectedWarehouseId === String(id)
+            ? "all"
+            : state.selectedWarehouseId,
+      }));
+      return true;
+    } catch (error) {
+      toastApiError(error, "Failed to delete warehouse");
+      return false;
+    } finally {
+      set({ deletingWarehouse: false });
+    }
+  },
 
   fetchInventory: async (params) => {
     const page = params?.page ?? 1;

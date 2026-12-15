@@ -27,15 +27,20 @@ import {
 } from "@/components/ui/command";
 import { Check, ChevronsUpDown, ExternalLink, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { INVENTORY_API } from "@/data/inventory";
-import type { CreateWarehouseRequest } from "@/types/InventoryTypes";
+import { INVENTORY_API, warehousePath } from "@/data/inventory";
+import type {
+  CreateWarehouseRequest,
+  WarehouseApi,
+} from "@/types/InventoryTypes";
 import api from "@/lib/api";
+import { toastApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 
 type AddWarehouseModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  warehouse?: WarehouseApi | null;
   onSuccess?: () => void;
 };
 
@@ -55,8 +60,10 @@ function parseCoordinate(raw: string): number | undefined {
 export function AddWarehouseModal({
   isOpen,
   onClose,
+  warehouse = null,
   onSuccess,
 }: AddWarehouseModalProps) {
+  const isEditing = warehouse != null;
   const account = useAccountStore((state) => state.account);
   const isAdminUser = (account?.role ?? "").toLowerCase() === "admin";
   const [name, setName] = React.useState("");
@@ -65,21 +72,50 @@ export function AddWarehouseModal({
   const [latInput, setLatInput] = React.useState("");
   const [lngInput, setLngInput] = React.useState("");
   const [isPrimary, setIsPrimary] = React.useState(false);
+  const [isActive, setIsActive] = React.useState(true);
   const [description, setDescription] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [managerOptions, setManagerOptions] = React.useState<ManagerOption[]>([]);
+  const [managerOptions, setManagerOptions] = React.useState<ManagerOption[]>(
+    [],
+  );
   const [loadingManagers, setLoadingManagers] = React.useState(false);
   const [openManager, setOpenManager] = React.useState(false);
 
-  const getApiErrorMessage = (err: unknown): string | null => {
-    if (typeof err !== "object" || err === null) return null;
-    const response = (err as { response?: unknown }).response;
-    if (typeof response !== "object" || response === null) return null;
-    const data = (response as { data?: unknown }).data;
-    if (typeof data !== "object" || data === null) return null;
-    const message = (data as { message?: unknown }).message;
-    return typeof message === "string" ? message : null;
-  };
+  React.useEffect(() => {
+    if (!isOpen) return;
+    if (warehouse) {
+      setName(warehouse.name ?? "");
+      const existingManagerId =
+        warehouse.manager_user_id ?? warehouse.manager_user?.id ?? null;
+      setManagerUserId(
+        existingManagerId != null ? String(existingManagerId) : "",
+      );
+      setAddress(warehouse.address ?? warehouse.location ?? "");
+      setLatInput(
+        warehouse.lat != null && Number.isFinite(Number(warehouse.lat))
+          ? String(warehouse.lat)
+          : "",
+      );
+      setLngInput(
+        warehouse.lng != null && Number.isFinite(Number(warehouse.lng))
+          ? String(warehouse.lng)
+          : "",
+      );
+      setIsPrimary(Boolean(warehouse.is_primary));
+      setIsActive(warehouse.is_active !== false);
+      setDescription(warehouse.description ?? "");
+    } else {
+      setName("");
+      setManagerUserId("");
+      setAddress("");
+      setLatInput("");
+      setLngInput("");
+      setIsPrimary(false);
+      setIsActive(true);
+      setDescription("");
+    }
+    setOpenManager(false);
+  }, [isOpen, warehouse]);
 
   React.useEffect(() => {
     if (!isOpen || !isAdminUser) return;
@@ -108,19 +144,22 @@ export function AddWarehouseModal({
           .map((entry): ManagerOption | null => {
             if (typeof entry === "string") return null;
             const id = Number(entry?.id);
-            const name = (entry?.name ?? entry?.full_name ?? "").trim();
+            const mgrName = (entry?.name ?? entry?.full_name ?? "").trim();
             const displayName =
               (entry?.display_name ?? "").trim() ||
-              (entry?.manager_code ? `${name} (${String(entry.manager_code).trim()})` : name);
-            if (!Number.isFinite(id) || id <= 0 || !name) return null;
-            return { id, name, displayName };
+              (entry?.manager_code
+                ? `${mgrName} (${String(entry.manager_code).trim()})`
+                : mgrName);
+            if (!Number.isFinite(id) || id <= 0 || !mgrName) return null;
+            return { id, name: mgrName, displayName };
           })
           .filter((entry): entry is ManagerOption => entry !== null);
-        const unique = Array.from(new Map(managers.map((m) => [m.id, m])).values());
+        const unique = Array.from(
+          new Map(managers.map((m) => [m.id, m])).values(),
+        );
         setManagerOptions(unique);
-      } catch (error) {
+      } catch {
         if (cancelled) return;
-        console.error("Error fetching warehouse managers =>", error);
         setManagerOptions([]);
       } finally {
         if (cancelled) return;
@@ -160,43 +199,56 @@ export function AddWarehouseModal({
 
       const resolvedManagerUserId = managerUserId.trim()
         ? Number(managerUserId)
-        : (!isAdminUser && account?.id ? Number(account.id) : undefined);
+        : !isAdminUser && account?.id
+          ? Number(account.id)
+          : undefined;
 
       const trimmedAddress = address.trim();
-      const payload: CreateWarehouseRequest = {
+      const payload: CreateWarehouseRequest & { is_active?: boolean } = {
         name: name.trim(),
         address: trimmedAddress,
         location: trimmedAddress,
         description: description.trim(),
         is_primary: isPrimary,
+        ...(isEditing ? { is_active: isActive } : {}),
         ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
-        ...(typeof resolvedManagerUserId === "number" && Number.isFinite(resolvedManagerUserId)
+        ...(typeof resolvedManagerUserId === "number" &&
+        Number.isFinite(resolvedManagerUserId)
           ? { manager_user_id: resolvedManagerUserId }
           : {}),
       };
 
-      const { data } = await api.post<{
-        status?: string;
-        message?: string;
-      }>(INVENTORY_API.createWarehouse, payload);
+      const { data } = isEditing
+        ? await api.put<{ status?: string; message?: string }>(
+            warehousePath(warehouse.id),
+            payload,
+          )
+        : await api.post<{ status?: string; message?: string }>(
+            INVENTORY_API.createWarehouse,
+            payload,
+          );
 
-      if (data?.status === "success") {
-        toast.success("Warehouse created successfully");
-        setName("");
-        setManagerUserId("");
-        setAddress("");
-        setLatInput("");
-        setLngInput("");
-        setIsPrimary(false);
-        setDescription("");
+      if (data?.status === "success" || !data?.status) {
+        toast.success(
+          isEditing
+            ? "Warehouse updated successfully"
+            : "Warehouse created successfully",
+        );
         onClose();
         onSuccess?.();
       } else {
-        toast.error(data?.message || "Failed to create warehouse");
+        toastApiError(
+          data,
+          isEditing
+            ? "Failed to update warehouse"
+            : "Failed to create warehouse",
+        );
       }
     } catch (error) {
-      console.error("Error creating warehouse =>", error);
-      toast.error(getApiErrorMessage(error) ?? "Failed to create warehouse");
+      toastApiError(
+        error,
+        isEditing ? "Failed to update warehouse" : "Failed to create warehouse",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -208,34 +260,42 @@ export function AddWarehouseModal({
     }
   };
 
+  const selectedManagerLabel =
+    managerOptions.find((m) => String(m.id) === managerUserId)?.displayName ||
+    (warehouse && managerUserId
+      ? warehouse.manager_user?.name || warehouse.manager || ""
+      : "");
+
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent
-        className="max-h-[90vh] flex flex-col p-0 w-[95vw] max-w-139.25 sm:w-139.25 sm:max-w-139.25"
+        className="flex max-h-[90vh] w-[95vw] max-w-139.25 flex-col p-0 sm:w-139.25 sm:max-w-139.25"
         showCloseButton={false}
       >
-        <DialogHeader className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 border-b border-neutral-100 relative">
-          <DialogTitle className="text-xl sm:text-2xl font-semibold">
-            Add Warehouse
+        <DialogHeader className="relative border-b border-neutral-100 px-4 pt-4 pb-4 sm:px-6 sm:pt-6">
+          <DialogTitle className="text-xl font-semibold sm:text-2xl">
+            {isEditing ? "Edit Warehouse" : "Add Warehouse"}
           </DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm text-neutral-500">
-            Create a new warehouse location
+          <DialogDescription className="text-xs text-neutral-500 sm:text-sm">
+            {isEditing
+              ? "Update warehouse details and coordinates"
+              : "Create a new warehouse location"}
           </DialogDescription>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close dialog"
             disabled={isSubmitting}
-            className="absolute top-4 sm:top-6 right-4 sm:right-6 flex items-center justify-center size-7.5 bg-[#E8EEFF] rounded-full disabled:opacity-50"
+            className="absolute top-4 right-4 flex size-7.5 items-center justify-center rounded-full bg-[#E8EEFF] text-primary disabled:opacity-50 sm:top-6 sm:right-6"
           >
-            <X color="#0B1E66" size={20} cursor="pointer" />
+            <X className="size-5 cursor-pointer" />
           </button>
         </DialogHeader>
 
         <form
           id="add-warehouse-form"
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 sm:space-y-6"
+          className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:space-y-6 sm:px-6"
         >
           <div className="space-y-2">
             <Label htmlFor="warehouse-name">Warehouse Name</Label>
@@ -253,7 +313,7 @@ export function AddWarehouseModal({
           {isAdminUser && (
             <div className="space-y-2">
               <Label htmlFor="manager">Manager</Label>
-              <Popover open={openManager} onOpenChange={setOpenManager}>
+              <Popover modal open={openManager} onOpenChange={setOpenManager}>
                 <PopoverTrigger asChild>
                   <Button
                     id="manager"
@@ -269,14 +329,19 @@ export function AddWarehouseModal({
                   >
                     {loadingManagers
                       ? "Loading managers..."
-                      : managerOptions.find((m) => String(m.id) === managerUserId)?.displayName ||
-                        "Select manager"}
+                      : selectedManagerLabel || "Select manager"}
                     <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+                <PopoverContent
+                  className="pointer-events-auto w-(--radix-popover-trigger-width) p-0"
+                  align="start"
+                >
                   <Command>
-                    <CommandInput placeholder="Search manager..." className="h-9" />
+                    <CommandInput
+                      placeholder="Search manager..."
+                      className="h-9"
+                    />
                     <CommandList>
                       <CommandEmpty>No manager found.</CommandEmpty>
                       <CommandGroup>
@@ -293,7 +358,9 @@ export function AddWarehouseModal({
                             <Check
                               className={cn(
                                 "ml-auto size-4",
-                                managerUserId === String(option.id) ? "opacity-100" : "opacity-0",
+                                managerUserId === String(option.id)
+                                  ? "opacity-100"
+                                  : "opacity-0",
                               )}
                             />
                           </CommandItem>
@@ -319,23 +386,23 @@ export function AddWarehouseModal({
             />
           </div>
 
-          <div className="rounded-lg border border-[#E8EEFF] bg-[#F9FAFF] px-3 py-2.5 text-xs text-[#667085] leading-relaxed">
+          <div className="rounded-lg border border-[#E8EEFF] bg-[#F9FAFF] px-3 py-2.5 text-xs leading-relaxed text-[#667085]">
             <span className="font-medium text-[#101928]">Coordinates tip:</span>{" "}
             Search your address on{" "}
             <a
               href="https://www.google.com/maps"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[#0B1E66] underline underline-offset-2 hover:text-[#0B1E66]/90"
+              className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-2 hover:text-primary/90"
             >
               Google Maps
               <ExternalLink className="size-3 shrink-0" aria-hidden />
             </a>
-            , then right-click the place marker and copy latitude / longitude into the
-            fields below.
+            , then right-click the place marker and copy latitude / longitude
+            into the fields below.
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="warehouse-lat">Latitude</Label>
               <Input
@@ -365,13 +432,16 @@ export function AddWarehouseModal({
               />
             </div>
           </div>
-          <p className="text-xs text-neutral-500 -mt-2">
+          <p className="-mt-2 text-xs text-neutral-500">
             Optional. Leave both empty if coordinates are not set yet.
           </p>
 
           <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5">
             <div className="space-y-0.5">
-              <Label htmlFor="warehouse-primary" className="text-sm font-medium">
+              <Label
+                htmlFor="warehouse-primary"
+                className="text-sm font-medium"
+              >
                 Primary warehouse
               </Label>
               <p className="text-xs text-neutral-500">
@@ -386,6 +456,28 @@ export function AddWarehouseModal({
             />
           </div>
 
+          {isEditing && (
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="warehouse-active"
+                  className="text-sm font-medium"
+                >
+                  Active status
+                </Label>
+                <p className="text-xs text-neutral-500">
+                  Inactive warehouses are hidden from fulfillment assignments.
+                </p>
+              </div>
+              <Switch
+                id="warehouse-active"
+                checked={isActive}
+                onCheckedChange={setIsActive}
+                disabled={isSubmitting}
+              />
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="description">Description</Label>
             <textarea
@@ -393,8 +485,8 @@ export function AddWarehouseModal({
               placeholder="Main distribution center"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="form-control w-full min-h-25 resize-none"
-              required
+              className="form-control min-h-25 w-full resize-none"
+              required={!isEditing}
               disabled={isSubmitting}
             />
           </div>
@@ -412,13 +504,15 @@ export function AddWarehouseModal({
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 bg-[#0B1E66] hover:bg-[#0B1E66]"
+              className="flex-1 bg-primary text-white hover:bg-primary/90"
             >
               {isSubmitting ? (
                 <span className="flex items-center gap-2">
                   <Loader2 className="size-4 animate-spin" />
-                  Creating...
+                  {isEditing ? "Saving..." : "Creating..."}
                 </span>
+              ) : isEditing ? (
+                "Save Changes"
               ) : (
                 "Create Warehouse"
               )}

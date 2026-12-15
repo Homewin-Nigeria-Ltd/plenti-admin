@@ -344,7 +344,7 @@ export type OrderAssignment = {
   plenti_delivery_id: number;
   order_id?: number;
   order_number: string;
-  warehouse_id?: number;
+  warehouse_id?: number | null;
   warehouse_name?: string | null;
   delivery_status?: string;
   is_broadcast?: boolean;

@@ -15,6 +15,13 @@ import { useDashboardStore } from "@/store/useDashboardStore";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { useOrderStore } from "@/store/useOrderStore";
 import { useRiderStore } from "@/store/useRiderStore";
+import api from "@/lib/api";
+import { RIDERS_API } from "@/data/riders";
+import type {
+  OrderAssignment,
+  OrderAssignmentsResponse,
+  RiderSummary,
+} from "@/types/RiderTypes";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -32,10 +39,8 @@ export default function MainDashboard() {
     loadingBestSellingCategories,
     fetchBestSellingCategories,
   } = useDashboardStore();
-  const fetchOrders = useOrderStore((state) => state.fetchOrders);
   const fetchIncomingOrders = useOrderStore((state) => state.fetchIncomingOrders);
   const fetchOrderStats = useOrderStore((state) => state.fetchOrderStats);
-  const orders = useOrderStore((state) => state.orders);
   const incomingOrdersList = useOrderStore((state) => state.incomingOrders);
   const incomingTotal = useOrderStore((state) => state.incomingTotal);
   const orderStats = useOrderStore((state) => state.orderStats);
@@ -50,12 +55,16 @@ export default function MainDashboard() {
   const ridersTotal = useRiderStore((state) => state.totalItems);
 
   const [warehouseId, setWarehouseId] = React.useState("all");
+  const [riderAssignments, setRiderAssignments] = React.useState<OrderAssignment[]>([]);
+  const [riderSummary, setRiderSummary] = React.useState<RiderSummary | null>(null);
+  const [broadcastRadius, setBroadcastRadius] = React.useState<number | undefined>(
+    undefined,
+  );
 
   React.useEffect(() => {
     fetchDashboardOverview();
     fetchTopProducts("month");
     fetchBestSellingCategories("month");
-    fetchOrders({ page: 1 });
     fetchIncomingOrders({ page: 1, per_page: 4 });
     fetchOrderStats();
     fetchWarehouses({ per_page: 100 });
@@ -65,13 +74,33 @@ export default function MainDashboard() {
     fetchDashboardOverview,
     fetchTopProducts,
     fetchBestSellingCategories,
-    fetchOrders,
     fetchIncomingOrders,
     fetchOrderStats,
     fetchWarehouses,
     fetchInventoryStatistics,
     fetchRiders,
   ]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const params: { per_page: number; warehouse_id?: number } = { per_page: 4 };
+    if (warehouseId !== "all" && Number.isFinite(Number(warehouseId))) {
+      params.warehouse_id = Number(warehouseId);
+    }
+    api
+      .get<OrderAssignmentsResponse>(RIDERS_API.assignments, { params })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setRiderAssignments(data?.data?.items ?? []);
+        setRiderSummary(data?.data?.summary ?? null);
+        setBroadcastRadius(data?.data?.broadcast_rules?.radius_meters);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId]);
 
   const incomingOrders = React.useMemo(() => {
     return incomingOrdersList.slice(0, 4);
@@ -83,28 +112,16 @@ export default function MainDashboard() {
     orderStats?.pending_orders ??
     incomingOrders.length;
 
-  const outToRiders = React.useMemo(() => {
-    return orders
-      .filter((order) => {
-        const status = `${order.status} ${order.display_status || ""}`.toLowerCase();
-        return (
-          Boolean(order.rider_id || order.rider || order.plenti_delivery) ||
-          status.includes("ship") ||
-          status.includes("deliver") ||
-          status.includes("transit")
-        );
-      })
-      .slice(0, 4);
-  }, [orders]);
-
-  const ridersFree = riders.filter((rider) => {
-    const status = `${rider.rider_status || ""} ${rider.status || ""}`.toLowerCase();
-    return (
-      !status.includes("offline") &&
-      !status.includes("busy") &&
-      !status.includes("suspend")
-    );
-  }).length;
+  const ridersFree =
+    riderSummary?.free ??
+    riders.filter((rider) => {
+      const status = `${rider.rider_status || ""} ${rider.status || ""}`.toLowerCase();
+      return (
+        !status.includes("offline") &&
+        !status.includes("busy") &&
+        !status.includes("suspend")
+      );
+    }).length;
 
   const products =
     topProducts && topProducts.length > 0
@@ -151,7 +168,7 @@ export default function MainDashboard() {
       <DashboardQuickStats
         overview={overview}
         ridersFree={ridersFree}
-        ridersTotal={ridersTotal || riders.length}
+        ridersTotal={riderSummary?.total ?? (ridersTotal || riders.length)}
       />
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4">
         <DashboardIncomingOrders
@@ -159,7 +176,11 @@ export default function MainDashboard() {
           warehouses={warehouses}
           waitingCount={waitingCount}
         />
-        <DashboardOutToRiders orders={outToRiders} riders={riders} />
+        <DashboardOutToRiders
+          assignments={riderAssignments}
+          summary={riderSummary}
+          radiusMeters={broadcastRadius}
+        />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4">
         <DashboardRevenueTrend overview={overview} />

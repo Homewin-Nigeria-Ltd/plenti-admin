@@ -190,6 +190,8 @@ export type Order = {
     id?: number;
     rider_id?: number | null;
     rider_name?: string | null;
+    status?: string | null;
+    pickup_code?: string | null;
   } | null;
   can_broadcast_to_riders?: boolean;
   can_assign_rider?: boolean;
@@ -359,6 +361,34 @@ export type OrderStatistics = {
   average_order_value?: string;
   period?: string;
   start_date?: string;
+};
+
+export type OrderRiderLocationPoint = {
+  name?: string | null;
+  lat: number | null;
+  lng: number | null;
+  updated_at?: string | null;
+};
+
+export type OrderCustomerLocationPoint = {
+  lat: number | null;
+  lng: number | null;
+  address?: string | null;
+};
+
+export type OrderRiderLocationData = {
+  delivery_status?: string | null;
+  rider: OrderRiderLocationPoint | null;
+  customer: OrderCustomerLocationPoint | null;
+  distance_km: number | null;
+  eta_minutes: number | null;
+};
+
+export type OrderRiderLocationResponse = {
+  status?: string;
+  code?: number;
+  message?: string;
+  data?: OrderRiderLocationData | null;
 };
 
 export type OrderStat = {

@@ -4,10 +4,20 @@ import * as React from "react";
 import { useMarketingStore } from "@/store/useMarketingStore";
 import type { Faq } from "@/types/MarketingTypes";
 import { cn } from "@/lib/utils";
-import { Check, Info, Pencil } from "lucide-react";
+import { Check, Info, Loader2, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { EditFaqModal } from "./EditFaqModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { relativeUpdated } from "./marketingView";
 
 export default function FaqContent({
@@ -21,12 +31,24 @@ export default function FaqContent({
     loadingFaqs,
     fetchFaqs,
     createFaqSection,
+    deleteFaq,
+    deletingFaq,
   } = useMarketingStore();
   const [sectionId, setSectionId] = React.useState<number | null>(null);
   const [openId, setOpenId] = React.useState<number | null>(null);
   const [editFaq, setEditFaq] = React.useState<Faq | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<Faq | null>(null);
   const [newSection, setNewSection] = React.useState("");
   const [addingSection, setAddingSection] = React.useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const ok = await deleteFaq(deleteTarget.id);
+    if (ok) {
+      toast.success("FAQ deleted");
+      setDeleteTarget(null);
+    }
+  };
 
   React.useEffect(() => {
     void fetchFaqs();
@@ -177,6 +199,14 @@ export default function FaqContent({
                     >
                       <Pencil className="size-4" />
                     </button>
+                    <button
+                      type="button"
+                      className="rounded-md p-1 text-[#98A2B3] hover:bg-[#FEF3F2] hover:text-[#D92D20]"
+                      onClick={() => setDeleteTarget(faq)}
+                      aria-label="Delete question"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
                   </div>
                   {open ? (
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#98A2B3]">
@@ -211,6 +241,50 @@ export default function FaqContent({
         faq={editFaq}
         onClose={() => setEditFaq(null)}
       />
+
+      <AlertDialog
+        open={deleteTarget != null}
+        onOpenChange={(open) => {
+          if (!open && !deletingFaq) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-center text-[18px] text-primary">
+              Delete this FAQ?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-center text-sm text-[#667085]">
+              {deleteTarget?.question
+                ? `"${deleteTarget.question}" will be permanently removed.`
+                : "This question will be permanently removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
+            <AlertDialogCancel
+              disabled={deletingFaq}
+              className="h-11 rounded-[8px] border border-primary bg-transparent text-primary hover:bg-gray-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingFaq}
+              className="h-11 rounded-[8px]"
+              onClick={handleConfirmDelete}
+            >
+              {deletingFaq ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting…
+                </span>
+              ) : (
+                "Delete FAQ"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

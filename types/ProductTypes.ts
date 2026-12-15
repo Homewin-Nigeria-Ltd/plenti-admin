@@ -240,6 +240,15 @@ export type AdminProductsResponse = {
       seller?: string | { name?: string | null } | null;
       warehouse?: { name?: string | null } | null;
       warehouse_name?: string | null;
+      stock_by_warehouse?: Array<{
+        warehouse_id?: number | null;
+        id?: number | null;
+        warehouse_name?: string | null;
+        name?: string | null;
+        quantity?: number | string | null;
+        units?: number | string | null;
+        stock?: number | string | null;
+      }> | null;
       updated_at?: string | null;
       slug?: string | null;
       description: string | null;

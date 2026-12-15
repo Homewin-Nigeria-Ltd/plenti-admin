@@ -18,26 +18,226 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ChevronRight, Plus, Search, Warehouse, X } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Check,
+  ChevronRight,
+  ChevronsUpDown,
+  Loader2,
+  Plus,
+  Search,
+  Warehouse,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useProductStore } from "@/store/useProductStore";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { useAccountStore } from "@/store/useAccountStore";
 import api from "@/lib/api";
 import { INVENTORY_API } from "@/data/inventory";
+import type { AdminProductsResponse } from "@/types/ProductTypes";
 import { cn } from "@/lib/utils";
 import { localNgPhone, naira } from "./inventoryView";
 import { useSuppliersStore } from "@/store/useSuppliersStore";
 import { SupplierFormModal } from "./SupplierFormModal";
+import { toastApiError } from "@/lib/apiError";
 
-function getApiErrorMessage(err: unknown): string | null {
-  if (typeof err !== "object" || err === null) return null;
-  const response = (err as { response?: unknown }).response;
-  if (typeof response !== "object" || response === null) return null;
-  const data = (response as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return null;
-  const message = (data as { message?: unknown }).message;
-  return typeof message === "string" ? message : null;
+type StockProductOption = {
+  id: number | string;
+  name: string;
+  sku?: string | null;
+  category?: string | number | null;
+  description?: string | null;
+  price?: number | string | null;
+};
+
+type StockProductComboboxProps = {
+  value: string;
+  selectedName: string;
+  initialProducts: StockProductOption[];
+  loadingInitial: boolean;
+  hasError?: boolean;
+  onSelect: (product: StockProductOption) => void;
+};
+
+function StockProductCombobox({
+  value,
+  selectedName,
+  initialProducts,
+  loadingInitial,
+  hasError,
+  onSelect,
+}: StockProductComboboxProps) {
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [searchResults, setSearchResults] = React.useState<
+    StockProductOption[] | null
+  >(null);
+  const [searching, setSearching] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setSearchResults(null);
+      setSearching(false);
+      return;
+    }
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      api
+        .get<AdminProductsResponse>("/api/admin/products", {
+          params: {
+            page: 1,
+            per_page: 50,
+            search: trimmed,
+          },
+        })
+        .then((res) => {
+          if (cancelled) return;
+          const rows = res.data?.data?.data ?? [];
+          setSearchResults(
+            rows.map((item) => ({
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+              category:
+                typeof item.category === "object" && item.category
+                  ? item.category.name
+                  : (item.category ?? ""),
+              description: item.description,
+              price: item.price,
+            })),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setSearchResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query]);
+
+  const items = React.useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return initialProducts;
+    if (searchResults !== null) return searchResults;
+    return initialProducts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(trimmed) ||
+        (p.sku ? p.sku.toLowerCase().includes(trimmed) : false),
+    );
+  }, [query, initialProducts, searchResults]);
+
+  const isLoading = loadingInitial || (searching && items.length === 0);
+  const displayName =
+    selectedName ||
+    initialProducts.find((p) => String(p.id) === value)?.name ||
+    "";
+
+  return (
+    <Popover open={open} onOpenChange={setOpen} modal>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className={cn(
+            "h-10 w-full justify-between rounded-lg px-3 font-normal",
+            hasError ? "border-[#F04438]" : "border-[#EAECF0]",
+            !displayName && "text-[#667085]",
+          )}
+        >
+          <span className="truncate">
+            {displayName || (loadingInitial ? "Loading..." : "Choose product")}
+          </span>
+          <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="pointer-events-auto w-(--radix-popover-trigger-width) min-w-[260px] p-0"
+        align="start"
+      >
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Search by name or SKU..."
+            value={query}
+            onValueChange={setQuery}
+            className="h-9"
+          />
+          <CommandList onWheel={(e) => e.stopPropagation()}>
+            {isLoading ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-[13px] text-[#667085]">
+                <Loader2 className="size-4 animate-spin" />
+                Loading products...
+              </div>
+            ) : (
+              <>
+                <CommandEmpty>No products found.</CommandEmpty>
+                <CommandGroup>
+                  {items.map((p) => {
+                    const id = String(p.id);
+                    const isSelected = value === id;
+                    return (
+                      <CommandItem
+                        key={id}
+                        value={`${p.name} ${p.sku ?? ""} ${id}`}
+                        onSelect={() => {
+                          onSelect(p);
+                          setOpen(false);
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-medium text-[#101828]">
+                            {p.name}
+                          </p>
+                          {p.sku ? (
+                            <p className="truncate text-[11px] text-[#98A2B3]">
+                              {p.sku}
+                            </p>
+                          ) : null}
+                        </div>
+                        <Check
+                          className={cn(
+                            "ml-2 size-4 shrink-0",
+                            isSelected ? "opacity-100" : "opacity-0",
+                          )}
+                        />
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              </>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 type AddNewStockModalProps = {
@@ -121,7 +321,7 @@ export function AddNewStockModal({
 
   React.useEffect(() => {
     if (!isOpen) return;
-    fetchProducts({ page: 1, categoryId: null, search: "" });
+    fetchProducts({ page: 1, perPage: 50, categoryId: null, search: "" });
     fetchWarehouses({ per_page: 100 });
     void fetchSuppliers();
   }, [isOpen, fetchProducts, fetchWarehouses, fetchSuppliers]);
@@ -254,7 +454,7 @@ export function AddNewStockModal({
           : {}),
       });
       if (data?.status !== "success") {
-        toast.error(data?.message || "Failed to add stock");
+        toastApiError(data, "Failed to add stock");
         setSaving(false);
         return;
       }
@@ -264,15 +464,14 @@ export function AddNewStockModal({
       void fetchStockByWarehouse({ page: 1, stock_status: "all" });
       onClose();
     } catch (error) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to add stock");
+      toastApiError(error, "Failed to add stock");
     } finally {
       setSaving(false);
     }
   };
 
-  const applyProduct = (index: number, productId: string) => {
-    const product = products.find((p) => String(p.id) === productId);
-    if (!product) return;
+  const applyProduct = (index: number, product: StockProductOption) => {
+    const productId = String(product.id);
     setLines((prev) =>
       prev.map((line, i) =>
         i === index
@@ -337,11 +536,9 @@ export function AddNewStockModal({
                   key={n}
                   className={cn(
                     "min-w-0 flex-1",
-                    step === n
-                      ? "text-[#0B1E66]"
-                      : step > n
-                        ? "text-[#0B1E66]"
-                        : "text-[#98A2B3]",
+                    step === n || step > n
+                      ? "text-primary"
+                      : "text-[#98A2B3]",
                   )}
                 >
                   {n} · {label}
@@ -354,7 +551,7 @@ export function AddNewStockModal({
                   key={n}
                   className={cn(
                     "h-1 flex-1 rounded-full",
-                    n <= step ? "bg-[#0B1E66]" : "bg-[#EAECF0]",
+                    n <= step ? "bg-primary" : "bg-[#EAECF0]",
                   )}
                 />
               ))}
@@ -499,7 +696,7 @@ export function AddNewStockModal({
                 · from {selectedSupplier?.name} · truck {truckNumber}{" "}
                 <button
                   type="button"
-                  className="font-medium text-[#0B1E66]"
+                  className="font-medium text-primary"
                   onClick={() => setStep(1)}
                 >
                   Change
@@ -536,23 +733,22 @@ export function AddNewStockModal({
                       ) : null}
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <Field label="Product">
-                        <Select
+                      <Field
+                        label="Product"
+                        error={
+                          errors.includes("product")
+                            ? "Choose a product"
+                            : undefined
+                        }
+                      >
+                        <StockProductCombobox
                           value={line.productId}
-                          onValueChange={(value) => applyProduct(index, value)}
-                          disabled={loadingProducts}
-                        >
-                          <SelectTrigger className="h-10 w-full! rounded-lg border-[#EAECF0]">
-                            <SelectValue placeholder="Choose product" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {products.map((p) => (
-                              <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          selectedName={line.name}
+                          initialProducts={products}
+                          loadingInitial={loadingProducts}
+                          hasError={errors.includes("product")}
+                          onSelect={(product) => applyProduct(index, product)}
+                        />
                       </Field>
                       <Field
                         label="Brand"
@@ -687,7 +883,7 @@ export function AddNewStockModal({
               })}
               <button
                 type="button"
-                className="inline-flex items-center gap-1 text-sm font-medium text-[#0B1E66]"
+                className="inline-flex items-center gap-1 text-sm font-medium text-primary"
                 onClick={() => setLines((prev) => [...prev, emptyProduct()])}
               >
                 <Plus className="size-4" />
@@ -747,7 +943,7 @@ export function AddNewStockModal({
                         name="payment"
                         checked={payment === id}
                         onChange={() => setPayment(id)}
-                        className="accent-[#0B1E66]"
+                        className="accent-primary"
                       />
                       {label}
                     </label>
@@ -855,7 +1051,7 @@ export function AddNewStockModal({
             {step === 1 ? (
               <Button
                 type="button"
-                className="h-10 rounded-lg bg-[#0B1E66] text-white hover:bg-[#0B1E66]/90"
+                className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
                 onClick={goStep2}
               >
                 Next: products
@@ -865,7 +1061,7 @@ export function AddNewStockModal({
             {step === 2 ? (
               <Button
                 type="button"
-                className="h-10 rounded-lg bg-[#0B1E66] text-white hover:bg-[#0B1E66]/90"
+                className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
                 onClick={goStep3}
               >
                 Next: invoice
@@ -875,7 +1071,7 @@ export function AddNewStockModal({
             {step === 3 ? (
               <Button
                 type="button"
-                className="h-10 rounded-lg bg-[#0B1E66] text-white hover:bg-[#0B1E66]/90"
+                className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
                 disabled={saving}
                 onClick={saveStock}
               >

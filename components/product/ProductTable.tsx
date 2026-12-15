@@ -185,7 +185,8 @@ export default function ProductTable({
                     {formatCurrency(product.price)}
                   </td>
                   <td
-                    className={`max-w-[130px] px-3 py-3.5 text-[12px] font-medium ${stockToneClass(stock.tone)}`}
+                    title={stock.tooltip ?? stock.text}
+                    className={`max-w-[220px] px-3 py-3.5 text-[12px] font-medium ${stockToneClass(stock.tone)}`}
                   >
                     {stock.text}
                   </td>

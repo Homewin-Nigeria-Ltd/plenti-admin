@@ -39,6 +39,10 @@ import type {
 import { AxiosError } from "axios";
 import { toast } from "sonner";
 import { create } from "zustand";
+import {
+  getApiErrorMessage as getDetailedApiErrorMessage,
+  toastApiError,
+} from "@/lib/apiError";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -710,16 +714,21 @@ export const useMarketingStore = create<MarketingState>((set, get) => ({
         marketingBannerPath(id),
       );
       if (!isOk(data) && data?.status && data.status !== "success") {
-        const message = data.message ?? "Failed to delete banner";
+        const message =
+          getDetailedApiErrorMessage(data) ?? data.message ?? "Failed to delete banner";
+        toastApiError(data, "Failed to delete banner");
         set({ deleteBannerError: message });
         return false;
       }
       set((state) => ({ banners: state.banners.filter((b) => b.id !== id) }));
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to delete banner";
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to delete banner";
       set({ deleteBannerError: message });
-      toast.error(message);
+      toastApiError(error, "Failed to delete banner");
       return false;
     } finally {
       set({ deletingBanner: false });
@@ -877,16 +886,22 @@ export const useMarketingStore = create<MarketingState>((set, get) => ({
         marketingPromoPath(id),
       );
       if (!isOk(data) && data?.status && data.status !== "success") {
-        const message = data.message ?? "Failed to delete promo code";
-        toast.error(message);
+        const message =
+          getDetailedApiErrorMessage(data) ??
+          data.message ??
+          "Failed to delete promo code";
+        toastApiError(data, "Failed to delete promo code");
         set({ deletePromoCodeError: message });
         return false;
       }
       set((state) => ({ promoCodes: state.promoCodes.filter((p) => p.id !== id) }));
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to delete promo code";
-      toast.error(message);
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to delete promo code";
+      toastApiError(error, "Failed to delete promo code");
       set({ deletePromoCodeError: message });
       return false;
     } finally {
@@ -1151,14 +1166,30 @@ export const useMarketingStore = create<MarketingState>((set, get) => ({
   deleteFaq: async (id) => {
     set({ deletingFaq: true, deleteFaqError: null });
     try {
-      await api.delete(marketingFaqPath(id));
+      const { data } = await api.delete<{
+        status?: string;
+        success?: boolean;
+        message?: string;
+      }>(marketingFaqPath(id));
+      if (!isOk(data) && data?.status && data.status !== "success") {
+        const message =
+          getDetailedApiErrorMessage(data) ??
+          data.message ??
+          "Failed to delete FAQ";
+        toastApiError(data, "Failed to delete FAQ");
+        set({ deleteFaqError: message });
+        return false;
+      }
       set((state) => ({ faqs: state.faqs.filter((f) => f.id !== id) }));
       await get().fetchFaqSections();
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to delete FAQ";
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to delete FAQ";
       set({ deleteFaqError: message });
-      toast.error(message);
+      toastApiError(error, "Failed to delete FAQ");
       return false;
     } finally {
       set({ deletingFaq: false });

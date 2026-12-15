@@ -17,6 +17,10 @@ import { DeleteOrderConfirm } from "@/components/order/DeleteOrderConfirm";
 import { DeliveryProviderSwitchSelect } from "@/components/order/DeliveryProviderSwitchSelect";
 import { KwikPickupWarehouseSelect } from "@/components/order/KwikPickupWarehouseSelect";
 import { MarkInTransitModal } from "@/components/order/MarkInTransitModal";
+import {
+  OrderRiderLiveMap,
+  formatDistanceEta,
+} from "@/components/order/OrderRiderLiveMap";
 import { ReassignOrderDeliveryModal } from "@/components/order/ReassignOrderDeliveryModal";
 import {
   DropdownMenu,
@@ -54,6 +58,7 @@ import {
 } from "@/components/order/orderManagementView";
 import {
   ORDERS_API,
+  orderRiderLocationPath,
   orderStatusUpdatePath,
   plentiDeliveryBroadcastPath,
 } from "@/data/orders";
@@ -67,7 +72,10 @@ import {
   ADMIN_ORDER_LIFECYCLE_STATUSES,
   type AdminOrderLifecycleStatus,
   type Order,
+  type OrderRiderLocationData,
+  type OrderRiderLocationResponse,
 } from "@/types/OrderTypes";
+import axios from "axios";
 import { format } from "date-fns";
 import {
   Check,
@@ -76,7 +84,6 @@ import {
   Ellipsis,
   Info,
   Loader2,
-  MapPin,
   Phone,
   Printer,
   Radio,
@@ -89,6 +96,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { toastApiError } from "@/lib/apiError";
 
 const FULFILLMENT_STEPS = [
   { id: "placed", label: "Placed" },
@@ -204,6 +212,9 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
   const [isBroadcasting, setIsBroadcasting] = React.useState(false);
   const [lifecycleStatusUpdating, setLifecycleStatusUpdating] =
     React.useState<AdminOrderLifecycleStatus | null>(null);
+  const [riderLocation, setRiderLocation] =
+    React.useState<OrderRiderLocationData | null>(null);
+  const [riderLocationHidden, setRiderLocationHidden] = React.useState(false);
   const searchStartedAt = riderSearchStartedAt(singleOrder);
   const [now, setNow] = React.useState(() => Date.now());
   const elapsed = elapsedFrom(searchStartedAt, now);
@@ -225,6 +236,55 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
     if (!Number.isFinite(selectedId) || selectedId <= 0) return;
     void fetchSingleOrders(selectedId);
   }, [canViewOrderDetails, fetchSingleOrders, selectedId]);
+
+  React.useEffect(() => {
+    if (!canViewOrderDetails || !Number.isFinite(selectedId) || selectedId <= 0) {
+      setRiderLocation(null);
+      setRiderLocationHidden(true);
+      return;
+    }
+    let cancelled = false;
+    let timer: number | null = null;
+    setRiderLocationHidden(false);
+
+    const stopPolling = () => {
+      if (timer != null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    const pollLocation = async () => {
+      try {
+        const { data } = await api.get<OrderRiderLocationResponse>(
+          orderRiderLocationPath(selectedId),
+        );
+        if (cancelled) return;
+        const payload = data?.data ?? null;
+        if (payload) {
+          setRiderLocation(payload);
+          setRiderLocationHidden(false);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        if (axios.isAxiosError(error) && error.response?.status === 404) {
+          setRiderLocation(null);
+          setRiderLocationHidden(true);
+          stopPolling();
+        }
+      }
+    };
+
+    void pollLocation();
+    timer = window.setInterval(() => {
+      void pollLocation();
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      stopPolling();
+    };
+  }, [canViewOrderDetails, selectedId]);
 
   const siblings = orders.length > 0 ? orders : incomingOrders;
   const currentIndex = siblings.findIndex((order) => order.id === selectedId);
@@ -342,10 +402,10 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
         setTransitOpen(false);
         await refresh();
       } else {
-        toast.error(data?.message || "Failed to mark order as in transit");
+        toastApiError(data, "Failed to mark order as in transit");
       }
-    } catch {
-      toast.error("Failed to mark order as in transit");
+    } catch (error) {
+      toastApiError(error, "Failed to mark order as in transit");
     } finally {
       setIsMarkingInTransit(false);
     }
@@ -924,32 +984,30 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                     {phase === "delivered"
                       ? MOCK.tripTime
                       : phase === "in_transit"
-                        ? `${MOCK.inTransit} · ${MOCK.distanceLeft}`
+                        ? formatDistanceEta(
+                            riderLocation?.distance_km,
+                            riderLocation?.eta_minutes,
+                          ) || "—"
                         : `since ${MOCK.waitingSince}`}
                   </p>
                 </div>
                 <div>
                   <p className="text-[#98A2B3]">Pickup code</p>
                   <p className="font-semibold tracking-[0.2em] text-[#101828]">
-                    {code.split("").join(" ")}
+                    {code ? code.split("").join(" ") : "—"}
                   </p>
                 </div>
               </div>
-              {phase === "in_transit" ? (
-                <div className="relative h-28 overflow-hidden rounded-xl bg-[#E8F0E6]">
-                  <div className="absolute inset-0 opacity-40 [background-image:linear-gradient(#c5d5c4_1px,transparent_1px),linear-gradient(90deg,#c5d5c4_1px,transparent_1px)] [background-size:18px_18px]" />
-                  <MapPin className="absolute left-8 top-8 size-5 text-[#12B76A]" />
-                  <MapPin className="absolute right-10 top-12 size-5 text-primary" />
-                  <span className="absolute bottom-2 left-3 rounded-md bg-white/90 px-2 py-0.5 text-[11px] text-[#344054]">
-                    {MOCK.inTransit} · {MOCK.distanceLeft}
-                  </span>
-                </div>
-              ) : null}
               {phase === "delivered" ? (
                 <div className="rounded-xl bg-[#ECFDF3] px-3 py-2.5 text-[12px] text-[#027A48]">
                   Delivered at {MOCK.delivered}. Received by {name} · code confirmed · photo taken by rider.
                 </div>
               ) : null}
+            </div>
+          ) : null}
+          {!riderLocationHidden && riderLocation && phase !== "canceled" ? (
+            <div className="mt-3">
+              <OrderRiderLiveMap location={riderLocation} />
             </div>
           ) : null}
           {phase === "canceled" ? (

@@ -1,9 +1,13 @@
 "use client";
 
-import { ImageIcon } from "lucide-react";
+import * as React from "react";
+import { ImageIcon, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAnalyticsStore } from "@/store/useAnalyticsStore";
+import api from "@/lib/api";
+import { toastApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 import { AnalyticsKpiCard } from "./AnalyticsKpiCard";
 import { formatInt } from "./analyticsView";
@@ -16,6 +20,30 @@ export function ProductsAnalyticsTab() {
     setProductsSortBy,
     fetchProducts,
   } = useAnalyticsStore();
+  const [promotingId, setPromotingId] = React.useState<number | null>(null);
+  const [promotedIds, setPromotedIds] = React.useState<Record<number, boolean>>(
+    {},
+  );
+
+  const handlePromote = async (productId: number, name: string) => {
+    setPromotingId(productId);
+    try {
+      const { data } = await api.put<{ status?: string; message?: string }>(
+        `/api/admin/products/${productId}/edit`,
+        { is_priority: true },
+      );
+      if (data?.status && data.status !== "success") {
+        toastApiError(data, "Could not promote product");
+        return;
+      }
+      setPromotedIds((prev) => ({ ...prev, [productId]: true }));
+      toast.success(`${name} marked as priority`);
+    } catch (error) {
+      toastApiError(error, "Could not promote product");
+    } finally {
+      setPromotingId(null);
+    }
+  };
 
   const loading = loadingProducts && !products;
   const kpis = products?.kpis;
@@ -226,9 +254,30 @@ export function ProductsAnalyticsTab() {
                     </div>
                     <button
                       type="button"
-                      className="shrink-0 text-[13px] font-medium text-primary hover:underline"
+                      disabled={
+                        promotingId === item.product_id ||
+                        Boolean(promotedIds[item.product_id])
+                      }
+                      onClick={() =>
+                        void handlePromote(item.product_id, item.name)
+                      }
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 text-[13px] font-medium",
+                        promotedIds[item.product_id]
+                          ? "cursor-default text-[#027A48]"
+                          : "text-primary hover:underline disabled:opacity-60",
+                      )}
                     >
-                      Promote
+                      {promotingId === item.product_id ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" />
+                          Promoting…
+                        </>
+                      ) : promotedIds[item.product_id] ? (
+                        "Promoted"
+                      ) : (
+                        "Promote"
+                      )}
                     </button>
                   </li>
                 ))}

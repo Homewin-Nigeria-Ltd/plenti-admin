@@ -311,7 +311,7 @@ export function ProductFormBody({
   warehouses,
   photos,
   photoCount,
-  maxPhotos = 8,
+  maxPhotos = 6,
 }: ProductFormBodyProps) {
   const selectedCategory =
     categoriesTree.find((category) => category.id === values.categoryId) ??
