@@ -9,6 +9,7 @@ const INVENTORY_TABS = [
   { href: "/inventory/stock-transfer", label: "Stock Transfer" },
   { href: "/inventory/stock-alerts", label: "Stock Alerts" },
   { href: "/inventory/audit-log", label: "Audit Log" },
+  { href: "/inventory/warehouses", label: "Warehouses" },
   { href: "/inventory/suppliers", label: "Suppliers" },
 ] as const;
 
@@ -26,7 +27,7 @@ export function InventoryTabNav({
   const isActive = (href: string) => {
     if (href === "/inventory") {
       return (
-        pathname === "/inventory" || pathname.startsWith("/inventory/warehouse")
+        pathname === "/inventory" || pathname.startsWith("/inventory/warehouse/")
       );
     }
     return pathname === href || pathname.startsWith(`${href}/`);

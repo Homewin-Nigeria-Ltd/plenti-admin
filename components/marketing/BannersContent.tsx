@@ -4,7 +4,9 @@ import * as React from "react";
 import { useMarketingStore } from "@/store/useMarketingStore";
 import type { Banner } from "@/types/MarketingTypes";
 import { cn } from "@/lib/utils";
-import { Calendar, MapPin, MoreHorizontal } from "lucide-react";
+import { Calendar, Loader2, MapPin, MoreHorizontal } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { EditBannerModal } from "./EditBannerModal";
 import { useAccountStore } from "@/store/useAccountStore";
 import { getMarketingPermissions } from "@/lib/modulePermissions";
@@ -13,8 +15,18 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const CARD_TONES = [
   "from-primary to-[#1E3A8A]",
@@ -115,6 +127,8 @@ export default function BannersContent() {
   const {
     fetchMarketingBanners,
     fetchBannerOptions,
+    deleteBanner,
+    deletingBanner,
     banners,
     homeSlots,
     bannerOptions,
@@ -122,6 +136,17 @@ export default function BannersContent() {
   } = useMarketingStore();
   const [tab, setTab] = React.useState<BannerTab>("all");
   const [editBanner, setEditBanner] = React.useState<Banner | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<Banner | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const ok = await deleteBanner(deleteTarget.id);
+    if (ok) {
+      toast.success("Banner deleted");
+      setDeleteTarget(null);
+      void fetchMarketingBanners(1, undefined, { status: tab });
+    }
+  };
 
   React.useEffect(() => {
     fetchMarketingBanners(1, undefined, { status: tab });
@@ -238,6 +263,13 @@ export default function BannersContent() {
                           >
                             Edit
                           </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="cursor-pointer rounded-lg text-[13px] font-medium text-[#D92D20] focus:text-[#D92D20]"
+                            onSelect={() => setDeleteTarget(banner)}
+                          >
+                            Delete
+                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     ) : null}
@@ -269,6 +301,50 @@ export default function BannersContent() {
         banner={editBanner}
         onClose={() => setEditBanner(null)}
       />
+
+      <AlertDialog
+        open={deleteTarget != null}
+        onOpenChange={(open) => {
+          if (!open && !deletingBanner) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-center text-[18px] text-primary">
+              Delete this banner?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-center text-sm text-[#667085]">
+              {deleteTarget?.title
+                ? `"${deleteTarget.title}" will be permanently removed.`
+                : "This banner will be permanently removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
+            <AlertDialogCancel
+              disabled={deletingBanner}
+              className="h-11 rounded-[8px] border border-primary bg-transparent text-primary hover:bg-gray-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingBanner}
+              className="h-11 rounded-[8px]"
+              onClick={handleConfirmDelete}
+            >
+              {deletingBanner ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting…
+                </span>
+              ) : (
+                "Delete Banner"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

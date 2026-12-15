@@ -7,10 +7,20 @@ import { useMarketingStore } from "@/store/useMarketingStore";
 import type { PromoCode } from "@/types/MarketingTypes";
 import { compactNaira, formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Pause, Pencil, Play, Search } from "lucide-react";
+import { Loader2, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { EditPromoCodeModal } from "./EditPromoCodeModal";
 import { PausePromoModal } from "./PausePromoModal";
 import { currentMonthLabel, filterChipClass } from "./marketingView";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type StatusFilter = "all" | "active" | "scheduled" | "paused" | "expired";
 
@@ -112,13 +122,28 @@ export default function PromoCodeContent() {
     promoKpis,
     fetchMarketingPromoCodes,
     togglePromoCode,
+    deletePromoCode,
+    deletingPromoCode,
     pausingPromo,
   } = useMarketingStore();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [status, setStatus] = React.useState<StatusFilter>("all");
   const [editPromo, setEditPromo] = React.useState<PromoCode | null>(null);
   const [pausePromo, setPausePromo] = React.useState<PromoCode | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<PromoCode | null>(null);
   const [resumingId, setResumingId] = React.useState<number | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const ok = await deletePromoCode(deleteTarget.id);
+    if (ok) {
+      toast.success("Promo code deleted");
+      setDeleteTarget(null);
+      void fetchMarketingPromoCodes(searchQuery.trim() || undefined, {
+        status: status === "all" ? undefined : status,
+      });
+    }
+  };
 
   React.useEffect(() => {
     const t = setTimeout(() => {
@@ -304,6 +329,15 @@ export default function PromoCodeContent() {
                             <Play className="size-4" />
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-8 w-8 p-0 text-[#98A2B3] hover:text-[#D92D20]"
+                          onClick={() => setDeleteTarget(promo)}
+                          aria-label="Delete code"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -324,6 +358,49 @@ export default function PromoCodeContent() {
         open={pausePromo != null}
         onClose={() => setPausePromo(null)}
       />
+      <AlertDialog
+        open={deleteTarget != null}
+        onOpenChange={(open) => {
+          if (!open && !deletingPromoCode) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-center text-[18px] text-primary">
+              Delete this promo code?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-center text-sm text-[#667085]">
+              {deleteTarget?.code
+                ? `"${deleteTarget.code}" will be permanently removed.`
+                : "This promo code will be permanently removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
+            <AlertDialogCancel
+              disabled={deletingPromoCode}
+              className="h-11 rounded-[8px] border border-primary bg-transparent text-primary hover:bg-gray-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingPromoCode}
+              className="h-11 rounded-[8px]"
+              onClick={handleConfirmDelete}
+            >
+              {deletingPromoCode ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting…
+                </span>
+              ) : (
+                "Delete Promo Code"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

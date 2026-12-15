@@ -1,6 +1,7 @@
 export const ORDERS_API = {
   getOrders: "/api/admin/orders",
   getIncoming: "/api/admin/orders/incoming",
+  incomingCount: "/api/admin/orders/incoming/count",
   acceptAll: "/api/admin/orders/accept-all",
   exportOrders: "/api/admin/orders/export",
   getOrder: "/api/admin/orders",
@@ -12,6 +13,10 @@ export const ORDERS_API = {
   getRiders: "/api/admin/riders",
   kwikPickupLocations: "/api/admin/kwik/pickup-locations",
 } as const;
+
+export function orderRiderLocationPath(orderId: number | string): string {
+  return `${ORDERS_API.getOrders}/${orderId}/rider-location`;
+}
 
 export function orderStatusUpdatePath(orderId: number | string): string {
   return `${ORDERS_API.getOrders}/${orderId}/status`;

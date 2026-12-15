@@ -20,15 +20,24 @@ export const INVENTORY_API = {
   lowStockAlerts: "/api/admin/inventory/low-stock-alerts",
   outOfStock: "/api/admin/inventory/out-of-stock",
   stockAlerts: "/api/admin/inventory/alerts",
+  alertsCount: "/api/admin/inventory/alerts/count",
   alertSettings: "/api/admin/inventory/alert-settings",
-  /** @deprecated Prefer reorderRecommendations */
   restockRecommendations: "/api/admin/inventory/reorder-recommendations",
   reorderRecommendations: "/api/admin/inventory/reorder-recommendations",
   reorderRequests: "/api/admin/inventory/reorder-requests",
   suppliers: "/api/admin/inventory/suppliers",
   stockByWarehouse: "/api/admin/inventory/stock-by-warehouse",
   newStock: "/api/admin/inventory/new-stock",
+  transferDistance: "/api/admin/inventory/transfer/distance",
 } as const;
+
+export function warehousePath(id: string | number): string {
+  return `/api/admin/warehouses/${id}`;
+}
+
+export function warehouseProductsPath(id: string | number): string {
+  return `/api/admin/warehouses/${id}/products`;
+}
 
 export function inventorySupplierPath(id: string | number): string {
   return `/api/admin/inventory/suppliers/${id}`;

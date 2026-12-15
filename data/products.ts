@@ -13,6 +13,12 @@ export type ProductBulkTier = {
   price: number;
 };
 
+export type ProductWarehouseStock = {
+  warehouseId?: number | null;
+  name: string;
+  quantity: number;
+};
+
 export type Product = {
   id: string | number;
   name: string;
@@ -41,6 +47,7 @@ export type Product = {
   compareAtPrice?: number | null;
   variants?: string[];
   warehouseName?: string | null;
+  stockByWarehouse?: ProductWarehouseStock[];
   updatedAt?: string | null;
   updatedBy?: string | null;
   isPriority?: boolean;

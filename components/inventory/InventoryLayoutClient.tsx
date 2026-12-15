@@ -28,6 +28,7 @@ export function InventoryLayoutClient() {
     setSelectedWarehouseId,
     newTransferOpen,
     setNewTransferOpen,
+    setWarehouseCreateOpen,
   } = useInventoryStore();
 
   const pathname = usePathname();
@@ -39,10 +40,12 @@ export function InventoryLayoutClient() {
     null,
   );
 
-  const hideChrome = pathname.includes("/inventory/warehouse");
+  const hideChrome = pathname.startsWith("/inventory/warehouse/");
   const isSuppliers = pathname.startsWith("/inventory/suppliers");
+  const isWarehouses = pathname.startsWith("/inventory/warehouses");
   const showWarehouseStrip =
     !isSuppliers &&
+    !isWarehouses &&
     (pathname === "/inventory" ||
       pathname.startsWith("/inventory/stock-transfer") ||
       pathname.startsWith("/inventory/audit-log") ||
@@ -102,7 +105,9 @@ export function InventoryLayoutClient() {
           <p className="mt-1 text-sm text-[#667085]">
             {isSuppliers
               ? "Businesses you buy stock from"
-              : `${productCount.toLocaleString("en-US")} products across ${warehouseCount} warehouses · updated live`}
+              : isWarehouses
+                ? "Locations where your inventory is stored"
+                : `${productCount.toLocaleString("en-US")} products across ${warehouseCount} warehouses · updated live`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -113,6 +118,14 @@ export function InventoryLayoutClient() {
             >
               <Plus className="size-3.5" />
               Add supplier
+            </Button>
+          ) : isWarehouses ? (
+            <Button
+              className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+              onClick={() => setWarehouseCreateOpen(true)}
+            >
+              <Plus className="size-3.5" />
+              Add Warehouse
             </Button>
           ) : (
             <>

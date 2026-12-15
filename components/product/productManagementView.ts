@@ -53,13 +53,43 @@ export function listingFilterToQuery(filter: ProductListingFilter): {
 export function productStockLabel(product: Product): {
   text: string;
   tone: "ok" | "warn" | "danger";
+  tooltip?: string;
 } {
-  const warehouse = product.warehouseName?.trim();
   if (product.stockLevel <= 0) return { text: "0 in stock", tone: "danger" };
-  if (product.stockLevel < 50) {
-    return { text: warehouse ? `${product.stockLevel} left at ${warehouse}` : `${product.stockLevel} left`, tone: "warn" };
+  const tone: "ok" | "warn" = product.stockLevel < 50 ? "warn" : "ok";
+  const allEntries = (product.stockByWarehouse ?? []).filter(
+    (entry) => entry.name && entry.name.trim().length > 0,
+  );
+  const entries = allEntries.some((entry) => entry.quantity > 0)
+    ? allEntries.filter((entry) => entry.quantity > 0)
+    : allEntries;
+  if (entries.length > 0) {
+    const first = entries[0];
+    const extra = entries.length - 1;
+    const base = `${first.quantity} left at ${first.name}`;
+    const text = extra > 0 ? `${base} +${extra} more` : base;
+    const tooltip = entries
+      .map((entry) => `${entry.name}: ${entry.quantity}`)
+      .join("\n");
+    return {
+      text,
+      tone,
+      tooltip,
+    };
   }
-  return { text: `${product.stockLevel} in stock`, tone: "ok" };
+  const warehouse = product.warehouseName?.trim();
+  if (product.stockLevel < 50) {
+    const text = warehouse
+      ? `${product.stockLevel} left at ${warehouse}`
+      : `${product.stockLevel} left`;
+    return {
+      text,
+      tone: "warn",
+      tooltip: text,
+    };
+  }
+  const text = `${product.stockLevel} in stock`;
+  return { text, tone: "ok", tooltip: text };
 }
 
 export function productSeller(product: Product): string {

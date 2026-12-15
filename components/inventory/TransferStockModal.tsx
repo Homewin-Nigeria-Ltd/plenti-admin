@@ -48,16 +48,7 @@ import { useInventoryStore } from "@/store/useInventoryStore";
 import api from "@/lib/api";
 import { INVENTORY_API } from "@/data/inventory";
 import type { InventoryListResponse } from "@/types/InventoryTypes";
-
-function getApiErrorMessage(err: unknown): string | null {
-  if (typeof err !== "object" || err === null) return null;
-  const response = (err as { response?: unknown }).response;
-  if (typeof response !== "object" || response === null) return null;
-  const data = (response as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return null;
-  const message = (data as { message?: unknown }).message;
-  return typeof message === "string" ? message : null;
-}
+import { toastApiError } from "@/lib/apiError";
 
 const transferFormSchema = z
   .object({
@@ -91,10 +82,16 @@ export function TransferStockModal({
 }: TransferStockModalProps) {
   const { warehouses, loadingWarehouses, fetchWarehouses } = useInventoryStore();
   const [warehouseProducts, setWarehouseProducts] = React.useState<
-    { id: number; name: string }[]
+    { id: number; name: string; sku?: string | null }[]
   >([]);
+  const [searchResults, setSearchResults] = React.useState<
+    { id: number; name: string; sku?: string | null }[] | null
+  >(null);
+  const [productQuery, setProductQuery] = React.useState("");
+  const [searchingProducts, setSearchingProducts] = React.useState(false);
   const [loadingWarehouseProducts, setLoadingWarehouseProducts] =
     React.useState(false);
+  const [productOpen, setProductOpen] = React.useState(false);
 
   const form = useForm<TransferFormValues>({
     resolver: zodResolver(transferFormSchema),
@@ -122,7 +119,11 @@ export function TransferStockModal({
         .then((res) => {
           const list = res.data?.data?.data ?? [];
           setWarehouseProducts(
-            list.map((item) => ({ id: item.id, name: item.name }))
+            list.map((item) => ({
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+            }))
           );
         })
         .catch(() => setWarehouseProducts([]))
@@ -135,8 +136,71 @@ export function TransferStockModal({
         notes: "",
       });
       setWarehouseProducts([]);
+      setSearchResults(null);
+      setProductQuery("");
+      setSearchingProducts(false);
     }
   }, [isOpen, fromWarehouseId, fetchWarehouses, form]);
+
+  React.useEffect(() => {
+    if (!productOpen) {
+      setProductQuery("");
+      setSearchResults(null);
+      setSearchingProducts(false);
+      return;
+    }
+    const trimmed = productQuery.trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      setSearchingProducts(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingProducts(true);
+    const timer = window.setTimeout(() => {
+      api
+        .get<InventoryListResponse>(INVENTORY_API.getInventory, {
+          params: {
+            page: 1,
+            per_page: 50,
+            search: trimmed,
+            warehouse_id: fromWarehouseId,
+          },
+        })
+        .then((res) => {
+          if (cancelled) return;
+          const list = res.data?.data?.data ?? [];
+          setSearchResults(
+            list.map((item) => ({
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+            }))
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setSearchResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingProducts(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [productOpen, productQuery, fromWarehouseId]);
+
+  const filteredProducts = React.useMemo(() => {
+    const trimmed = productQuery.trim().toLowerCase();
+    if (!trimmed) return warehouseProducts;
+    if (searchResults !== null) return searchResults;
+    return warehouseProducts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(trimmed) ||
+        (p.sku ? p.sku.toLowerCase().includes(trimmed) : false)
+    );
+  }, [productQuery, warehouseProducts, searchResults]);
 
   const onSubmit = async (values: TransferFormValues) => {
     const productId = values.product?.value;
@@ -160,19 +224,15 @@ export function TransferStockModal({
         form.reset({ product: null, to_warehouse_id: "", quantity: 1, notes: "" });
         onClose();
       } else {
-        const message =
-          typeof data?.message === "string" ? data.message : "Failed to transfer stock";
-        toast.error(message);
+        toastApiError(data, "Failed to transfer stock");
       }
     } catch (error) {
-      const message = getApiErrorMessage(error) ?? "Failed to transfer stock";
       console.error("Error transferring stock =>", error);
-      toast.error(message);
+      toastApiError(error, "Failed to transfer stock");
     }
   };
 
   const isSubmitting = form.formState.isSubmitting;
-  const [productOpen, setProductOpen] = React.useState(false);
 
   const toWarehouseOptions = warehouses.filter((wh) => Number(wh.id) !== fromWarehouseId);
 
@@ -211,7 +271,7 @@ export function TransferStockModal({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Product</FormLabel>
-                  <Popover open={productOpen} onOpenChange={setProductOpen}>
+                  <Popover open={productOpen} onOpenChange={setProductOpen} modal>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
@@ -224,49 +284,78 @@ export function TransferStockModal({
                             !field.value && "text-muted-foreground"
                           )}
                         >
-                          {field.value
-                            ? warehouseProducts.find(
-                                (p) => String(p.id) === field.value?.value
-                              )?.name
-                            : loadingWarehouseProducts
-                              ? "Loading products..."
-                              : "Select product..."}
+                          <span className="truncate">
+                            {field.value
+                              ? warehouseProducts.find(
+                                  (p) => String(p.id) === field.value?.value
+                                )?.name ?? field.value.label
+                              : loadingWarehouseProducts
+                                ? "Loading products..."
+                                : "Select product..."}
+                          </span>
                           <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
                         </Button>
                       </FormControl>
                     </PopoverTrigger>
-                    <PopoverContent className="w-(--radix-popover-trigger-width)" align="start">
-                      <Command>
-                        <CommandInput placeholder="Search product..." className="h-9" />
-                        <CommandList>
-                          <CommandEmpty>
-                            {loadingWarehouseProducts
-                              ? "Loading products..."
-                              : "No product found in this warehouse."}
-                          </CommandEmpty>
-                          <CommandGroup>
-                            {warehouseProducts.map((p) => (
-                              <CommandItem
-                                key={p.id}
-                                value={p.name}
-                                onSelect={() => {
-                                  const id = String(p.id);
-                                  field.onChange(
-                                    field.value?.value === id ? null : { value: id, label: p.name }
-                                  );
-                                  setProductOpen(false);
-                                }}
-                              >
-                                {p.name}
-                                <Check
-                                  className={cn(
-                                    "ml-auto",
-                                    field.value?.value === String(p.id) ? "opacity-100" : "opacity-0"
-                                  )}
-                                />
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
+                    <PopoverContent
+                      className="pointer-events-auto w-(--radix-popover-trigger-width) p-0"
+                      align="start"
+                    >
+                      <Command shouldFilter={false}>
+                        <CommandInput
+                          placeholder="Search by name or SKU..."
+                          value={productQuery}
+                          onValueChange={setProductQuery}
+                          className="h-9"
+                        />
+                        <CommandList onWheel={(e) => e.stopPropagation()}>
+                          {loadingWarehouseProducts ||
+                          (searchingProducts && filteredProducts.length === 0) ? (
+                            <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+                              <Loader2 className="size-4 animate-spin" />
+                              Loading products...
+                            </div>
+                          ) : (
+                            <>
+                              <CommandEmpty>
+                                No product found in this warehouse.
+                              </CommandEmpty>
+                              <CommandGroup>
+                                {filteredProducts.map((p) => (
+                                  <CommandItem
+                                    key={p.id}
+                                    value={`${p.name} ${p.sku ?? ""} ${p.id}`}
+                                    onSelect={() => {
+                                      const id = String(p.id);
+                                      field.onChange(
+                                        field.value?.value === id
+                                          ? null
+                                          : { value: id, label: p.name }
+                                      );
+                                      setProductOpen(false);
+                                    }}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-sm">{p.name}</p>
+                                      {p.sku ? (
+                                        <p className="truncate text-xs text-muted-foreground">
+                                          {p.sku}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                    <Check
+                                      className={cn(
+                                        "ml-auto shrink-0",
+                                        field.value?.value === String(p.id)
+                                          ? "opacity-100"
+                                          : "opacity-0"
+                                      )}
+                                    />
+                                  </CommandItem>
+                                ))}
+                              </CommandGroup>
+                            </>
+                          )}
                         </CommandList>
                       </Command>
                     </PopoverContent>

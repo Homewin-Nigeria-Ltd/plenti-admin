@@ -484,6 +484,7 @@ export type TransferHistoryEntry = {
   vehicle?: string | null;
   created_at: string;
   updated_at: string;
+  approved_at?: string | null;
   dispatched_at?: string | null;
   sent_at?: string | null;
   received_at?: string | null;

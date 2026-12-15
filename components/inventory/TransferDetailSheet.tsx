@@ -63,15 +63,21 @@ function transferItems(transfer: TransferHistoryEntry) {
   ];
 }
 
-function clockLabel(iso?: string | null): string {
+function dateTimeLabel(iso?: string | null): string {
   if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("en-US", {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const date = parsed.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const time = parsed.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
   });
+  return `${date}, ${time}`;
 }
 
 export function TransferDetailSheet({
@@ -376,7 +382,7 @@ export function TransferDetailSheet({
                     done: true,
                     active: true,
                     label: `Requested by ${person}`,
-                    time: clockLabel(detail.created_at) || requestedAgo,
+                    time: dateTimeLabel(detail.created_at) || requestedAgo,
                   },
                   {
                     done: !waiting,
@@ -388,9 +394,17 @@ export function TransferDetailSheet({
                         : "Approval recorded",
                     time: waiting
                       ? "Waiting"
-                      : clockLabel(detail.sent_at || detail.status_changed_at || detail.updated_at) ||
+                      : dateTimeLabel(
+                          detail.approved_at ||
+                            detail.sent_at ||
+                            detail.status_changed_at ||
+                            detail.updated_at,
+                        ) ||
                         relativeTimeLabel(
-                          detail.sent_at || detail.status_changed_at || detail.updated_at,
+                          detail.approved_at ||
+                            detail.sent_at ||
+                            detail.status_changed_at ||
+                            detail.updated_at,
                         ),
                   },
                   {
@@ -399,7 +413,8 @@ export function TransferDetailSheet({
                     label: "Loaded and dispatched",
                     time:
                       onRoad || received
-                        ? clockLabel(detail.sent_at) || "On the road"
+                        ? dateTimeLabel(detail.dispatched_at || detail.sent_at) ||
+                          "On the road"
                         : "",
                   },
                   {
@@ -409,7 +424,7 @@ export function TransferDetailSheet({
                       ? `Received by ${detail.received_by.name} at ${toName}`
                       : `Received and counted at ${toName}`,
                     time: received
-                      ? clockLabel(detail.received_at || detail.updated_at) ||
+                      ? dateTimeLabel(detail.received_at || detail.updated_at) ||
                         relativeTimeLabel(detail.received_at || detail.updated_at)
                       : "",
                   },

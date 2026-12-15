@@ -223,8 +223,38 @@ export function mapAdminProductsToUi(
           : null;
       })(),
       variants: parseVariants(p.variants),
+      stockByWarehouse: (() => {
+        const rawList = p.stock_by_warehouse;
+        if (!Array.isArray(rawList)) return [];
+        const entries: Array<{
+          warehouseId?: number | null;
+          name: string;
+          quantity: number;
+        }> = [];
+        for (const item of rawList) {
+          if (!item || typeof item !== "object") continue;
+          const name = String(item.name ?? item.warehouse_name ?? "").trim();
+          if (!name) continue;
+          const qty = Number(item.units ?? item.quantity ?? item.stock ?? 0);
+          entries.push({
+            warehouseId: item.id ?? item.warehouse_id ?? null,
+            name,
+            quantity: Number.isFinite(qty) ? qty : 0,
+          });
+        }
+        return entries;
+      })(),
       warehouseName:
-        p.warehouse?.name?.trim() || p.warehouse_name?.trim() || "Abuja North",
+        (Array.isArray(p.stock_by_warehouse) && p.stock_by_warehouse[0]
+          ? String(
+              p.stock_by_warehouse[0].name ??
+                p.stock_by_warehouse[0].warehouse_name ??
+                "",
+            ).trim()
+          : "") ||
+        p.warehouse?.name?.trim() ||
+        p.warehouse_name?.trim() ||
+        null,
       updatedAt:
         typeof p.updated_at === "string" && p.updated_at.trim()
           ? p.updated_at

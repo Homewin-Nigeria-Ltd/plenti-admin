@@ -340,8 +340,14 @@ export function displayStatusLabel(order: Order, phase: OrderDetailPhase) {
 }
 
 export function pickupCodeDigits(order: Order) {
-  const raw = order.pickup_code || order.delivery_code || "";
-  const digits = String(raw).replace(/\D/g, "");
-  if (!digits) return isPlentiOrder(order) ? MOCK.pickupCode : "";
+  const deliveryStatus = (order.plenti_delivery?.status || "").toLowerCase();
+  const plentiCode = order.plenti_delivery?.pickup_code;
+  const raw =
+    plentiCode ||
+    (deliveryStatus === "out_for_delivery" || deliveryStatus === "delivered"
+      ? order.pickup_code || order.delivery_code || ""
+      : "");
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
   return digits.padStart(4, "0").slice(0, 4);
 }
