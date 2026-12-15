@@ -124,7 +124,9 @@ export function ProductExportModal({
       description: "Preparing your file…",
     });
 
-    const finished = await waitForExport(job.id, fetchExportStatus);
+    const finished = isReady(job)
+      ? job
+      : await waitForExport(job.id, fetchExportStatus);
     if (!finished || isFailed(finished)) {
       setExporting(false);
       toast.error(finished?.error || "Export failed");

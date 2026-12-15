@@ -611,7 +611,14 @@ export const useProductStore = create<ProductState>((set, get) => ({
         `/api/admin/exports/${exportId}/status`,
       );
       const nested = unwrapData<unknown>(data);
-      const job = normalizeExportJob(nested) ?? normalizeExportJob(data);
+      const candidate = isRecord(nested)
+        ? nested
+        : isRecord(data)
+          ? data
+          : null;
+      const job = candidate
+        ? normalizeExportJob({ ...candidate, id: candidate.id ?? exportId })
+        : null;
       if (job) {
         set((state) => ({
           exportHistory: state.exportHistory.map((item) =>
