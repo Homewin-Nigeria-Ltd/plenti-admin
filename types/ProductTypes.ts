@@ -80,7 +80,13 @@ export type UpdateProductRequest = {
   description?: string;
   price?: number;
   stock?: number;
+  warehouse_id?: number;
   category_id?: number;
+  sku?: string;
+  barcode?: string | null;
+  brand?: string | null;
+  pack_size?: string | null;
+  specifications?: Array<{ name: string; value: string }>;
   is_active?: boolean;
   is_priority?: boolean;
   image_urls?: string[];

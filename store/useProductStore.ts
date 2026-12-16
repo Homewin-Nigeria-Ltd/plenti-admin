@@ -15,6 +15,7 @@ import type {
   UpdateProductResponse,
 } from "@/types/ProductTypes";
 import { create } from "zustand";
+import { getApiErrorMessage as getDetailedApiErrorMessage } from "@/lib/apiError";
 import { mapAdminProductsToUi } from "@/lib/mappers/products";
 import { flattenCategoryOptions, resolveCategoryLabels } from "@/lib/mappers/categories";
 
@@ -295,9 +296,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       );
       if (data?.status !== "success") {
         const message =
-          typeof data?.message === "string"
+          getDetailedApiErrorMessage(data) ??
+          (typeof data?.message === "string"
             ? data.message
-            : "Failed to update product";
+            : "Failed to update product");
         set({ updateProductError: message });
         return false;
       }
@@ -306,7 +308,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       await get().fetchProducts(lastQuery);
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to update product";
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to update product";
       console.error("Error updating product =>", error);
       set({ updateProductError: message });
       return false;
