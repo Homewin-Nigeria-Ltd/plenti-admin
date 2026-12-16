@@ -7,7 +7,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MOCK } from "@/components/order/orderDetailPresentation";
 import { shipsFrom } from "@/components/order/orderManagementView";
 import { ORDERS_API } from "@/data/orders";
 import { cn } from "@/lib/utils";
@@ -48,13 +47,13 @@ function isSoonFree(rider: AdminRider) {
 }
 
 function riderMeta(rider: AdminRider) {
-  const vehicle = rider.vehicle_label || rider.vehicle_type || MOCK.vehicle;
+  const vehicle = rider.vehicle_label || rider.vehicle_type || "-";
   const location =
     rider.location ||
     (rider.current_order_number ? `On ${rider.current_order_number}` : "-");
   const trips =
-    rider.completed_rides != null ? `${rider.completed_rides} trips today` : MOCK.trips;
-  const rating = rider.rating != null ? `rated ${rider.rating}` : `rated ${MOCK.rating}`;
+    rider.completed_rides != null ? `${rider.completed_rides} trips today` : "-";
+  const rating = rider.rating != null ? `rated ${rider.rating}` : "rated -";
   const free = isFree(rider);
   const statusLabel = free
     ? rider.rider_status_label || "Free at warehouse"

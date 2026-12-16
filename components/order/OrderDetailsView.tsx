@@ -30,15 +30,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  DESIGN_DEFAULTS,
-  MOCK,
+  canceledAtLabel,
+  deliveredAtLabel,
   displayRiderName,
   displayStatusLabel,
   fulfillmentIndexForPhase,
   orderDetailPhase,
   pickupCodeDigits,
+  refundAtLabel,
   stepTimestamp,
   timelineForPhase,
+  tripDurationLabel,
+  waitingSinceLabel,
 } from "@/components/order/orderDetailPresentation";
 import {
   AVATAR_COLORS,
@@ -517,7 +520,22 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
   const avatar = customerAvatar(order);
   const detail = buildIncomingDetail(order, warehouses, AVATAR_COLORS[0]);
   const riderPhone =
-    order.payment_gateway_response?.rider_info?.rider_phone || MOCK.riderPhone;
+    order.plenti_delivery?.rider_phone ||
+    order.payment_gateway_response?.rider_info?.rider_phone ||
+    "-";
+  const riderPhoto = order.plenti_delivery?.rider_photo || null;
+  const riderVehicle = order.plenti_delivery?.rider_vehicle_type
+    ? `${order.plenti_delivery.rider_vehicle_type.slice(0, 1).toUpperCase()}${order.plenti_delivery.rider_vehicle_type.slice(1)}`
+    : "-";
+  const riderRating =
+    order.plenti_delivery?.rider_rating != null
+      ? String(order.plenti_delivery.rider_rating)
+      : "-";
+  const deliveredWhen = deliveredAtLabel(order);
+  const canceledWhen = canceledAtLabel(order);
+  const refundWhen = refundAtLabel(order);
+  const waitingSince = waitingSinceLabel(order);
+  const tripTime = tripDurationLabel(order);
   const code = pickupCodeDigits(order);
   const timeline = timelineForPhase(
     phase,
@@ -786,7 +804,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
             const done = canceledStep ? false : index < currentStep;
             const active = canceledStep ? true : index === currentStep;
             const time = canceledStep
-              ? MOCK.canceled
+              ? canceledWhen
               : stepTimestamp(order, index, phase);
             return (
               <div key={step.id} className="flex items-center gap-2.5">
@@ -887,11 +905,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                       Finding a rider
                     </p>
                     <p className="mt-0.5 text-[12px] text-[#667085]">
-                      Sent to {DESIGN_DEFAULTS.ridersPinged} riders within 100 m
-                      {" · "}
-                      {DESIGN_DEFAULTS.ridersCanAccept} can still accept
-                      {" · "}
-                      {DESIGN_DEFAULTS.ridersDeclined} declined
+                      Sent to - riders within 100 m · - can still accept · - declined
                     </p>
                   </div>
                 </div>
@@ -903,18 +917,13 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 <div
                   className="h-full rounded-full bg-primary transition-[width]"
                   style={{
-                    width: `${Math.min(
-                      100,
-                      ((elapsed ?? 0) /
-                        (DESIGN_DEFAULTS.alertAfterMinutes * 60)) *
-                        100,
-                    )}%`,
+                    width: `${Math.min(100, ((elapsed ?? 0) / (5 * 60)) * 100)}%`,
                   }}
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <p className="text-[#98A2B3]">
-                  {`If nobody accepts in ${DESIGN_DEFAULTS.alertAfterMinutes} minutes you'll get an alert.`}
+                  If nobody accepts in 5 minutes you&apos;ll get an alert.
                 </p>
                 {canAssignRider ? (
                   <button
@@ -945,6 +954,9 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <Avatar className="size-10">
+                    {riderPhoto ? (
+                      <AvatarImage src={riderPhoto} alt={rider} />
+                    ) : null}
                     <AvatarFallback className="bg-[#FEF3C7] text-sm font-semibold text-[#B54708]">
                       {rider.slice(0, 1)}
                     </AvatarFallback>
@@ -952,8 +964,8 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                   <div>
                     <p className="text-sm font-semibold text-[#101828]">{rider}</p>
                     <p className="text-[12px] text-[#667085]">
-                      {MOCK.vehicle} · {MOCK.plate} · rated {MOCK.rating}
-                      {phase === "rider_assigned" ? ` · ${MOCK.trips}` : ""}
+                      {riderVehicle} · - · rated {riderRating}
+                      {phase === "rider_assigned" ? " · -" : ""}
                     </p>
                   </div>
                 </div>
@@ -982,25 +994,27 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                   </p>
                   <p className="font-medium text-[#101828]">
                     {phase === "delivered"
-                      ? MOCK.tripTime
+                      ? tripTime
                       : phase === "in_transit"
                         ? formatDistanceEta(
                             riderLocation?.distance_km,
                             riderLocation?.eta_minutes,
-                          ) || "—"
-                        : `since ${MOCK.waitingSince}`}
+                          ) || "-"
+                        : waitingSince !== "-"
+                          ? `since ${waitingSince}`
+                          : "-"}
                   </p>
                 </div>
                 <div>
                   <p className="text-[#98A2B3]">Pickup code</p>
                   <p className="font-semibold tracking-[0.2em] text-[#101828]">
-                    {code ? code.split("").join(" ") : "—"}
+                    {code ? code.split("").join(" ") : "-"}
                   </p>
                 </div>
               </div>
               {phase === "delivered" ? (
                 <div className="rounded-xl bg-[#ECFDF3] px-3 py-2.5 text-[12px] text-[#027A48]">
-                  Delivered at {MOCK.delivered}. Received by {name} · code confirmed · photo taken by rider.
+                  Delivered at {deliveredWhen}. Received by {name} · code confirmed · photo taken by rider.
                 </div>
               ) : null}
             </div>
@@ -1012,7 +1026,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
           ) : null}
           {phase === "canceled" ? (
             <p className="text-[13px] text-[#667085]">
-              Broadcast stopped when the customer canceled at {MOCK.canceled}. No rider was assigned.
+              Broadcast stopped when the customer canceled at {canceledWhen}. No rider was assigned.
             </p>
           ) : null}
         </section>
@@ -1190,7 +1204,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 <p className="text-[13px] text-[#344054]">
                   {detail.address}
                   {" · "}
-                  {detail.distanceLabel ?? DESIGN_DEFAULTS.distanceFromWarehouse}
+                  {detail.distanceLabel ?? "-"}
                 </p>
                 {order.shipping_details ||
                 order.shippingDetails ||
@@ -1217,7 +1231,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
                 <dt className="text-[#667085]">Method</dt>
                 <dd className="text-[#101828]">
                   {isCardPayment(payment.key)
-                    ? `${payment.label} · ${card.brand || MOCK.cardBrand} ••••${card.last4 || MOCK.last4}`
+                    ? `${payment.label} · ${card.brand || "-"} ••••${card.last4 || "-"}`
                     : payment.label}
                 </dd>
               </div>
@@ -1256,7 +1270,7 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
             </dl>
             {phase === "canceled" ? (
               <p className="mt-3 text-[12px] text-[#667085]">
-                Full refund of {money(order.total)} started at {MOCK.refund}. Track it in Finance.
+                Full refund of {money(order.total)} started at {refundWhen}. Track it in Finance.
               </p>
             ) : null}
           </section>
@@ -1264,11 +1278,14 @@ export default function OrderDetailsView({ orderId }: { orderId: string }) {
           <section className="rounded-2xl border border-[#E4E6EB] bg-white p-4 sm:p-5">
             <h2 className="mb-3 text-sm font-semibold text-[#101828]">Order Timeline</h2>
             <ol className="space-y-3">
-              {timeline.map((event) => (
-                <li key={`${event.title}-${event.time ?? ""}`} className="flex gap-2 text-[13px]">
+              {timeline.map((event, idx) => (
+                <li key={`${event.title}-${event.time ?? idx}`} className="flex gap-2 text-[13px]">
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", timelineDot(event.tone))} />
-                  <div>
-                    <p className="text-[#344054]">{event.title}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium text-[#344054]">{event.title}</p>
+                    {event.description ? (
+                      <p className="text-[12px] text-[#667085]">{event.description}</p>
+                    ) : null}
                     {event.time ? (
                       <p className="text-[12px] text-[#98A2B3]">{event.time}</p>
                     ) : null}
