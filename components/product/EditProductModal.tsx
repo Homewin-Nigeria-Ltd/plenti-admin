@@ -77,6 +77,30 @@ function compareAtFromProduct(product: Product): string {
   return "";
 }
 
+function resolveInitialWarehouseId(
+  product: Product,
+  warehouses: Array<{ id: number; name: string }>,
+): number | null {
+  const fromStock = Number(product.stockByWarehouse?.[0]?.warehouseId);
+  if (Number.isFinite(fromStock) && fromStock > 0) {
+    return fromStock;
+  }
+  const warehouseName = (
+    product.stockByWarehouse?.[0]?.name ??
+    product.warehouseName ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  if (warehouseName) {
+    const match = warehouses.find(
+      (w) => w.name.trim().toLowerCase() === warehouseName,
+    );
+    if (match) return Number(match.id);
+  }
+  return null;
+}
+
 function valuesFromProduct(
   product: Product,
   categoriesTree: Array<{ id: number; subcategories?: Array<{ id: number }> }>,
@@ -140,6 +164,9 @@ export function EditProductModal({
     emptyProductFormValues(),
   );
   const [baseline, setBaseline] = React.useState("");
+  const [originalWarehouseId, setOriginalWarehouseId] = React.useState<
+    number | null
+  >(null);
   const [selectedFiles, setSelectedFiles] = React.useState<File[]>([]);
   const [existingImageUrls, setExistingImageUrls] = React.useState<string[]>(
     [],
@@ -183,7 +210,7 @@ export function EditProductModal({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       fetchCategories();
-      fetchWarehouses();
+      fetchWarehouses({ per_page: 100 });
     }
 
     if (!product) return;
@@ -192,12 +219,14 @@ export function EditProductModal({
     initializedForProductRef.current = productKey;
 
     const urls = productImageUrls(product);
+    const initialWarehouseId = resolveInitialWarehouseId(product, warehouses);
     const nextValues = valuesFromProduct(
       product,
       categoriesTree,
-      warehouses[0]?.id ?? null,
+      initialWarehouseId,
     );
     setValues(nextValues);
+    setOriginalWarehouseId(initialWarehouseId);
     setExistingImageUrls(urls);
     setOriginalImageUrls(urls);
     setSelectedFiles([]);
@@ -214,11 +243,18 @@ export function EditProductModal({
   ]);
 
   React.useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !product) return;
     if (values.warehouseId != null) return;
     if (warehouses.length === 0) return;
-    patchValues({ warehouseId: warehouses[0].id });
-  }, [isOpen, warehouses, values.warehouseId]);
+    const matched = resolveInitialWarehouseId(product, warehouses);
+    if (matched == null) return;
+    setOriginalWarehouseId(matched);
+    setValues((prev) => {
+      const next = { ...prev, warehouseId: matched };
+      setBaseline(snapshot(next, existingImageUrls));
+      return next;
+    });
+  }, [isOpen, product, warehouses, values.warehouseId, existingImageUrls]);
 
   React.useEffect(() => {
     if (!isOpen || !product) return;
@@ -259,7 +295,46 @@ export function EditProductModal({
       toast.error("Please enter a valid stock quantity");
       return;
     }
-    if (stock !== product.stockLevel) patch.stock = stock;
+    const warehouseChanged =
+      values.warehouseId != null && values.warehouseId !== originalWarehouseId;
+    if (stock !== product.stockLevel || warehouseChanged) {
+      patch.stock = stock;
+      if (values.warehouseId != null) {
+        patch.warehouse_id = values.warehouseId;
+      }
+    }
+
+    const skuTrim = values.sku.trim();
+    const originalSku = productSku(product);
+    if (skuTrim && skuTrim !== "-" && skuTrim !== originalSku) {
+      patch.sku = skuTrim;
+    }
+
+    const barcodeTrim = values.barcode.trim();
+    if (barcodeTrim !== (product.barcode ?? "").trim()) {
+      patch.barcode = barcodeTrim || null;
+    }
+
+    const brandTrim = values.brand.trim();
+    if (brandTrim !== (product.brand ?? "").trim()) {
+      patch.brand = brandTrim || null;
+    }
+
+    const packSizeTrim = values.modelName.trim();
+    if (packSizeTrim !== (product.packSize ?? "").trim()) {
+      patch.pack_size = packSizeTrim || null;
+    }
+
+    const nextSpecs = values.specs
+      .map((row) => ({ name: row.key.trim(), value: row.value.trim() }))
+      .filter((row) => row.name && row.value);
+    const originalSpecs = (product.specifications ?? []).map((row) => ({
+      name: row.name.trim(),
+      value: row.value.trim(),
+    }));
+    if (JSON.stringify(nextSpecs) !== JSON.stringify(originalSpecs)) {
+      patch.specifications = nextSpecs;
+    }
 
     const weightRaw = values.weight.trim();
     const originalWeight =
@@ -343,7 +418,8 @@ export function EditProductModal({
 
     const ok = await updateProduct(product.id, patch);
     if (!ok) {
-      toast.error("Failed to update product");
+      const errMsg = useProductStore.getState().updateProductError;
+      toast.error(errMsg || "Failed to update product");
       return;
     }
 
