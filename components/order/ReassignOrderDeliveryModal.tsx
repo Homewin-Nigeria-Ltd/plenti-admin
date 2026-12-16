@@ -7,7 +7,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MOCK } from "@/components/order/orderDetailPresentation";
 import { ORDERS_API, orderAssignmentReassignPath, plentiDeliveryBroadcastPath } from "@/data/orders";
 import { cn } from "@/lib/utils";
 import type { AdminRider } from "@/types/RiderTypes";
@@ -155,7 +154,7 @@ export function ReassignOrderDeliveryModal({
     }
   };
 
-  const riderLabel = currentRiderName || MOCK.riderName;
+  const riderLabel = currentRiderName || "-";
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
@@ -169,7 +168,7 @@ export function ReassignOrderDeliveryModal({
               Reassign Rider
             </DialogTitle>
             <DialogDescription className="text-[12px] text-[#667085]">
-              {orderNumber} · {warehouseName || "Port Harcourt"} warehouse
+              {orderNumber} · {warehouseName || "-"} warehouse
             </DialogDescription>
           </div>
           <button
@@ -193,7 +192,7 @@ export function ReassignOrderDeliveryModal({
               <p className="text-[11px] text-[#98A2B3]">Current rider</p>
               <p className="text-sm font-medium text-[#101828]">{riderLabel}</p>
               <p className="text-[12px] text-[#667085]">
-                at the warehouse since {MOCK.waitingSince}
+                at the warehouse since -
               </p>
             </div>
           </div>

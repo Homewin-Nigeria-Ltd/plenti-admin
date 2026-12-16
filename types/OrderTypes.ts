@@ -165,6 +165,8 @@ export type Order = {
   accepted_at?: string | null;
   accepted_by?: string | number | null;
   declined_at?: string | null;
+  decline_reason?: string | null;
+  decline_message?: string | null;
   in_transit_at?: string | null;
   refund_requested_at?: string | null;
   has_plenti_delivery?: boolean;
@@ -190,8 +192,35 @@ export type Order = {
     id?: number;
     rider_id?: number | null;
     rider_name?: string | null;
+    rider_phone?: string | null;
+    rider_photo?: string | null;
+    rider_vehicle_type?: string | null;
+    rider_rating?: number | string | null;
     status?: string | null;
     pickup_code?: string | null;
+    assigned_at?: string | null;
+    preparing_at?: string | null;
+    packed_at?: string | null;
+    out_for_delivery_at?: string | null;
+    delivered_at?: string | null;
+    cancelled_at?: string | null;
+  } | null;
+  delivered_at?: string | null;
+  timeline?: {
+    tracking_timeline?: Array<{
+      status?: string | null;
+      description?: string | null;
+      timestamp?: string | null;
+      icon?: string | null;
+    }>;
+  } | null;
+  order_timeline?: {
+    tracking_timeline?: Array<{
+      status?: string | null;
+      description?: string | null;
+      timestamp?: string | null;
+      icon?: string | null;
+    }>;
   } | null;
   can_broadcast_to_riders?: boolean;
   can_assign_rider?: boolean;
