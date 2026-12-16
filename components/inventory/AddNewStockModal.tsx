@@ -414,7 +414,11 @@ export function AddNewStockModal({
     setSaving(true);
     try {
       const payment_status =
-        payment === "full" ? "paid" : payment === "part" ? "partial" : "unpaid";
+        payment === "full"
+          ? "paid"
+          : payment === "part"
+            ? "part_paid"
+            : "not_paid";
       const amount = Number(invoiceAmount) || productsTotal;
       const receivedAt = receivedOn
         ? receivedOn.length === 16
