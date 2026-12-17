@@ -1,34 +1,20 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import {
-  Building2,
-  Eye,
-  Loader2,
-  MapPin,
-  Package,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import * as React from "react";
+import { Pencil, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AddWarehouseModal } from "./AddWarehouseModal";
 import { useInventoryStore } from "@/store/useInventoryStore";
-import { cn } from "@/lib/utils";
 import type { WarehouseApi } from "@/types/InventoryTypes";
-import { toast } from "sonner";
 
 export default function WarehousesView() {
   const {
@@ -39,17 +25,28 @@ export default function WarehousesView() {
     deletingWarehouse,
     warehouseCreateOpen,
     setWarehouseCreateOpen,
+    setNewTransferOpen,
   } = useInventoryStore();
 
-  const [search, setSearch] = useState("");
-  const [editTarget, setEditTarget] = useState<WarehouseApi | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<WarehouseApi | null>(null);
+  const [search, setSearch] = React.useState("");
+  const [editTarget, setEditTarget] = React.useState<WarehouseApi | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<WarehouseApi | null>(
+    null,
+  );
 
-  useEffect(() => {
+  React.useEffect(() => {
     void fetchWarehouses({ per_page: 100 });
   }, [fetchWarehouses]);
 
-  const filtered = useMemo(() => {
+  React.useEffect(() => {
+    if (warehouseCreateOpen) setEditTarget(null);
+  }, [warehouseCreateOpen]);
+
+  React.useEffect(() => {
+    return () => setWarehouseCreateOpen(false);
+  }, [setWarehouseCreateOpen]);
+
+  const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return warehouses;
     return warehouses.filter((w) =>
@@ -77,215 +74,179 @@ export default function WarehousesView() {
     }
   };
 
+  const deleteProductsCount = Number(deleteTarget?.total_products ?? 0);
+  const deleteUnitsCount = Number(deleteTarget?.total_units ?? 0);
+  const deleteHasStock = deleteProductsCount > 0 || deleteUnitsCount > 0;
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-[14px] border border-[#EAECF0] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 sm:max-w-[360px]">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#98A2B3]" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search warehouses by name, address or manager..."
-            className="h-10 rounded-[8px] border-[#D0D5DD] pl-9 text-sm"
-          />
+      <section className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+        <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative max-w-md flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#98A2B3]" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search warehouses"
+              className="h-10 rounded-lg border-[#E4E6EB] bg-white pl-9 text-[13px] shadow-none"
+            />
+          </div>
+          <p className="text-[13px] text-[#667085]">
+            {filtered.length} warehouse{filtered.length === 1 ? "" : "s"}
+          </p>
         </div>
-        <Button
-          type="button"
-          onClick={() => setWarehouseCreateOpen(true)}
-          className="h-10 rounded-[8px] bg-primary px-4 text-sm font-medium text-white hover:bg-primary/90"
-        >
-          <Plus className="mr-1.5 size-4" />
-          Add Warehouse
-        </Button>
-      </div>
 
-      {loadingWarehouses && warehouses.length === 0 ? (
-        <div className="flex items-center justify-center rounded-[14px] border border-[#EAECF0] bg-white py-16">
-          <Loader2 className="size-6 animate-spin text-primary" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-[14px] border border-[#EAECF0] bg-white px-4 py-16 text-center">
-          <Building2 className="mb-3 size-10 text-[#98A2B3]" />
-          <p className="text-sm font-semibold text-[#101828]">
-            {warehouses.length === 0
-              ? "No warehouses yet"
-              : "No matching warehouses"}
-          </p>
-          <p className="mt-1 text-xs text-[#667085]">
-            {warehouses.length === 0
-              ? "Create your first warehouse to organize inventory across locations."
-              : "Try adjusting your search query."}
-          </p>
-          {warehouses.length === 0 ? (
-            <Button
-              type="button"
-              onClick={() => setWarehouseCreateOpen(true)}
-              className="mt-4 h-10 rounded-[8px] bg-primary px-4 text-sm text-white hover:bg-primary/90"
-            >
-              <Plus className="mr-1.5 size-4" />
-              Add Warehouse
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((wh) => {
-            const isActive = wh.is_active !== false;
-            const addressText = wh.address || wh.location || "";
-            const managerName = wh.manager_user?.name || wh.manager || "";
-            const totalUnits = Number(wh.total_units ?? 0);
-            const totalProducts = Number(wh.total_products ?? 0);
-            return (
-              <div
-                key={wh.id}
-                className="flex flex-col justify-between rounded-[14px] border border-[#EAECF0] bg-white p-5 transition-colors hover:border-[#D0D5DD]"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link
-                        href={`/inventory/warehouse/${wh.id}`}
-                        className="block truncate text-[15px] font-semibold text-[#101828] hover:text-primary hover:underline"
-                      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left">
+            <thead>
+              <tr className="border-y border-[#E4E6EB] text-[12px] font-medium text-[#667085]">
+                <th className="px-4 py-3">Warehouse</th>
+                <th className="px-4 py-3">Manager</th>
+                <th className="px-4 py-3">Address</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {loadingWarehouses && warehouses.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-6">
+                    <div className="space-y-2">
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
+                    </div>
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={4}
+                    className="px-4 py-10 text-center text-sm text-[#667085]"
+                  >
+                    {warehouses.length === 0
+                      ? "No warehouses yet"
+                      : "No matching warehouses"}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((wh) => {
+                  const managerName =
+                    wh.manager_user?.name || wh.manager || "-";
+                  const addressText = wh.address || wh.location || "-";
+                  return (
+                    <tr
+                      key={wh.id}
+                      className="border-b border-[#F2F4F7] last:border-0"
+                    >
+                      <td className="px-4 py-3.5 text-[13px] font-medium text-[#101828]">
                         {wh.name}
-                      </Link>
-                      {wh.is_primary ? (
-                        <span className="mt-1 inline-block rounded-full bg-[#EEF4FF] px-2 py-0.5 text-[11px] font-medium text-primary">
-                          Primary
-                        </span>
-                      ) : null}
-                    </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-                        isActive
-                          ? "bg-[#ECFDF3] text-[#027A48]"
-                          : "bg-[#F2F4F7] text-[#475467]",
-                      )}
-                    >
-                      {isActive ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 space-y-2 text-xs text-[#475467]">
-                    {addressText ? (
-                      <div className="flex items-start gap-2">
-                        <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#98A2B3]" />
-                        <span className="line-clamp-2">{addressText}</span>
-                      </div>
-                    ) : null}
-                    <div className="flex items-center gap-2">
-                      <Package className="size-3.5 shrink-0 text-[#98A2B3]" />
-                      <span>
-                        {totalProducts.toLocaleString("en-US")} products ·{" "}
-                        {totalUnits.toLocaleString("en-US")} units
-                      </span>
-                    </div>
-                    {wh.description ? (
-                      <p className="line-clamp-2 text-[#667085]">
-                        {wh.description}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-[#F2F4F7] pt-3">
-                  <span className="truncate text-xs text-[#667085]">
-                    {managerName
-                      ? `Manager: ${managerName}`
-                      : "No manager assigned"}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Link
-                      href={`/inventory/warehouse/${wh.id}`}
-                      aria-label={`View ${wh.name}`}
-                      className="rounded-md p-1.5 text-[#667085] hover:bg-[#F2F4F7] hover:text-[#101828]"
-                    >
-                      <Eye className="size-4" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setEditTarget(wh)}
-                      aria-label={`Edit ${wh.name}`}
-                      className="rounded-md p-1.5 text-[#667085] hover:bg-[#F2F4F7] hover:text-primary"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(wh)}
-                      aria-label={`Delete ${wh.name}`}
-                      className="rounded-md p-1.5 text-[#667085] hover:bg-[#FEF3F2] hover:text-[#D92D20]"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                      </td>
+                      <td className="px-4 py-3.5 text-[13px] text-[#344054]">
+                        {managerName}
+                      </td>
+                      <td className="px-4 py-3.5 text-[13px] text-[#344054]">
+                        {addressText}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="rounded-lg p-2 text-[#98A2B3] hover:bg-[#F9FAFB] hover:text-[#344054]"
+                            aria-label={`Edit ${wh.name}`}
+                            onClick={() => setEditTarget(wh)}
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-lg p-2 text-[#98A2B3] hover:bg-[#FEF3F2] hover:text-[#D92D20]"
+                            aria-label={`Delete ${wh.name}`}
+                            onClick={() => setDeleteTarget(wh)}
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
+      </section>
 
       <AddWarehouseModal
-        isOpen={warehouseCreateOpen}
-        onClose={() => setWarehouseCreateOpen(false)}
+        isOpen={warehouseCreateOpen || Boolean(editTarget)}
+        warehouse={warehouseCreateOpen ? null : editTarget}
+        onClose={() => {
+          setWarehouseCreateOpen(false);
+          setEditTarget(null);
+        }}
         onSuccess={() => void fetchWarehouses({ per_page: 100 })}
       />
 
-      <AddWarehouseModal
-        isOpen={editTarget != null}
-        onClose={() => setEditTarget(null)}
-        warehouse={editTarget}
-        onSuccess={() => {
-          setEditTarget(null);
-          void fetchWarehouses({ per_page: 100 });
-        }}
-      />
-
-      <AlertDialog
+      <Dialog
         open={deleteTarget != null}
-        onOpenChange={(open) => {
-          if (!open && !deletingWarehouse) setDeleteTarget(null);
+        onOpenChange={(next) => {
+          if (!next && !deletingWarehouse) setDeleteTarget(null);
         }}
       >
-        <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-center text-[18px] text-primary">
-              Delete this warehouse?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-center text-sm text-[#667085]">
-              {deleteTarget?.name
-                ? `"${deleteTarget.name}" will be permanently removed.`
-                : "This warehouse will be permanently removed."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
-            <AlertDialogCancel
-              disabled={deletingWarehouse}
-              className="h-11 rounded-[8px] border border-primary bg-transparent text-primary hover:bg-gray-50"
-            >
-              Cancel
-            </AlertDialogCancel>
+        <DialogContent
+          showCloseButton={false}
+          className="flex w-[calc(100%-1.5rem)] max-w-[440px] flex-col gap-0 overflow-hidden rounded-2xl border border-[#E4E6EB] p-0 shadow-lg sm:w-full"
+        >
+          <div className="p-5 sm:p-6">
+            <div className="mb-4 flex size-11 items-center justify-center rounded-full bg-[#FEF3F2]">
+              <Trash2 className="size-5 text-[#D92D20]" />
+            </div>
+            <DialogTitle className="text-[16px] font-semibold text-[#101828]">
+              Delete {deleteTarget?.name}?
+            </DialogTitle>
+            <DialogDescription className="mt-1.5 text-[13px] leading-relaxed text-[#667085]">
+              {deleteHasStock
+                ? `${deleteTarget?.name} still holds ${
+                    deleteProductsCount > 0
+                      ? `${deleteProductsCount.toLocaleString("en-US")} ${deleteProductsCount === 1 ? "product" : "products"}`
+                      : `${deleteUnitsCount.toLocaleString("en-US")} ${deleteUnitsCount === 1 ? "unit" : "units"}`
+                  }. Transfer them to another warehouse first, then delete it.`
+                : "It holds no stock, so nothing needs to move. Past stock history stays in the audit log."}
+            </DialogDescription>
+          </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-[#F2F4F7] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
             <Button
               type="button"
-              variant="destructive"
+              variant="outline"
               disabled={deletingWarehouse}
-              className="h-11 rounded-[8px]"
-              onClick={handleConfirmDelete}
+              className="h-9 w-full rounded-lg border-[#D0D5DD] bg-white px-4 text-[13px] font-medium text-[#344054] sm:w-auto"
+              onClick={() => setDeleteTarget(null)}
             >
-              {deletingWarehouse ? (
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" />
-                  Deleting…
-                </span>
-              ) : (
-                "Delete Warehouse"
-              )}
+              Cancel
             </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            {deleteHasStock ? (
+              <Button
+                type="button"
+                className="h-9 w-full rounded-lg bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary/90 sm:w-auto"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setNewTransferOpen(true);
+                }}
+              >
+                Transfer stock
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={deletingWarehouse}
+                className="h-9 w-full rounded-lg bg-[#D92D20] px-4 text-[13px] font-medium text-white hover:bg-[#B42318] sm:w-auto"
+                onClick={() => void handleConfirmDelete()}
+              >
+                {deletingWarehouse ? "Deleting…" : "Delete warehouse"}
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

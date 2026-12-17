@@ -106,7 +106,7 @@ export function InventoryLayoutClient() {
             {isSuppliers
               ? "Businesses you buy stock from"
               : isWarehouses
-                ? "Locations where your inventory is stored"
+                ? "Places where your stock is kept"
                 : `${productCount.toLocaleString("en-US")} products across ${warehouseCount} warehouses · updated live`}
           </p>
         </div>
@@ -125,7 +125,7 @@ export function InventoryLayoutClient() {
               onClick={() => setWarehouseCreateOpen(true)}
             >
               <Plus className="size-3.5" />
-              Add Warehouse
+              Add warehouse
             </Button>
           ) : (
             <>
