@@ -244,6 +244,10 @@ function mapRefundDestinations(raw: unknown): RefundDestinationOption[] {
       label: str(item.label ?? item.title ?? item.name) || undefined,
       description: str(item.description ?? item.subtitle ?? item.hint) || undefined,
       max_amount: maxAmount,
+      full_amount_only:
+        typeof item.full_amount_only === "boolean"
+          ? item.full_amount_only
+          : undefined,
     });
   }
   return options;
@@ -302,15 +306,19 @@ function mapRefundOrder(raw: unknown): RefundOrderDetail | null {
     refundable_amount: refundableAmount,
     max_amount: maxAmount,
     customer_name: str(customer?.name ?? order.customer_name) || undefined,
+    customer_email: str(customer?.email ?? order.customer_email) || undefined,
+    customer_phone: str(customer?.phone ?? order.customer_phone) || undefined,
     status: str(order.order_status ?? order.status) || undefined,
+    payment_status: str(order.payment_status) || undefined,
     payment_method: str(order.payment_method) || undefined,
     payment_reference: str(order.payment_reference) || undefined,
     card_last4: str(order.card_last4 ?? order.last4) || undefined,
     paid_at: str(order.paid_at) || undefined,
-    ticket: ticket || `TCK-${String(orderId).padStart(4, "0")}`,
+    ticket: ticket || undefined,
     existing_refunds: Array.isArray(order.existing_refunds) ? order.existing_refunds : [],
     items: mappedItems,
     refund_destinations: destinations,
+    refund_note: str(order.refund_note ?? root?.refund_note) || undefined,
   };
 }
 
@@ -739,9 +747,12 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             payment_reference: mapped.payment_reference,
             card_last4: mapped.card_last4,
             status: mapped.status,
+            payment_status: mapped.payment_status,
             paid_at: mapped.paid_at,
             ticket: mapped.ticket,
             items: mapped.items,
+            refund_destinations: mapped.refund_destinations,
+            refund_note: mapped.refund_note,
           };
           return hit;
         })
