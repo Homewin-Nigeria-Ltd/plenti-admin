@@ -142,7 +142,7 @@ export default function ViewUser({ profile }: ViewUserProps) {
             type="button"
             variant="outline"
             className="h-10 rounded-lg border-[#E4E6EB]"
-            onClick={() => notAvailable("New ticket")}
+            onClick={() => router.push("/customer")}
           >
             <LifeBuoy className="size-4" />
             New ticket
