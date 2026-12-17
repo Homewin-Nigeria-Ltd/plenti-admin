@@ -12,9 +12,18 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import { CreateCategoryModal } from "@/components/product/CreateCategoryModal";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -79,11 +88,18 @@ export default function ConfigCategories() {
     loadingCategories,
     creatingCategory,
     updatingCategory,
+    deletingById,
     fetchCategories,
     fetchCategoryById,
     detailCategory,
     createCategory,
     updateCategory,
+    deleteCategory,
+    fetchDeleteCheck,
+    clearDeleteCheck,
+    deleteCheck,
+    loadingDeleteCheck,
+    deleteCheckError,
     toggleCategoryVisibility,
     togglingVisibilityId,
   } = useCategoryStore();
@@ -92,6 +108,13 @@ export default function ConfigCategories() {
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
   const [addParentOpen, setAddParentOpen] = React.useState(false);
   const [editParentOpen, setEditParentOpen] = React.useState(false);
+  const [pendingDelete, setPendingDelete] = React.useState<{
+    id: number;
+    name: string;
+    kind: "parent" | "sub";
+  } | null>(null);
+  const [deleteProducts, setDeleteProducts] = React.useState(false);
+  const [deleteSubcategories, setDeleteSubcategories] = React.useState(false);
   const [nameDraft, setNameDraft] = React.useState("");
   const [nameError, setNameError] = React.useState<string | null>(null);
   const [orderByParent, setOrderByParent] = React.useState<
@@ -177,6 +200,56 @@ export default function ConfigCategories() {
     setSubError(null);
     setEditingSubId(null);
   }, [selected?.id, selected?.name]);
+
+  React.useEffect(() => {
+    if (!pendingDelete) {
+      clearDeleteCheck();
+      return;
+    }
+    void fetchDeleteCheck(pendingDelete.id);
+  }, [pendingDelete, fetchDeleteCheck, clearDeleteCheck]);
+
+  const openDelete = (category: AdminCategory, kind: "parent" | "sub") => {
+    setDeleteProducts(false);
+    setDeleteSubcategories(false);
+    setPendingDelete({ id: category.id, name: category.name, kind });
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const ok = await deleteCategory(pendingDelete.id, {
+      delete_products: Boolean(
+        deleteCheck?.requires_delete_products && deleteProducts,
+      ),
+      delete_subcategories: Boolean(
+        deleteCheck?.requires_delete_subcategories && deleteSubcategories,
+      ),
+    });
+    if (ok) {
+      toast.success(
+        pendingDelete.kind === "sub"
+          ? "Sub-category deleted"
+          : "Category deleted",
+      );
+      if (pendingDelete.kind === "parent" && selectedId === pendingDelete.id) {
+        useCategoryStore.setState({ detailCategory: null });
+        setSelectedId(null);
+      } else if (pendingDelete.kind === "sub" && selected) {
+        void fetchCategoryById(selected.id);
+      }
+      setPendingDelete(null);
+      setDeleteProducts(false);
+      setDeleteSubcategories(false);
+    } else {
+      toast.error(
+        useCategoryStore.getState().deleteCategoryError ??
+          "Failed to delete category",
+      );
+    }
+  };
+
+  const isDeleting =
+    pendingDelete != null && Boolean(deletingById[pendingDelete.id]);
 
   const savingName = updatingCategory;
 
@@ -483,6 +556,16 @@ export default function ConfigCategories() {
                     <Pencil className="size-3.5" />
                     Edit
                   </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-lg border-[#FDA29B] px-3 text-[13px] font-medium text-[#B42318] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                    disabled={Boolean(deletingById[selected.id])}
+                    onClick={() => openDelete(selected, "parent")}
+                  >
+                    <Trash2 className="size-3.5" />
+                    Delete
+                  </Button>
                   <label className="flex items-center gap-2 text-[13px] font-medium text-[#344054]">
                     Visible in shop
                     <Switch
@@ -623,6 +706,15 @@ export default function ConfigCategories() {
                           >
                             <Pencil className="size-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            className="flex size-7 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-[#FEF3F2] hover:text-[#D92D20] disabled:opacity-50"
+                            aria-label={`Delete ${child.name}`}
+                            disabled={Boolean(deletingById[child.id])}
+                            onClick={() => openDelete(child, "sub")}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
                         </li>
                       );
                     })
@@ -706,6 +798,103 @@ export default function ConfigCategories() {
         mode="parent"
         onClose={() => setEditParentOpen(false)}
       />
+
+      <AlertDialog
+        open={pendingDelete != null}
+        onOpenChange={(open) => {
+          if (!open && pendingDelete && !deletingById[pendingDelete.id]) {
+            setPendingDelete(null);
+            setDeleteProducts(false);
+            setDeleteSubcategories(false);
+          }
+        }}
+      >
+        <AlertDialogContent className="gap-0 rounded-xl border border-[#EAECF0] p-0 sm:max-w-md">
+          <AlertDialogHeader className="border-b border-[#EAECF0] px-5 py-4">
+            <AlertDialogTitle className="text-[16px] font-semibold text-[#101828]">
+              Delete {pendingDelete?.name ?? "this category"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-[#667085]">
+              This cannot be undone. If this{" "}
+              {pendingDelete?.kind === "sub" ? "sub-category" : "category"} has
+              sub-categories or products, check the options below or reassign
+              them first.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3 px-5 py-4">
+            {loadingDeleteCheck ? (
+              <div className="space-y-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            ) : null}
+            {deleteCheckError ? (
+              <p className="text-sm text-[#D92D20]">{deleteCheckError}</p>
+            ) : null}
+            {deleteCheck?.requires_delete_subcategories ? (
+              <label
+                htmlFor="config-delete-associated-subcategories"
+                className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-3"
+              >
+                <Checkbox
+                  id="config-delete-associated-subcategories"
+                  checked={deleteSubcategories}
+                  onCheckedChange={(checked) =>
+                    setDeleteSubcategories(Boolean(checked))
+                  }
+                  className="mt-0.5"
+                />
+                <span className="text-sm text-[#101828]">
+                  Also delete sub-categories
+                  {deleteCheck.subcategories_count
+                    ? ` (${deleteCheck.subcategories_count})`
+                    : ""}
+                </span>
+              </label>
+            ) : null}
+            {deleteCheck?.requires_delete_products ? (
+              <label
+                htmlFor="config-delete-associated-products"
+                className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-3"
+              >
+                <Checkbox
+                  id="config-delete-associated-products"
+                  checked={deleteProducts}
+                  onCheckedChange={(checked) =>
+                    setDeleteProducts(Boolean(checked))
+                  }
+                  className="mt-0.5"
+                />
+                <span className="text-sm text-[#101828]">
+                  Also delete the associated products
+                  {deleteCheck.products_count
+                    ? ` (${deleteCheck.products_count})`
+                    : ""}
+                </span>
+              </label>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-[#EAECF0] px-5 py-4">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-10 rounded-lg text-[#344054]"
+              disabled={isDeleting}
+              onClick={() => setPendingDelete(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={loadingDeleteCheck || isDeleting}
+              className="h-10 rounded-lg bg-[#D92D20] text-white hover:bg-[#B42318]"
+              onClick={() => void confirmDelete()}
+            >
+              {isDeleting ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
