@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { notFound } from "next/navigation";
 import TeamMemberDetailsView from "@/components/sales/TeamMemberDetailsView";
-import { useTeamMembersStore } from "@/store/useTeamMembersStore";
+import { useTeamMembersStore } from "@/store/sales/useTeamMembersStore";
 
 type TeamMemberDetailsPageProps = {
   params: Promise<{ memberIndex: string }>;
@@ -52,38 +52,22 @@ export default function TeamMemberDetailsPage({
     return null;
   }
 
-  console.log("Fetched member detail:", memberDetail);
-
-  // Transform API data to match current component expectations
-  const transformedMember = {
-    dateCreated: memberDetail.user.created_at,
-    name: memberDetail.user.name,
-    email: memberDetail.user.email,
-    initial: memberDetail.user.name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2),
-    role: memberDetail.user.position,
-    createdBy: memberDetail.user.creator?.name ?? "N/A",
-    createdByInitial: memberDetail.user.creator?.name
-      ? memberDetail.user.creator.name
-          .split(" ")
-          .map((n) => n[0])
-          .join("")
-          .toUpperCase()
-          .slice(0, 2)
-      : "NA",
-    status: memberDetail.user.status as any,
-    location: undefined,
-    dateJoined: memberDetail.user.created_at,
-    lastActive: undefined,
-  };
+  const profile = memberDetail.profile ?? memberDetail.user;
+  const name = profile?.name || "Sales rep";
 
   return (
     <TeamMemberDetailsView
-      member={transformedMember}
+      member={{
+        name,
+        email: profile?.email || "",
+        initial: name
+          .split(" ")
+          .map((part) => part[0] ?? "")
+          .join("")
+          .toUpperCase()
+          .slice(0, 2),
+        status: profile?.status || "Active",
+      }}
       memberDetail={memberDetail}
     />
   );

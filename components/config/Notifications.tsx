@@ -1,307 +1,188 @@
 "use client";
 
 import * as React from "react";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { useNotificationsStore } from "@/store/useNotificationsStore";
-import type { NotificationPreferenceSettings } from "@/types/NotificationTypes";
-
-type LoginChoice = "email" | "push" | "sms";
-type PushChoice = "do-not-notify" | "all-reminders";
-type ReminderChoice = "do-not-notify" | "important-only" | "all-reminders";
-
-function loginChoiceFromSettings(
-  settings: NotificationPreferenceSettings["login_attempts"]
-): LoginChoice {
-  if (settings.email) return "email";
-  if (settings.push) return "push";
-  if (settings.sms) return "sms";
-  return "email";
-}
-
-function pushChoiceFromSettings(
-  settings: NotificationPreferenceSettings["push_notifications"]
-): PushChoice {
-  if (settings.do_not_notify) return "do-not-notify";
-  return "all-reminders";
-}
-
-function reminderChoiceFromSettings(
-  settings: NotificationPreferenceSettings["reminders"]
-): ReminderChoice {
-  if (settings.do_not_notify) return "do-not-notify";
-  if (settings.important_reminders_only) return "important-only";
-  return "all-reminders";
-}
-
-function toPayload(
-  loginAttempts: LoginChoice,
-  pushNotifications: PushChoice,
-  reminders: ReminderChoice
-): NotificationPreferenceSettings {
-  return {
-    login_attempts: {
-      email: loginAttempts === "email",
-      push: loginAttempts === "push",
-      sms: loginAttempts === "sms",
-    },
-    push_notifications: {
-      do_not_notify: pushNotifications === "do-not-notify",
-      all_reminders: pushNotifications === "all-reminders",
-    },
-    reminders: {
-      do_not_notify: reminders === "do-not-notify",
-      important_reminders_only: reminders === "important-only",
-      all_reminders: reminders === "all-reminders",
-    },
-  };
-}
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Info } from "lucide-react";
+import {
+  defaultAlertRows,
+  useAlertSettingsStore,
+  type AlertChannels,
+  type AlertSettingRow,
+} from "@/store/useAlertSettingsStore";
 
 export default function Notifications() {
-  const {
-    notificationSettings,
-    loadingNotificationSettings,
-    savingNotificationSettings,
-    notificationSettingsError,
-    fetchNotificationSettings,
-    updateNotificationSettings,
-  } = useNotificationsStore();
-
-  const [loginAttempts, setLoginAttempts] =
-    React.useState<LoginChoice>("email");
-  const [pushNotifications, setPushNotifications] =
-    React.useState<PushChoice>("do-not-notify");
-  const [reminders, setReminders] =
-    React.useState<ReminderChoice>("all-reminders");
+  const { rows, loading, saving, fetchAlertSettings, saveAlertSettings } =
+    useAlertSettingsStore();
+  const [draft, setDraft] = React.useState<AlertSettingRow[]>(defaultAlertRows());
+  const [saved, setSaved] = React.useState<AlertSettingRow[]>(defaultAlertRows());
 
   React.useEffect(() => {
-    void fetchNotificationSettings();
-  }, [fetchNotificationSettings]);
+    void fetchAlertSettings();
+  }, [fetchAlertSettings]);
 
   React.useEffect(() => {
-    if (!notificationSettings) return;
-    setLoginAttempts(
-      loginChoiceFromSettings(notificationSettings.login_attempts)
-    );
-    setPushNotifications(
-      pushChoiceFromSettings(notificationSettings.push_notifications)
-    );
-    setReminders(reminderChoiceFromSettings(notificationSettings.reminders));
-  }, [notificationSettings]);
+    if (!rows.length) return;
+    setDraft(rows);
+    setSaved(rows);
+  }, [rows]);
 
-  const handleSave = async () => {
-    const ok = await updateNotificationSettings(
-      toPayload(loginAttempts, pushNotifications, reminders)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+
+  const setChannel = (
+    event: AlertSettingRow["event"],
+    key: keyof AlertChannels,
+    value: boolean,
+  ) => {
+    setDraft((prev) =>
+      prev.map((row) => (row.event === event ? { ...row, [key]: value } : row)),
     );
-    if (ok) {
-      toast.success("Notification preferences saved");
-    }
   };
 
-  if (loadingNotificationSettings && !notificationSettings) {
-    return (
-      <div className="flex items-center justify-center py-12 text-primary-600">
-        Loading notification preferences…
-      </div>
-    );
-  }
+  const handleDiscard = () => setDraft(saved);
 
-  if (notificationSettingsError && !notificationSettings) {
-    return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        {notificationSettingsError}
-      </div>
+  const handleSave = async () => {
+    const ok = await saveAlertSettings(draft);
+    if (ok) {
+      setSaved(draft);
+      toast.success("Alert settings saved");
+      return;
+    }
+    toast.error(
+      useAlertSettingsStore.getState().error || "Could not save alert settings",
     );
-  }
+  };
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
-      <div className="w-full lg:w-64 shrink-0">
-        <h2 className="font-semibold text-primary-700 text-base sm:text-lg mb-2">
-          Preference
-        </h2>
-        <p className="text-xs sm:text-sm text-neutral-500">
-          Set the preference for your account and get notified at any time
-          there&apos;s an update.
-        </p>
-      </div>
-
-      <div className="flex-1 bg-white rounded-lg  p-4 sm:p-6 space-y-6 sm:space-y-8">
-        <div className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-8">
-            <div className="lg:flex-1">
-              <h3 className="font-semibold text-primary-700 text-lg mb-2">
-                Login attempts
-              </h3>
-              <p className="text-sm text-neutral-500">
-                These are notifications to notify you when your account is being
-                accessed.
-              </p>
-            </div>
-            <div className="lg:flex-1">
-              <RadioGroup
-                value={loginAttempts}
-                onValueChange={(value) =>
-                  setLoginAttempts(value as LoginChoice)
-                }
-              >
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="email" id="login-email" />
-                  <Label
-                    htmlFor="login-email"
-                    className="font-normal cursor-pointer"
-                  >
-                    Email
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="push" id="login-push" />
-                  <Label
-                    htmlFor="login-push"
-                    className="font-normal cursor-pointer"
-                  >
-                    Push Notification
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="sms" id="login-sms" />
-                  <Label
-                    htmlFor="login-sms"
-                    className="font-normal cursor-pointer"
-                  >
-                    SMS
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-neutral-100 flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-8">
-            <div className="lg:flex-1">
-              <h3 className="font-semibold text-primary-700 text-base sm:text-lg mb-2">
-                Push Notifications
-              </h3>
-              <p className="text-xs sm:text-sm text-neutral-500">
-                These are notifications generated when the app is not open,
-                notifying you of new update, news and messages.
-              </p>
-            </div>
-            <div className="lg:flex-1">
-              <RadioGroup
-                value={pushNotifications}
-                onValueChange={(value) =>
-                  setPushNotifications(value as PushChoice)
-                }
-              >
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="do-not-notify" id="push-do-not" />
-                  <Label
-                    htmlFor="push-do-not"
-                    className="font-normal cursor-pointer"
-                  >
-                    Do not notify me
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="all-reminders" id="push-all" />
-                  <div>
-                    <Label
-                      htmlFor="push-all"
-                      className="font-normal cursor-pointer"
-                    >
-                      All reminders
-                    </Label>
-                    <p className="text-xs text-neutral-500 mt-1">
-                      Notify me for all other activity.
-                    </p>
-                  </div>
-                </div>
-              </RadioGroup>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-neutral-100 flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-8">
-            <div className="lg:flex-1">
-              <h3 className="font-semibold text-primary-700 text-lg mb-2">
-                Reminders
-              </h3>
-              <p className="text-sm text-neutral-500">
-                These are notifications to remind you of updates you might have
-                missed.
-              </p>
-            </div>
-            <div className="lg:flex-1">
-              <RadioGroup
-                value={reminders}
-                onValueChange={(value) =>
-                  setReminders(value as ReminderChoice)
-                }
-              >
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="do-not-notify" id="reminder-do-not" />
-                  <Label
-                    htmlFor="reminder-do-not"
-                    className="font-normal cursor-pointer"
-                  >
-                    Do not notify me
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem
-                    value="important-only"
-                    id="reminder-important"
-                  />
-                  <div>
-                    <Label
-                      htmlFor="reminder-important"
-                      className="font-normal cursor-pointer"
-                    >
-                      Important reminders only
-                    </Label>
-                    <p className="text-xs text-neutral-500 mt-1">
-                      Only notify me if the reminder is tagged as important.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="all-reminders" id="reminder-all" />
-                  <div>
-                    <Label
-                      htmlFor="reminder-all"
-                      className="font-normal cursor-pointer"
-                    >
-                      All reminders
-                    </Label>
-                    <p className="text-xs text-neutral-500 mt-1">
-                      Notify me for all reminders.
-                    </p>
-                  </div>
-                </div>
-              </RadioGroup>
-            </div>
-          </div>
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-[24px] leading-8 font-semibold tracking-tight text-[#101828]">
+            Notifications
+          </h1>
+          <p className="mt-1 text-sm text-[#667085]">
+            Alerts the admin team gets
+          </p>
         </div>
-
-        <div className="flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 pt-2">
+        <div className="flex items-center gap-2">
           <Button
-            className="btn btn-group-item btn-primary"
-            onClick={handleSave}
-            disabled={savingNotificationSettings}
+            type="button"
+            variant="outline"
+            className="h-9 rounded-lg border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054]"
+            disabled={!dirty || saving}
+            onClick={handleDiscard}
           >
-            {savingNotificationSettings ? (
-              <>
-                <Loader2 className="size-4 mr-2 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              "Save Changes"
-            )}
+            Discard
+          </Button>
+          <Button
+            type="button"
+            className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
+            disabled={!dirty || saving}
+            onClick={() => void handleSave()}
+          >
+            {saving ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-[#E4E6EB] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left">
+            <thead>
+              <tr className="border-b border-[#E4E6EB] text-[12px] font-medium text-[#667085]">
+                <th className="px-4 py-3 font-medium">When this happens</th>
+                <th className="px-4 py-3 text-center font-medium">In dashboard</th>
+                <th className="px-4 py-3 text-center font-medium">Sound</th>
+                <th className="px-4 py-3 text-center font-medium">Email</th>
+                <th className="px-4 py-3 text-center font-medium">SMS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                Array.from({ length: 6 }).map((_, index) => (
+                  <tr key={`alert-skel-${index}`}>
+                    <td colSpan={5} className="px-4 py-3">
+                      <Skeleton className="h-10 w-full" />
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                draft.map((row) => (
+                  <tr
+                    key={row.event}
+                    className="border-b border-[#F2F4F7] last:border-0"
+                  >
+                    <td className="px-4 py-3.5">
+                      <p className="text-[13px] font-medium text-[#101828]">
+                        {row.title}
+                      </p>
+                      <p className="text-[12px] text-[#667085]">{row.audience}</p>
+                    </td>
+                    <ChannelToggle
+                      checked={row.in_dashboard}
+                      label={`${row.title} in dashboard`}
+                      onChange={(value) =>
+                        setChannel(row.event, "in_dashboard", value)
+                      }
+                    />
+                    <ChannelToggle
+                      checked={row.sound}
+                      label={`${row.title} sound`}
+                      onChange={(value) => setChannel(row.event, "sound", value)}
+                    />
+                    <ChannelToggle
+                      checked={row.email}
+                      label={`${row.title} email`}
+                      onChange={(value) => setChannel(row.event, "email", value)}
+                    />
+                    <ChannelToggle
+                      checked={row.sms}
+                      label={`${row.title} SMS`}
+                      onChange={(value) => setChannel(row.event, "sms", value)}
+                    />
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <p className="flex items-start gap-2 rounded-full border border-[#E4E6EB] bg-white px-3 py-2 text-[12px] text-[#667085] sm:items-center">
+        <Info className="mt-0.5 size-4 shrink-0 text-[#98A2B3] sm:mt-0" />
+        <span>
+          These are for the admin team. Messages to customers, riders and vendors
+          are set in{" "}
+          <Link href="/notification" className="font-medium text-primary">
+            Notification
+          </Link>
+          .
+        </span>
+      </p>
     </div>
+  );
+}
+
+function ChannelToggle({
+  checked,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <td className="px-4 py-3.5 text-center">
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-label={label}
+        className="mx-auto"
+      />
+    </td>
   );
 }

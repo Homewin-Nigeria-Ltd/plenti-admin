@@ -56,6 +56,37 @@ export function productDisplayImages(product: {
   return [];
 }
 
+function parseSpecifications(
+  raw: unknown,
+): Array<{ name: string; value: string }> {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const record = item as { name?: unknown; value?: unknown; key?: unknown };
+      const name = String(record.name ?? record.key ?? "").trim();
+      const value = String(record.value ?? "").trim();
+      if (!name || !value) return null;
+      return { name, value };
+    })
+    .filter((row): row is { name: string; value: string } => row !== null);
+}
+
+function parseVariants(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (typeof item === "string" && item.trim()) return item.trim();
+      if (!item || typeof item !== "object") return null;
+      const record = item as { name?: unknown; value?: unknown; color?: unknown };
+      const name = String(
+        record.name ?? record.value ?? record.color ?? "",
+      ).trim();
+      return name || null;
+    })
+    .filter((name): name is string => Boolean(name));
+}
+
 function parseBulkTiers(raw: unknown): ProductBulkTier[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -134,6 +165,14 @@ export function mapAdminProductsToUi(
       categoriesTree
     );
 
+    const sellerRaw = p.seller;
+    const sellerName =
+      typeof sellerRaw === "string"
+        ? sellerRaw
+        : sellerRaw && typeof sellerRaw === "object"
+          ? sellerRaw.name
+          : null;
+
     return {
       id: p.id,
       name: p.name,
@@ -164,6 +203,73 @@ export function mapAdminProductsToUi(
       isPriority: !!p.is_priority,
       imageUrl,
       images,
+      sku: typeof p.sku === "string" && p.sku.trim() ? p.sku.trim() : null,
+      slug: typeof p.slug === "string" && p.slug.trim() ? p.slug.trim() : null,
+      seller: sellerName?.trim() || "Plenti",
+      brand: typeof p.brand === "string" && p.brand.trim() ? p.brand.trim() : null,
+      barcode:
+        typeof p.barcode === "string" && p.barcode.trim() ? p.barcode.trim() : null,
+      packSize:
+        typeof p.pack_size === "string" && p.pack_size.trim()
+          ? p.pack_size.trim()
+          : null,
+      specifications: parseSpecifications(p.specifications),
+      compareAtPrice: (() => {
+        const raw =
+          typeof p.compare_at_price === "string"
+            ? Number(p.compare_at_price)
+            : p.compare_at_price;
+        return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+          ? raw
+          : null;
+      })(),
+      variants: parseVariants(p.variants),
+      stockByWarehouse: (() => {
+        const rawList = p.stock_by_warehouse;
+        if (!Array.isArray(rawList)) return [];
+        const entries: Array<{
+          warehouseId?: number | null;
+          name: string;
+          quantity: number;
+        }> = [];
+        for (const item of rawList) {
+          if (!item || typeof item !== "object") continue;
+          const name = String(item.name ?? item.warehouse_name ?? "").trim();
+          if (!name) continue;
+          const qty = Number(item.units ?? item.quantity ?? item.stock ?? 0);
+          entries.push({
+            warehouseId: item.id ?? item.warehouse_id ?? null,
+            name,
+            quantity: Number.isFinite(qty) ? qty : 0,
+          });
+        }
+        return entries;
+      })(),
+      warehouseName:
+        (Array.isArray(p.stock_by_warehouse) && p.stock_by_warehouse[0]
+          ? String(
+              p.stock_by_warehouse[0].name ??
+                p.stock_by_warehouse[0].warehouse_name ??
+                "",
+            ).trim()
+          : "") ||
+        p.warehouse?.name?.trim() ||
+        p.warehouse_name?.trim() ||
+        null,
+      updatedAt:
+        typeof p.updated_at === "string" && p.updated_at.trim()
+          ? p.updated_at
+          : null,
+      updatedBy: (() => {
+        const raw = (p as { updated_by?: unknown; editor?: unknown }).updated_by
+          ?? (p as { editor?: unknown }).editor;
+        if (typeof raw === "string" && raw.trim()) return raw.trim();
+        if (raw && typeof raw === "object" && "name" in raw) {
+          const name = (raw as { name?: unknown }).name;
+          if (typeof name === "string" && name.trim()) return name.trim();
+        }
+        return null;
+      })(),
     };
   });
 }

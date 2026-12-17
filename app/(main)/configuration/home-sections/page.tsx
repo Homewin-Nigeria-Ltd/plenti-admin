@@ -6,7 +6,7 @@ export const metadata = {
 
 export default function HomeSectionsPage() {
   return (
-    <div className="space-y-6">
+    <div className="min-w-0">
       <HomeSections />
     </div>
   );

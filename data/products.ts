@@ -13,6 +13,12 @@ export type ProductBulkTier = {
   price: number;
 };
 
+export type ProductWarehouseStock = {
+  warehouseId?: number | null;
+  name: string;
+  quantity: number;
+};
+
 export type Product = {
   id: string | number;
   name: string;
@@ -32,4 +38,17 @@ export type Product = {
   isPriority?: boolean;
   imageUrl: string;
   images?: string[];
+  sku?: string | null;
+  slug?: string | null;
+  seller?: string | null;
+  brand?: string | null;
+  barcode?: string | null;
+  packSize?: string | null;
+  specifications?: Array<{ name: string; value: string }>;
+  compareAtPrice?: number | null;
+  variants?: string[];
+  warehouseName?: string | null;
+  stockByWarehouse?: ProductWarehouseStock[];
+  updatedAt?: string | null;
+  updatedBy?: string | null;
 };

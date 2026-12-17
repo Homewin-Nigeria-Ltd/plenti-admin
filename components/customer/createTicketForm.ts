@@ -1,26 +1,35 @@
-/** API category slugs and display labels (POST admin/support/tickets) */
+/** Fallback category slugs when options endpoint is unavailable */
 export const TICKET_CATEGORIES = [
-  { value: "general", label: "General inquiry" },
-  { value: "order", label: "Order-related issues" },
-  { value: "payment", label: "Payment problems" },
-  { value: "delivery", label: "Delivery/shipping issues" },
-  { value: "product", label: "Product-related issues (quality, defects, etc.)" },
-  { value: "account", label: "Account management issues" },
-  { value: "technical", label: "Technical/app issues" },
-  { value: "other", label: "Other issues" },
+  { value: "order", label: "Order" },
+  { value: "delivery", label: "Delivery" },
+  { value: "payment", label: "Payment" },
+  { value: "refund", label: "Refund" },
+  { value: "product", label: "Product" },
+  { value: "account", label: "Account" },
+  { value: "technical", label: "Technical" },
+  { value: "general", label: "General" },
+  { value: "other", label: "Other" },
 ] as const;
 
 export type TicketCategorySlug = (typeof TICKET_CATEGORIES)[number]["value"];
 
-/** Priority: API expects lowercase (low, medium, high, urgent) */
+/** Fallback priorities; create modal prefers GET /options values (normal | high | urgent) */
 export const TICKET_PRIORITIES = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
+  { value: "normal", label: "Normal" },
   { value: "high", label: "High" },
   { value: "urgent", label: "Urgent" },
 ] as const;
 
 export type TicketPrioritySlug = (typeof TICKET_PRIORITIES)[number]["value"];
+
+/** Status: API expects open | in_progress | waiting_user | resolved | closed */
+export const TICKET_STATUSES = [
+  { value: "open", label: "Open" },
+  { value: "in_progress", label: "In progress" },
+  { value: "waiting_user", label: "Waiting user" },
+  { value: "resolved", label: "Resolved" },
+  { value: "closed", label: "Closed" },
+] as const;
 
 export type CreateTicketFormData = {
   customerName: string;
@@ -42,7 +51,7 @@ export const initialCreateTicketFormData: CreateTicketFormData = {
   category: "",
   assignTo: "",
   assignToId: null,
-  priority: "",
+  priority: "normal",
   orderId: "",
   refundId: "",
   subject: "",

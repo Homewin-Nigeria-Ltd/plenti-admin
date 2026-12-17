@@ -49,7 +49,7 @@ function statusClass(status: string) {
   return "bg-[#F2F4F7] text-[#475467]";
 }
 
-function formatWhen(value: string | null) {
+function formatWhen(value: string | null | undefined) {
   if (!value) return "-";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;

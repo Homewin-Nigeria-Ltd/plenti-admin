@@ -9,11 +9,16 @@ export type RiderChatParticipant = {
 
 export type RiderChatConversation = {
   conversation_id: number;
-  plenti_delivery_id: number;
-  order_id: number;
-  order_number: string;
+  plenti_delivery_id?: number | null;
+  order_id?: number | null;
+  order_number?: string | null;
+  order_status?: string | null;
+  delivery_address?: string | null;
+  items_count?: number | null;
+  total?: number | string | null;
+  payment_status?: string | null;
   rider: RiderChatParticipant;
-  customer: RiderChatParticipant;
+  customer?: RiderChatParticipant | null;
   last_message_preview: string;
   last_message_at: string;
   unread_count: number;
@@ -40,11 +45,16 @@ export type RiderChatMessage = {
 };
 
 export type RiderChatThreadConversation = {
-  plenti_delivery_id: number;
-  order_id: number;
-  order_number: string;
+  plenti_delivery_id?: number | null;
+  order_id?: number | null;
+  order_number?: string | null;
+  order_status?: string | null;
+  delivery_address?: string | null;
+  items_count?: number | null;
+  total?: number | string | null;
+  payment_status?: string | null;
   rider: RiderChatParticipant;
-  customer: RiderChatParticipant;
+  customer?: RiderChatParticipant | null;
 };
 
 export type RiderChatMessagesResponse = {
@@ -53,13 +63,16 @@ export type RiderChatMessagesResponse = {
   message?: string;
   data?: {
     conversation?: RiderChatThreadConversation;
-    messages?: {
-      data?: RiderChatMessage[];
-      current_page?: number;
-      last_page?: number;
-      per_page?: number;
-      total?: number;
-    };
+    messages?:
+      | RiderChatMessage[]
+      | {
+          data?: RiderChatMessage[];
+          current_page?: number;
+          last_page?: number;
+          per_page?: number;
+          total?: number;
+        };
+    items?: RiderChatMessage[];
     pagination?: {
       current_page?: number;
       per_page?: number;
@@ -129,16 +142,39 @@ export type RiderChatOpenResponse = {
   timestamp?: string;
 };
 
+export type RiderChatCall = {
+  id: number;
+  rider_id?: number | null;
+  status: string;
+  expires_in_seconds?: number | null;
+  started_at?: number;
+  rejoined?: boolean;
+};
+
+export type RiderChatCallSignalPayload = {
+  type: string;
+  data: Record<string, unknown>;
+};
+
+export type RiderChatCallActionResult = {
+  ok: boolean;
+  alreadyInProgress?: boolean;
+  call?: RiderChatCall | null;
+  message?: string;
+};
+
 export type RiderChatState = {
   conversations: RiderChatConversation[];
   staff: RiderChatStaffMember[];
-  threadByDeliveryId: Record<number, RiderChatThreadConversation>;
-  messagesByDeliveryId: Record<number, RiderChatMessage[]>;
-  activeDeliveryId: number | null;
+  threadByRiderId: Record<number, RiderChatThreadConversation>;
+  messagesByRiderId: Record<number, RiderChatMessage[]>;
+  activeCallByRiderId: Record<number, RiderChatCall | null>;
+  activeRiderId: number | null;
   loadingConversations: boolean;
   loadingStaff: boolean;
   loadingMessages: boolean;
   sendingMessage: boolean;
+  callActionLoading: boolean;
   conversationsError: string | null;
   staffError: string | null;
   messagesError: string | null;
@@ -147,14 +183,30 @@ export type RiderChatState = {
     per_page?: number;
   }) => Promise<boolean>;
   fetchStaff: (params?: { page?: number; search?: string }) => Promise<boolean>;
-  fetchMessages: (deliveryId: number, search?: string) => Promise<boolean>;
+  fetchMessages: (riderId: number, search?: string) => Promise<boolean>;
   openRiderChat: (riderId: number) => Promise<boolean>;
   sendMessage: (
-    deliveryId: number,
+    riderId: number,
     message?: string,
     file?: File,
     durationSeconds?: number,
   ) => Promise<boolean>;
-  setActiveDeliveryId: (deliveryId: number | null) => void;
+  markConversationRead: (riderId: number) => Promise<boolean>;
+  startCall: (riderId: number) => Promise<RiderChatCallActionResult>;
+  acceptCall: (
+    riderId: number,
+    callId: number,
+  ) => Promise<RiderChatCallActionResult>;
+  endCall: (
+    riderId: number,
+    callId: number,
+  ) => Promise<RiderChatCallActionResult>;
+  sendCallSignal: (
+    riderId: number,
+    callId: number,
+    payload: RiderChatCallSignalPayload,
+  ) => Promise<boolean>;
+  clearActiveCall: (riderId: number) => void;
+  setActiveRiderId: (riderId: number | null) => void;
   clearChat: () => void;
 };

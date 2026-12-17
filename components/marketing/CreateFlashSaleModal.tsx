@@ -210,14 +210,14 @@ export function CreateFlashSaleModal({
       }}
     >
       <DialogContent
-        className="w-[calc(100%-2rem)] sm:max-w-[640px] max-h-[90dvh] overflow-hidden flex flex-col"
+        className="w-[95vw] max-w-[920px] sm:max-w-[920px] max-h-[90dvh] overflow-hidden flex flex-col p-0"
         showCloseButton={false}
       >
-        <DialogHeader className="relative pb-4 shrink-0">
-          <DialogTitle className="text-lg sm:text-xl font-bold text-[#101928] mb-2 pr-10">
-            {isEdit ? "Edit Flash Sale" : "Create Flash Sale"}
+        <DialogHeader className="relative shrink-0 border-b border-[#EAECF0] px-6 py-5">
+          <DialogTitle className="text-[18px] font-semibold text-[#101828] pr-10">
+            {isEdit ? "Edit flash sale" : "New flash sale"}
           </DialogTitle>
-          <DialogDescription className="text-[#667085] text-sm font-normal pr-10">
+          <DialogDescription className="text-[13px] text-[#667085] pr-10">
             Timed sale with a discount on each product. When it ends, prices
             return to normal.
           </DialogDescription>
@@ -225,16 +225,16 @@ export function CreateFlashSaleModal({
             type="button"
             onClick={handleClose}
             aria-label="Close dialog"
-            className="absolute top-0 right-0 flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full hover:bg-[#E8EEFF]/80 transition-colors"
+            className="absolute top-5 right-5 flex size-8 items-center justify-center rounded-full bg-primary/10 hover:bg-primary/15"
           >
-            <X color="#0B1E66" size={18} />
+            <X className="size-4 text-primary" />
           </button>
         </DialogHeader>
 
         <form
           id="flash-sale-form"
           onSubmit={handleSubmit}
-          className="space-y-5 flex-1 min-h-0 overflow-y-auto pr-1"
+          className="space-y-5 flex-1 min-h-0 overflow-y-auto px-6 py-5"
         >
           <div className="space-y-2">
             <Label htmlFor="flash-sale-name" className="text-[#101928] font-medium">
@@ -318,7 +318,7 @@ export function CreateFlashSaleModal({
                       className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-[#F9FAFB]"
                     >
                       <span className="truncate">{product.name}</span>
-                      <Plus className="size-4 text-[#0B1E66] shrink-0" />
+                      <Plus className="size-4 text-primary shrink-0" />
                     </button>
                   ))
                 )}
@@ -378,20 +378,26 @@ export function CreateFlashSaleModal({
           </div>
         </form>
 
-        <div className="pt-4 shrink-0">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-[#EAECF0] px-6 py-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 rounded-lg"
+            onClick={handleClose}
+          >
+            Cancel
+          </Button>
           <Button
             type="submit"
             form="flash-sale-form"
-            className="bg-[#1F3A78] hover:bg-[#1F3A78]/90 text-white w-full h-[52px] text-base font-medium"
+            className="h-10 rounded-lg btn-primary"
             disabled={savingFlashSale}
           >
             {savingFlashSale
-              ? isEdit
-                ? "Updating…"
-                : "Creating…"
+              ? "Saving…"
               : isEdit
-                ? "Update Flash Sale"
-                : "Create Flash Sale"}
+                ? "Save flash sale"
+                : "Create flash sale"}
           </Button>
         </div>
       </DialogContent>

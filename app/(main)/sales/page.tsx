@@ -28,8 +28,6 @@ export default function SaleManagement() {
   const user = useAccountStore((state) => state.account);
   if (!user) return null;
 
-  console.log("User roles:", user.roles); // Debugging line to check user roles
-
   // Determine user role and render appropriate view
   const isSalesRep = user.roles.some((role) => role.slug === "sales-rep");
   const isSalesManager = user.roles.some(

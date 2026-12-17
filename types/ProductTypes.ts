@@ -8,6 +8,9 @@ export type AdminCategory = {
   image_url?: string | null;
   parent_id: number | null;
   commission_rate?: number | string | null;
+  products_count?: number;
+  vendors_count?: number;
+  is_visible?: boolean;
   created_at: string | null;
   updated_at: string | null;
   created_by: number | null;
@@ -22,21 +25,22 @@ export type PublicCategoriesResponse = {
 };
 
 export type CreateProductRequest = {
+  image_urls: string[];
   name: string;
-  description: string;
-  price: number;
-  stock: number;
   category_id: number;
+  sub_category_id?: number | null;
+  brand?: string;
+  pack_size?: string;
+  description?: string;
+  specifications?: Array<{ name: string; value: string }>;
+  selling_price: number;
+  compare_at_price?: number;
+  sku?: string;
+  barcode?: string;
+  weight?: number | null;
   is_active: boolean;
   is_priority?: boolean;
-  image_urls: string[];
-  bulk_tiers: ProductBulkTier[];
-  discount_percent?: number;
-  weight?: number | null;
-  warehouses?: Array<{
-    warehouse_id: number;
-    quantity: number;
-  }>;
+  stock?: number;
 };
 
 export type CreateProductResponse = {
@@ -57,7 +61,6 @@ export type CreateProductResponse = {
     image_url: string | null;
     images: string[];
     is_active: boolean;
-    is_priority?: boolean;
     average_rating: number | null;
     category?: { id: number; name?: string | null } | null;
   };
@@ -77,13 +80,50 @@ export type UpdateProductRequest = {
   description?: string;
   price?: number;
   stock?: number;
+  warehouse_id?: number;
   category_id?: number;
+  sku?: string;
+  barcode?: string | null;
+  brand?: string | null;
+  pack_size?: string | null;
+  specifications?: Array<{ name: string; value: string }>;
   is_active?: boolean;
   is_priority?: boolean;
   image_urls?: string[];
   bulk_tiers?: ProductBulkTier[];
   discount_percent?: number | null;
   weight?: number | null;
+};
+
+export type ProductExportFormat = "csv" | "excel";
+
+export type ProductExportJob = {
+  id: number;
+  type?: string;
+  format?: ProductExportFormat | string;
+  status: string;
+  filters?: unknown;
+  file_path?: string | null;
+  file_name?: string | null;
+  download_url?: string | null;
+  user_id?: number | null;
+  total_records?: number | null;
+  processed_records?: number | null;
+  error_message?: string | null;
+  progress_pct?: number;
+  current_step_label?: string | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+  error?: string | null;
+};
+
+export type CreateProductExportBody = {
+  format: ProductExportFormat;
+  category_id?: number | null;
+  search?: string;
+  is_active?: boolean | 0 | 1;
+  include_inactive?: boolean | 0 | 1;
+  max_stock?: number;
 };
 
 export type UpdateProductResponse = {
@@ -103,34 +143,36 @@ export type UpdateProductResponse = {
     image_url: string | null;
     images: string[] | null;
     is_active: boolean;
-    is_priority?: boolean;
     category?: { id: number; name?: string | null } | null;
   };
 };
 
-export type ProductExportJobStatus =
-  | "pending"
-  | "processing"
-  | "completed"
-  | "failed"
-  | (string & {});
+export type ProductListQuery = {
+  page?: number;
+  perPage?: number;
+  categoryId?: number | null;
+  search?: string;
+  isActive?: boolean | 0 | 1;
+  includeInactive?: boolean | 0 | 1;
+  maxStock?: number;
+  append?: boolean;
+};
 
-export type ProductExportJob = {
+export type ProductStatisticsCategory = {
   id: number;
-  type: string;
-  status: ProductExportJobStatus;
-  format: string;
-  filters: unknown;
-  file_path: string | null;
-  file_name: string | null;
-  download_url: string | null;
-  user_id: number | null;
-  total_records: number | null;
-  processed_records: number | null;
-  error_message: string | null;
-  completed_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
+  name?: string;
+  count?: number;
+  product_count?: number;
+  products_count?: number;
+  total?: number;
+};
+
+export type ProductStatistics = {
+  total?: number;
+  published?: number;
+  unpublished?: number;
+  out_of_stock?: number;
+  categories?: ProductStatisticsCategory[];
 };
 
 export type ProductState = {
@@ -143,14 +185,6 @@ export type ProductState = {
   deletingById: Record<string, boolean>;
   bulkDeleting: boolean;
   bulkDeleteError: string | null;
-  exportingProducts: boolean;
-  exportPhase: "idle" | "creating" | "polling" | "downloading";
-  exportJobs: ProductExportJob[];
-  exportJobsPage: number;
-  exportJobsLastPage: number;
-  exportJobsTotal: number;
-  loadingExportJobs: boolean;
-  exportJobsError: string | null;
   error: string | null;
   categoriesError: string | null;
   createProductError: string | null;
@@ -161,29 +195,49 @@ export type ProductState = {
   perPage: number;
   categoryOptions: Array<{ id: number; name: string }>;
   categoriesTree: AdminCategory[];
-  lastQuery: { page: number; categoryId: number | null; search: string };
+  lastQuery: ProductListQuery;
+  statistics: ProductStatistics | null;
+  loadingStatistics: boolean;
 
   fetchCategories: () => Promise<boolean>;
+  fetchProductStatistics: () => Promise<boolean>;
   createProduct: (payload: CreateProductRequest) => Promise<boolean>;
   updateProduct: (
     productId: string | number,
     patch: UpdateProductRequest
   ) => Promise<boolean>;
-  fetchProducts: (params?: {
-    page?: number;
-    categoryId?: number | null;
-    search?: string;
-  }) => Promise<boolean>;
-  exportProducts: () => Promise<{ ok: boolean; message: string }>;
-  fetchProductExports: (page?: number) => Promise<boolean>;
-  downloadProductExport: (jobId: number) => Promise<boolean>;
-  deleteProductExport: (jobId: number) => Promise<boolean>;
+  fetchProducts: (params?: ProductListQuery) => Promise<boolean>;
 
   toggleProductStatus: (productId: string | number) => Promise<boolean>;
   deleteProduct: (productId: string | number) => Promise<boolean>;
   bulkDeleteProducts: (
     productIds: Array<string | number>,
   ) => Promise<{ ok: boolean; notFoundIds: number[] }>;
+  exportHistory: ProductExportJob[];
+  loadingExportHistory: boolean;
+  creatingProductExport: boolean;
+  exportJobs: ProductExportJob[];
+  exportJobsPage: number;
+  exportJobsLastPage: number;
+  exportJobsTotal: number;
+  loadingExportJobs: boolean;
+  exportJobsError: string | null;
+  fetchExportHistory: () => Promise<boolean>;
+  createProductExport: (
+    body: CreateProductExportBody,
+  ) => Promise<ProductExportJob | null>;
+  createOrdersExport: (body: {
+    format: ProductExportFormat;
+  }) => Promise<ProductExportJob | null>;
+  fetchExportStatus: (exportId: number) => Promise<ProductExportJob | null>;
+  downloadExport: (
+    exportId: number,
+    fileName?: string,
+  ) => Promise<boolean>;
+  deleteExport: (exportId: number) => Promise<boolean>;
+  fetchProductExports: (page?: number) => Promise<boolean>;
+  downloadProductExport: (jobId: number) => Promise<boolean>;
+  deleteProductExport: (jobId: number) => Promise<boolean>;
 };
 
 export type AdminProductsResponse = {
@@ -197,6 +251,26 @@ export type AdminProductsResponse = {
       id: number;
       name: string;
       sku?: string | null;
+      brand?: string | null;
+      barcode?: string | null;
+      pack_size?: string | null;
+      specifications?: Array<{ name?: string; value?: string }> | null;
+      compare_at_price?: number | string | null;
+      selling_price?: number | string | null;
+      variants?: unknown;
+      seller?: string | { name?: string | null } | null;
+      warehouse?: { name?: string | null } | null;
+      warehouse_name?: string | null;
+      stock_by_warehouse?: Array<{
+        warehouse_id?: number | null;
+        id?: number | null;
+        warehouse_name?: string | null;
+        name?: string | null;
+        quantity?: number | string | null;
+        units?: number | string | null;
+        stock?: number | string | null;
+      }> | null;
+      updated_at?: string | null;
       slug?: string | null;
       description: string | null;
       category_id: number | null;

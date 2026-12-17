@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -18,11 +17,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Field } from "@/components/product/ProductFormFields";
 import { categoryImageUrl, getTopLevelCategories } from "@/lib/mappers/categories";
 import { uploadImage } from "@/lib/upload";
+import { cn } from "@/lib/utils";
 import { useCategoryStore } from "@/store/useCategoryStore";
 import type { AdminCategory } from "@/types/ProductTypes";
-import { Upload, X } from "lucide-react";
+import { ImageIcon, X } from "lucide-react";
 import Image from "next/image";
 import { toast } from "sonner";
 
@@ -42,8 +43,7 @@ export function CreateCategoryModal({
   mode = "parent",
 }: CreateCategoryModalProps) {
   const isSub = mode === "sub";
-  const entityLabel = isSub ? "sub category" : "parent category";
-  const entityLabelTitle = isSub ? "Sub Categories" : "Parent Categories";
+  const entityLabel = isSub ? "sub-category" : "parent category";
   const {
     parentCategories,
     createCategory,
@@ -152,7 +152,7 @@ export function CreateCategoryModal({
         commissionValue < 0 ||
         commissionValue > 100
       ) {
-        toast.error("Please enter a valid commission percent (0–100)");
+        toast.error("Please enter a valid commission percent (0-100)");
         return;
       }
     }
@@ -200,7 +200,9 @@ export function CreateCategoryModal({
       return;
     }
 
-    toast.success(isEdit ? `${entityLabelTitle} updated` : `${entityLabelTitle} created`);
+    toast.success(
+      isEdit ? `${entityLabel} updated` : `${entityLabel} created`,
+    );
     resetForm();
     onClose();
   };
@@ -215,18 +217,18 @@ export function CreateCategoryModal({
       }}
     >
       <DialogContent
-        className="w-[calc(100%-2rem)] sm:max-w-[520px] max-h-[90dvh] overflow-y-auto"
+        className="flex max-h-[92vh] w-[95vw] max-w-[520px]! flex-col gap-0 p-0 sm:max-w-[520px]!"
         showCloseButton={false}
       >
-        <DialogHeader className="relative pb-4">
-          <DialogTitle className="text-lg sm:text-xl font-bold text-[#101928] mb-2 pr-10">
-            {isEdit ? `Edit ${entityLabelTitle}` : `Create ${entityLabelTitle}`}
+        <DialogHeader className="relative border-b border-[#EAECF0] px-5 py-4 sm:px-6">
+          <DialogTitle className="text-lg font-semibold text-[#101828]">
+            {isEdit ? `Edit ${entityLabel}` : `Add ${entityLabel}`}
           </DialogTitle>
-          <DialogDescription className="text-[#667085] text-sm font-normal pr-10">
+          <DialogDescription className="text-sm text-[#667085]">
             {isSub
               ? isEdit
-                ? "Update this sub category or change its parent"
-                : "Add a sub category under a parent category"
+                ? "Update this sub-category or change its parent"
+                : "Add a sub-category under a parent category"
               : isEdit
                 ? "Update this parent category"
                 : "Add a top-level parent category"}
@@ -235,39 +237,37 @@ export function CreateCategoryModal({
             type="button"
             onClick={handleClose}
             aria-label="Close dialog"
-            className="absolute top-0 right-0 flex items-center justify-center size-8 bg-[#E8EEFF] rounded-full hover:bg-[#E8EEFF]/80 transition-colors"
+            className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-full bg-[#F2F4F7]"
           >
-            <X color="#0B1E66" size={18} />
+            <X color="#344054" size={16} />
           </button>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="category-name" className="text-[#101928] font-medium">
-              Name
-            </Label>
+        <form
+          id="category-form"
+          onSubmit={handleSubmit}
+          className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6"
+        >
+          <Field label="Name" required htmlFor="category-name">
             <Input
               id="category-name"
               placeholder="e.g. Groceries"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="focus-visible:ring-0 h-[48px]"
+              className="h-10 rounded-lg border-[#EAECF0]"
               required
             />
-          </div>
+          </Field>
 
           {isSub ? (
-            <div className="space-y-2">
-              <Label htmlFor="category-parent" className="text-[#101928] font-medium">
-                Parent category
-              </Label>
+            <Field label="Parent category" required htmlFor="category-parent">
               <Select
                 value={parentId === NO_PARENT ? undefined : parentId}
                 onValueChange={setParentId}
               >
                 <SelectTrigger
                   id="category-parent"
-                  className="form-control w-full! h-[48px]"
+                  className="h-10 w-full! rounded-lg border-[#EAECF0]"
                 >
                   <SelectValue placeholder="Select parent category" />
                 </SelectTrigger>
@@ -279,15 +279,9 @@ export function CreateCategoryModal({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           ) : (
-            <div className="space-y-2">
-              <Label
-                htmlFor="category-commission"
-                className="text-[#101928] font-medium"
-              >
-                Commission (%)
-              </Label>
+            <Field label="Commission (%)" required htmlFor="category-commission">
               <Input
                 id="category-commission"
                 type="number"
@@ -297,110 +291,126 @@ export function CreateCategoryModal({
                 placeholder="e.g. 10"
                 value={commission}
                 onChange={(e) => setCommission(e.target.value)}
-                className="focus-visible:ring-0 h-[48px]"
+                className="h-10 rounded-lg border-[#EAECF0]"
                 required
               />
-            </div>
+            </Field>
           )}
 
           {isSub ? null : (
-          <div className="space-y-2">
-            <Label className="text-[#101928] font-medium">Image</Label>
-            <div
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                handleFile(e.dataTransfer.files?.[0]);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              className={`border-2 border-dashed rounded-lg p-5 text-center transition-colors ${
-                isDragging
-                  ? "border-primary bg-primary/5"
-                  : "border-neutral-200 bg-neutral-50"
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                className="hidden"
-                id={`category-image-upload-${mode}`}
-                onChange={(e) => {
-                  handleFile(e.target.files?.[0]);
-                  e.target.value = "";
+            <div className="space-y-2">
+              <p className="text-[13px] font-medium text-[#344054]">Image</p>
+              <div
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  handleFile(e.dataTransfer.files?.[0]);
                 }}
-              />
-              <label
-                htmlFor={`category-image-upload-${mode}`}
-                className="cursor-pointer flex flex-col items-center gap-3"
-              >
-                {displayPreview ? (
-                  <div className="relative w-full max-w-[240px]">
-                    <div className="relative w-full h-32 rounded-md border border-neutral-200 overflow-hidden bg-neutral-100">
-                      <Image
-                        src={displayPreview}
-                        alt="Category preview"
-                        fill
-                        sizes="240px"
-                        className="object-cover"
-                        unoptimized
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setSelectedFile(null);
-                        setImageUrl("");
-                      }}
-                      className="absolute -top-2 -right-2 size-8 rounded-full bg-white border border-neutral-200 flex items-center justify-center shadow-sm"
-                      aria-label="Remove image"
-                    >
-                      <X size={16} color="#0B1E66" />
-                    </button>
-                  </div>
-                ) : (
-                  <Upload className="size-10 text-[#1F3A78]" />
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                className={cn(
+                  "rounded-xl border-2 border-dashed p-5 text-center transition-colors",
+                  isDragging
+                    ? "border-primary bg-primary/5"
+                    : "border-[#D0D5DD] bg-[#F8FAFC]",
                 )}
-                <p className="text-sm text-[#667085]">
-                  Click or drag an image, or paste a URL below
-                </p>
-              </label>
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  id={`category-image-upload-${mode}`}
+                  onChange={(e) => {
+                    handleFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <label
+                  htmlFor={`category-image-upload-${mode}`}
+                  className="flex cursor-pointer flex-col items-center gap-3"
+                >
+                  {displayPreview ? (
+                    <div className="relative w-full max-w-[240px]">
+                      <div className="relative h-32 w-full overflow-hidden rounded-lg border border-[#EAECF0] bg-[#F2F4F7]">
+                        <Image
+                          src={displayPreview}
+                          alt="Category preview"
+                          fill
+                          sizes="240px"
+                          className="object-cover"
+                          unoptimized
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelectedFile(null);
+                          setImageUrl("");
+                        }}
+                        className="absolute -top-2 -right-2 flex size-7 items-center justify-center rounded-full border border-[#EAECF0] bg-white shadow-sm"
+                        aria-label="Remove image"
+                      >
+                        <X size={14} color="#344054" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <ImageIcon className="size-8 text-[#98A2B3]" />
+                      <p className="text-sm font-medium text-[#344054]">
+                        Drag a photo here or browse
+                      </p>
+                      <p className="text-xs text-[#98A2B3]">
+                        JPG or PNG. Square crops work best.
+                      </p>
+                    </>
+                  )}
+                </label>
+              </div>
+              <Input
+                id="category-image-url"
+                placeholder="Or paste an image URL"
+                value={selectedFile ? "" : imageUrl}
+                onChange={(e) => {
+                  setSelectedFile(null);
+                  setImageUrl(e.target.value);
+                }}
+                className="h-10 rounded-lg border-[#EAECF0]"
+              />
             </div>
-            <Input
-              id="category-image-url"
-              placeholder="https://example.com/category-header.jpg"
-              value={selectedFile ? "" : imageUrl}
-              onChange={(e) => {
-                setSelectedFile(null);
-                setImageUrl(e.target.value);
-              }}
-              className="focus-visible:ring-0 h-[48px]"
-            />
-          </div>
           )}
-
-          <div className="pt-2">
-            <Button
-              type="submit"
-              className="bg-[#1F3A78] hover:bg-[#1F3A78]/90 text-white w-full h-[52px] text-base font-medium"
-              disabled={saving}
-            >
-              {saving
-                ? isEdit
-                  ? "Updating…"
-                  : "Creating…"
-                : isEdit
-                  ? `Update ${entityLabelTitle}`
-                  : `Create ${entityLabelTitle}`}
-            </Button>
-          </div>
         </form>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-[#EAECF0] px-5 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-10 rounded-lg text-[#344054]"
+            onClick={handleClose}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="category-form"
+            className="h-10 rounded-lg bg-primary text-white hover:bg-primary/90"
+            disabled={saving}
+          >
+            {saving
+              ? isEdit
+                ? "Saving..."
+                : "Creating..."
+              : isEdit
+                ? "Save changes"
+                : `Add ${entityLabel}`}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

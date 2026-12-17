@@ -16,6 +16,17 @@ export type FormatCurrencyOptions = {
 const FRACTION_DIGITS_MIN = 0;
 const FRACTION_DIGITS_MAX = 20;
 
+export function compactNaira(amount: number): string {
+  if (!Number.isFinite(amount)) return "₦0";
+  const abs = Math.abs(amount);
+  if (abs >= 1_000_000) {
+    const value = amount / 1_000_000;
+    const digits = abs >= 10_000_000 ? 1 : 2;
+    return `₦${value.toFixed(digits).replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1")}M`;
+  }
+  return formatCurrency(amount);
+}
+
 export function formatCurrency(
   amount: number,
   options?: FormatCurrencyOptions

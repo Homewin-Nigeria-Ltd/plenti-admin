@@ -1,112 +1,150 @@
 "use client";
 
-import {
-  getDisplayDate,
-  mapOverviewToMetricCards,
-  mapOverviewToStatCards,
-} from "@/lib/mappers/dashboard";
+import DashboardGreetingBar from "@/components/dashboard/DashboardGreetingBar";
+import DashboardIncomingOrders from "@/components/dashboard/DashboardIncomingOrders";
+import DashboardOutToRiders from "@/components/dashboard/DashboardOutToRiders";
+import DashboardPeriodCards from "@/components/dashboard/DashboardPeriodCards";
+import DashboardProductLists from "@/components/dashboard/DashboardProductLists";
+import DashboardQuickStats from "@/components/dashboard/DashboardQuickStats";
+import DashboardRevenueTrend from "@/components/dashboard/DashboardRevenueTrend";
+import DashboardSalesByCategory from "@/components/dashboard/DashboardSalesByCategory";
+import DashboardWarehouses from "@/components/dashboard/DashboardWarehouses";
+import { Button } from "@/components/ui/button";
+import { useAccountStore } from "@/store/useAccountStore";
 import { useDashboardStore } from "@/store/useDashboardStore";
-import { TopProductsFilter } from "@/types/DashboardTypes";
-import dynamic from "next/dynamic";
+import { useInventoryStore } from "@/store/useInventoryStore";
+import { useOrderStore } from "@/store/useOrderStore";
+import { useRiderStore } from "@/store/useRiderStore";
+import api from "@/lib/api";
+import { RIDERS_API } from "@/data/riders";
+import type {
+  OrderAssignment,
+  OrderAssignmentsResponse,
+  RiderSummary,
+} from "@/types/RiderTypes";
 import { useRouter } from "next/navigation";
-import React from "react";
-import { Button } from "../ui/button";
-import MetricCard from "./MetricCard";
-import TopProducts from "./TopProducts";
-import BestSellingCategory from "./BestSellingCategory";
-import CartMetrics from "./CartMetrics";
-import OrderTableWrapper from "../order/OrderTableWrapper";
+import * as React from "react";
 
-const DashboardStatCard = dynamic(
-  () => import("@/components/dashboard/DashboardStatCard"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-30 bg-[#EEF1F6] rounded-lg animate-pulse" />
-    ),
-  }
-);
-
-const RevenueOverviewChart = dynamic(
-  () =>
-    import("@/components/finance/RevenueOverviewChart").then(
-      (mod) => mod.RevenueOverviewChart
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-44 bg-[#EEF1F6] rounded-xl animate-pulse" />
-    ),
-  }
-);
-
-const MainDashboard = () => {
+export default function MainDashboard() {
   const router = useRouter();
+  const account = useAccountStore((state) => state.account);
   const {
     overview,
     loadingOverview,
     overviewError,
     fetchDashboardOverview,
     topProducts,
-    loadingTopProducts,
     fetchTopProducts,
     bestSellingCategories,
     loadingBestSellingCategories,
     fetchBestSellingCategories,
   } = useDashboardStore();
+  const fetchIncomingOrders = useOrderStore((state) => state.fetchIncomingOrders);
+  const fetchOrderStats = useOrderStore((state) => state.fetchOrderStats);
+  const incomingOrdersList = useOrderStore((state) => state.incomingOrders);
+  const incomingTotal = useOrderStore((state) => state.incomingTotal);
+  const orderStats = useOrderStore((state) => state.orderStats);
+  const fetchWarehouses = useInventoryStore((state) => state.fetchWarehouses);
+  const warehouses = useInventoryStore((state) => state.warehouses);
+  const fetchInventoryStatistics = useInventoryStore(
+    (state) => state.fetchInventoryStatistics,
+  );
+  const statistics = useInventoryStore((state) => state.statistics);
+  const fetchRiders = useRiderStore((state) => state.fetchRiders);
+  const riders = useRiderStore((state) => state.riders);
+  const ridersTotal = useRiderStore((state) => state.totalItems);
 
-  const [topProductsFilter, setTopProductsFilter] =
-    React.useState<TopProductsFilter>("month");
-  const [bestSellingFilter, setBestSellingFilter] =
-    React.useState<TopProductsFilter>("month");
+  const [warehouseId, setWarehouseId] = React.useState("all");
+  const [riderAssignments, setRiderAssignments] = React.useState<OrderAssignment[]>([]);
+  const [riderSummary, setRiderSummary] = React.useState<RiderSummary | null>(null);
+  const [broadcastRadius, setBroadcastRadius] = React.useState<number | undefined>(
+    undefined,
+  );
 
   React.useEffect(() => {
     fetchDashboardOverview();
-  }, []);
+    fetchTopProducts("month");
+    fetchBestSellingCategories("month");
+    fetchIncomingOrders({ page: 1, per_page: 4 });
+    fetchOrderStats();
+    fetchWarehouses({ per_page: 100 });
+    fetchInventoryStatistics();
+    fetchRiders({ page: 1 });
+  }, [
+    fetchDashboardOverview,
+    fetchTopProducts,
+    fetchBestSellingCategories,
+    fetchIncomingOrders,
+    fetchOrderStats,
+    fetchWarehouses,
+    fetchInventoryStatistics,
+    fetchRiders,
+  ]);
 
   React.useEffect(() => {
-    fetchTopProducts(topProductsFilter);
-  }, [topProductsFilter]);
+    let cancelled = false;
+    const params: { per_page: number; warehouse_id?: number } = { per_page: 4 };
+    if (warehouseId !== "all" && Number.isFinite(Number(warehouseId))) {
+      params.warehouse_id = Number(warehouseId);
+    }
+    api
+      .get<OrderAssignmentsResponse>(RIDERS_API.assignments, { params })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setRiderAssignments(data?.data?.items ?? []);
+        setRiderSummary(data?.data?.summary ?? null);
+        setBroadcastRadius(data?.data?.broadcast_rules?.radius_meters);
+      })
+      .catch(() => {});
 
-  React.useEffect(() => {
-    fetchBestSellingCategories(bestSellingFilter);
-  }, [bestSellingFilter]);
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId]);
 
-  const stats = React.useMemo(
-    () => mapOverviewToStatCards(overview),
-    [overview]
-  );
-  const metricCards = React.useMemo(
-    () => mapOverviewToMetricCards(overview),
-    [overview]
-  );
-  const displayDate = React.useMemo(() => getDisplayDate(), []);
+  const incomingOrders = React.useMemo(() => {
+    return incomingOrdersList.slice(0, 4);
+  }, [incomingOrdersList]);
+
+  const waitingCount =
+    overview?.today?.to_accept ??
+    incomingTotal ??
+    orderStats?.pending_orders ??
+    incomingOrders.length;
+
+  const ridersFree =
+    riderSummary?.free ??
+    riders.filter((rider) => {
+      const status = `${rider.rider_status || ""} ${rider.status || ""}`.toLowerCase();
+      return (
+        !status.includes("offline") &&
+        !status.includes("busy") &&
+        !status.includes("suspend")
+      );
+    }).length;
+
+  const products =
+    topProducts && topProducts.length > 0
+      ? topProducts
+      : overview?.top_products ?? [];
+  const categories =
+    bestSellingCategories && bestSellingCategories.length > 0
+      ? bestSellingCategories
+      : overview?.best_selling_categories ?? [];
 
   if (loadingOverview && !overview) {
     return (
-      <div className="min-w-0 space-y-4 sm:space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-35 bg-[#EEF1F6] rounded-xl animate-pulse"
-            />
-          ))}
-        </div>
-        <div className="h-44 bg-[#EEF1F6] rounded-xl animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-30 bg-[#EEF1F6] rounded-lg animate-pulse"
-            />
+      <div className="space-y-4">
+        <div className="h-16 bg-[#EEF1F6] rounded-2xl animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((item) => (
+            <div key={item} className="h-52 bg-[#EEF1F6] rounded-2xl animate-pulse" />
           ))}
         </div>
       </div>
     );
   }
 
-  // show if error or no overview
   if (overviewError && !overview) {
     return (
       <div className="h-full flex flex-col items-center justify-center">
@@ -117,58 +155,45 @@ const MainDashboard = () => {
       </div>
     );
   }
+
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <p className="text-sm text-muted-foreground">{displayDate}</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {stats?.map((stat) => (
-          <DashboardStatCard
-            key={stat.title}
-            title={stat.title}
-            value={stat.value}
-            changePercent={stat.changePercent}
-            increased={stat.increased}
-            trendData={stat.trendData}
-          />
-        ))}
-      </div>
-
-      <RevenueOverviewChart compact />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {metricCards?.map((m) => (
-          <MetricCard
-            key={m.title}
-            title={m.title}
-            value={m.value}
-            changePercent={0}
-          />
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 min-w-0">
-        <TopProducts
-          products={topProducts}
-          loading={loadingTopProducts}
-          filter={topProductsFilter}
-          onFilterChange={setTopProductsFilter}
+    <div className="min-w-0 space-y-5">
+      <DashboardGreetingBar
+        name={account?.name}
+        warehouses={warehouses}
+        warehouseId={warehouseId}
+        onWarehouseChange={setWarehouseId}
+      />
+      <DashboardPeriodCards overview={overview} waitingCount={waitingCount} />
+      <DashboardQuickStats
+        overview={overview}
+        ridersFree={ridersFree}
+        ridersTotal={riderSummary?.total ?? (ridersTotal || riders.length)}
+      />
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4">
+        <DashboardIncomingOrders
+          orders={incomingOrders}
+          warehouses={warehouses}
+          waitingCount={waitingCount}
         />
-        <BestSellingCategory
-          categories={bestSellingCategories}
-          loading={loadingBestSellingCategories}
-          filter={bestSellingFilter}
-          onFilterChange={setBestSellingFilter}
-        />
-        <CartMetrics
-          percentage={overview?.cart_analysis.abandoned_rate_percentage}
-          abandonedCart={overview?.cart_analysis.abandoned_cart_count}
-          abandonedRevenue={overview?.cart_analysis.abandoned_revenue}
+        <DashboardOutToRiders
+          assignments={riderAssignments}
+          summary={riderSummary}
+          radiusMeters={broadcastRadius}
         />
       </div>
-
-      <OrderTableWrapper />
+      <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4">
+        <DashboardRevenueTrend overview={overview} />
+        <DashboardSalesByCategory
+          categories={categories}
+          loading={loadingBestSellingCategories && categories.length === 0}
+        />
+      </div>
+      <DashboardWarehouses warehouses={warehouses} />
+      <DashboardProductLists
+        products={products}
+        recentStocks={statistics?.recent_stocks}
+      />
     </div>
   );
-};
-
-export default MainDashboard;
+}

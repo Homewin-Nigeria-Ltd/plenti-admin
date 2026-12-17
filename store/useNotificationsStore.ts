@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import type {
+  AudienceEstimate,
+  AudienceEstimateRequest,
+  AudienceOptions,
+  AuditLogEntry,
   Campaign,
+  CampaignKpis,
   CreateCampaignPayload,
   CreateTemplateRequest,
   NotificationApiEntry,
@@ -11,7 +16,10 @@ import type {
   NotificationsResponse,
   NotificationStatsResponse,
   NotificationTemplate,
+  QuickSendItem,
+  QuickSendRecipientsResult,
   SendNotificationPayload,
+  TemplateOptions,
 } from "@/types/NotificationTypes";
 import {
   getNotificationPaginationMeta,
@@ -37,7 +45,14 @@ type NotificationsStore = {
   isFetchingStats: boolean;
   creatingTemplate: boolean;
   templates: NotificationTemplate[];
+  templateOptions: TemplateOptions | null;
   campaigns: Campaign[] | null;
+  campaignKpis: CampaignKpis | null;
+  audienceOptions: AudienceOptions | null;
+  auditLog: AuditLogEntry[];
+  auditLoading: boolean;
+  quickSendHistory: QuickSendItem[];
+  quickSendHistoryLoading: boolean;
   notificationSettings: NotificationPreferenceSettings | null;
   loadingNotificationSettings: boolean;
   savingNotificationSettings: boolean;
@@ -55,15 +70,47 @@ type NotificationsStore = {
   createTemplate: (body: CreateTemplateRequest) => Promise<boolean>;
   editTemplate: (id: number, body: CreateTemplateRequest) => Promise<boolean>;
   deleteTemplate: (id: string) => Promise<boolean>;
-  getTemplates: () => Promise<void>;
+  getTemplates: (params?: {
+    type?: string;
+    channel?: string;
+    active?: boolean;
+    search?: string;
+  }) => Promise<void>;
+  getTemplateOptions: () => Promise<TemplateOptions | null>;
+  testSendTemplate: (payload: {
+    channel: string;
+    title: string;
+    message: string;
+    variables?: Record<string, string>;
+  }) => Promise<boolean>;
   toggleTemplate: (id: number) => Promise<boolean>;
   createCampaign: (payload: CreateCampaignPayload) => Promise<boolean>;
   deleteCampaign: (campaignId: string) => Promise<boolean>;
-  getCampaigns: () => Promise<void>;
+  getCampaigns: (params?: {
+    status?: string;
+    channel?: string;
+    search?: string;
+  }) => Promise<void>;
+  getAudienceOptions: () => Promise<AudienceOptions | null>;
+  estimateAudience: (
+    payload: AudienceEstimateRequest,
+  ) => Promise<AudienceEstimate | null>;
+  getAuditLog: (params?: {
+    channel?: string;
+    status?: string;
+    search?: string;
+    range?: string;
+    per_page?: number;
+  }) => Promise<void>;
+  searchQuickSendRecipients: (params?: {
+    search?: string;
+    role?: string;
+  }) => Promise<QuickSendRecipientsResult>;
+  getQuickSends: () => Promise<void>;
   sendNotification: (payload: SendNotificationPayload) => Promise<boolean>;
   fetchNotificationSettings: () => Promise<boolean>;
   updateNotificationSettings: (
-    payload: NotificationPreferenceSettings
+    payload: NotificationPreferenceSettings,
   ) => Promise<boolean>;
 };
 
@@ -79,7 +126,14 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
   isFetchingStats: false,
   creatingTemplate: false,
   templates: [] as NotificationTemplate[],
+  templateOptions: null,
   campaigns: null,
+  campaignKpis: null,
+  audienceOptions: null,
+  auditLog: [],
+  auditLoading: false,
+  quickSendHistory: [],
+  quickSendHistoryLoading: false,
   notificationSettings: null,
   loadingNotificationSettings: false,
   savingNotificationSettings: false,
@@ -170,7 +224,10 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
     });
 
     try {
-      await api.post(`/api/notifications/${notificationId}/mark-read`, {});
+      await api.post(
+        `/api/admin/notifications/${notificationId}/mark-read`,
+        {},
+      );
     } catch (err) {
       console.error("Failed to mark notification as read:", err);
       toast.error("Failed to mark notification as read");
@@ -179,13 +236,19 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
 
   refreshUnreadCount: async () => {
     try {
-      const { data } = await api.get<NotificationsResponse>(
+      const { data } = await api.get<{
+        data?: { unread_count?: number };
+      }>("/api/admin/notifications/unread-count");
+      const count = data?.data?.unread_count;
+      if (typeof count === "number") {
+        set({ unreadCount: count });
+        return;
+      }
+      const fallback = await api.get<NotificationsResponse>(
         NOTIFICATIONS_ENDPOINT,
-        {
-          params: { page: 1, per_page: 1 },
-        },
+        { params: { page: 1, per_page: 1 } },
       );
-      set({ unreadCount: getUnreadNotificationCount(data) });
+      set({ unreadCount: getUnreadNotificationCount(fallback.data) });
     } catch (err) {
       console.error("Unread notification count fetch error:", err);
     }
@@ -307,14 +370,58 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
     }
   },
 
-  getTemplates: async () => {
+  getTemplates: async (params) => {
     try {
-      const { data } = await api.get(
-        "/api/admin/notifications/templates?is_active=true",
-      );
-      set({ templates: data.data });
+      const { data } = await api.get("/api/admin/notifications/templates", {
+        params,
+      });
+      const rows = Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.data?.data)
+          ? data.data.data
+          : Array.isArray(data)
+            ? data
+            : [];
+      set({ templates: rows });
     } catch (error) {
       console.error("Error fetching templates:", error);
+      set({ templates: [] });
+    }
+  },
+
+  getTemplateOptions: async () => {
+    try {
+      const { data } = await api.get<{
+        success?: boolean;
+        data?: TemplateOptions;
+      }>("/api/admin/notifications/templates/options");
+      const options = data?.data ?? null;
+      if (options) set({ templateOptions: options });
+      return options;
+    } catch (error) {
+      console.error("Error fetching template options:", error);
+      return get().templateOptions;
+    }
+  },
+
+  testSendTemplate: async (payload) => {
+    try {
+      const { data } = await api.post<{
+        success?: boolean;
+        message?: string;
+      }>("/api/admin/notifications/templates/test-send", payload);
+      toast.success(data?.message || "Test notification sent");
+      return true;
+    } catch (error) {
+      console.error("Test send error:", error);
+      if (error instanceof AxiosError) {
+        toast.error(
+          error.response?.data?.message || "Failed to send test notification",
+        );
+      } else {
+        toast.error("Failed to send test notification");
+      }
+      return false;
     }
   },
 
@@ -415,37 +522,155 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
     }
   },
 
-  getCampaigns: async () => {
+  getCampaigns: async (params) => {
     try {
       const response = await api.get<{
-        success: boolean;
-        data: { data: Campaign[] };
-      }>("/api/admin/notifications/campaigns");
+        status?: boolean | string;
+        success?: boolean;
+        data?:
+          | {
+              summary?: CampaignKpis;
+              kpis?: CampaignKpis;
+              items?: Campaign[];
+              data?: Campaign[];
+            }
+          | Campaign[];
+      }>("/api/admin/notifications/campaigns", {
+        params: { per_page: 15, ...params },
+      });
 
-      if (response.data.success) {
-        set({ campaigns: response.data.data.data }); // update your store state
+      const payload = response.data?.data;
+      if (Array.isArray(payload)) {
+        set({ campaigns: payload, campaignKpis: null });
+        return;
       }
+      const items = payload?.data ?? payload?.items ?? [];
+      set({
+        campaigns: Array.isArray(items) ? items : [],
+        campaignKpis: payload?.summary ?? payload?.kpis ?? null,
+      });
     } catch (error) {
       console.error("Get campaigns error:", error);
-      set({ campaigns: [] });
+      set({ campaigns: [], campaignKpis: null });
+    }
+  },
+
+  getAudienceOptions: async () => {
+    try {
+      const { data } = await api.get<{
+        status?: boolean;
+        data?: AudienceOptions;
+      }>("/api/admin/notifications/campaigns/audience-options");
+      const options = data?.data ?? null;
+      if (options) set({ audienceOptions: options });
+      return options;
+    } catch (error) {
+      console.error("Audience options error:", error);
+      return get().audienceOptions;
+    }
+  },
+
+  estimateAudience: async (payload) => {
+    try {
+      const { data } = await api.post<{
+        status?: boolean;
+        data?: AudienceEstimate;
+      }>("/api/admin/notifications/campaigns/audience-estimate", payload);
+      return data?.data ?? null;
+    } catch (error) {
+      console.error("Audience estimate error:", error);
+      return null;
+    }
+  },
+
+  getAuditLog: async (params) => {
+    set({ auditLoading: true });
+    try {
+      const { data } = await api.get<{
+        status?: boolean | string;
+        data?: {
+          range?: string;
+          status?: string;
+          items?: AuditLogEntry[];
+          data?: AuditLogEntry[];
+        };
+      }>("/api/admin/notifications/audit-log", {
+        params: { per_page: 20, ...params },
+      });
+      const items = data?.data?.data ?? data?.data?.items ?? [];
+      set({ auditLog: Array.isArray(items) ? items : [] });
+    } catch (error) {
+      console.error("Audit log error:", error);
+      set({ auditLog: [] });
+    } finally {
+      set({ auditLoading: false });
+    }
+  },
+
+  searchQuickSendRecipients: async (params) => {
+    try {
+      const { data } = await api.get<{
+        status?: boolean | string;
+        data?: {
+          recipients?: QuickSendRecipientsResult["users"];
+          users?: QuickSendRecipientsResult["users"];
+          groups?: QuickSendRecipientsResult["groups"];
+          placeholders?: string[];
+          sms_pricing?: QuickSendRecipientsResult["sms_pricing"];
+        };
+      }>("/api/admin/notifications/quick-send/recipients", { params });
+      return {
+        users: data?.data?.recipients ?? data?.data?.users ?? [],
+        groups: data?.data?.groups ?? [],
+        placeholders: data?.data?.placeholders,
+        sms_pricing: data?.data?.sms_pricing ?? null,
+      };
+    } catch (error) {
+      console.error("Quick send recipients error:", error);
+      return { users: [], groups: [] };
+    }
+  },
+
+  getQuickSends: async () => {
+    set({ quickSendHistoryLoading: true });
+    try {
+      const { data } = await api.get<{
+        status?: boolean;
+        data?: { items?: QuickSendItem[] };
+      }>("/api/admin/notifications/quick-sends", {
+        params: { per_page: 15 },
+      });
+      set({ quickSendHistory: data?.data?.items ?? [] });
+    } catch (error) {
+      console.error("Quick sends history error:", error);
+      set({ quickSendHistory: [] });
+    } finally {
+      set({ quickSendHistoryLoading: false });
     }
   },
 
   sendNotification: async (payload: SendNotificationPayload) => {
     try {
       const response = await api.post<{
-        success: boolean;
-        data: any;
+        status?: boolean;
+        success?: boolean;
+        data: unknown;
         message: string;
-        code: number;
+        code?: number;
       }>("/api/admin/notifications/send", payload);
 
       toast.success(response.data.message || "Notification sent successfully");
+      void get().getQuickSends();
       return true;
     } catch (error) {
-      console.error("Get campaigns error:", error);
-      toast.error("Failed to send notification");
-      set({ campaigns: [] });
+      console.error("Send notification error:", error);
+      if (error instanceof AxiosError) {
+        toast.error(
+          error.response?.data?.message || "Failed to send notification",
+        );
+      } else {
+        toast.error("Failed to send notification");
+      }
       return false;
     }
   },

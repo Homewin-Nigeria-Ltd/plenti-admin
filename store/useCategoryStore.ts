@@ -2,6 +2,7 @@ import {
   CATEGORIES_API,
   categoryDeleteCheckPath,
   categoryPath,
+  categoryToggleVisibilityPath,
 } from "@/data/categories";
 import api from "@/lib/api";
 import type {
@@ -14,8 +15,12 @@ import type {
   UpdateCategoryRequest,
 } from "@/types/CategoryTypes";
 import type { AdminCategory } from "@/types/ProductTypes";
+import { normalizeAdminCategory } from "@/lib/mappers/categories";
 import { create } from "zustand";
 import { useProductStore } from "@/store/useProductStore";
+
+const CATEGORY_PAGE_SIZE = 100;
+const CATEGORY_PAGE_CAP = 20;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -42,12 +47,43 @@ function getApiErrorMessage(err: unknown): string | null {
 
 function unwrapCategories(payload: CategoryListResponse | undefined): AdminCategory[] {
   const raw = payload?.data;
-  if (Array.isArray(raw)) return raw;
-  if (!raw) return [];
-  if (Array.isArray(raw.items)) return raw.items;
-  if (Array.isArray(raw.data)) return raw.data;
-  if (Array.isArray(raw.categories)) return raw.categories;
-  return [];
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && Array.isArray(raw.items)
+      ? raw.items
+      : raw && Array.isArray(raw.data)
+        ? raw.data
+        : raw && Array.isArray(raw.categories)
+          ? raw.categories
+          : [];
+  return list.map((item) => normalizeAdminCategory(item));
+}
+
+function lastPageOf(payload: CategoryListResponse | undefined): number {
+  const last = Number(payload?.pagination?.last_page);
+  return Number.isFinite(last) && last > 0 ? last : 1;
+}
+
+function withVisibility(
+  list: AdminCategory[],
+  id: number,
+  visible: boolean | undefined,
+): AdminCategory[] {
+  return list.map((item) => {
+    const nextItem =
+      item.id === id
+        ? { ...item, is_visible: visible ?? item.is_visible === false }
+        : item;
+    if (!item.subcategories?.length) return nextItem;
+    return {
+      ...nextItem,
+      subcategories: item.subcategories.map((sub) =>
+        sub.id === id
+          ? { ...sub, is_visible: visible ?? sub.is_visible === false }
+          : sub,
+      ),
+    };
+  });
 }
 
 function isSuccessStatus(status?: string) {
@@ -95,19 +131,104 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
   deleteCheck: null,
   loadingDeleteCheck: false,
   deleteCheckError: null,
+  togglingVisibilityId: null,
+  detailCategory: null,
+  loadingDetail: false,
+
+  fetchCategoryById: async (id, params) => {
+    set({ loadingDetail: true });
+    try {
+      const { data } = await api.get(categoryPath(id), {
+        params: {
+          page: params?.page ?? 1,
+          per_page: params?.per_page ?? 100,
+        },
+      });
+      const payload = isRecord(data) && isRecord(data.data) ? data.data : data;
+      if (!isRecord(payload)) {
+        set({ loadingDetail: false, detailCategory: null });
+        return false;
+      }
+      const rawCategory = isRecord(payload.category) ? payload.category : payload;
+      const pagination = isRecord(payload.pagination) ? payload.pagination : null;
+      const rawSubs = Array.isArray(payload.subcategories)
+        ? payload.subcategories
+        : Array.isArray((rawCategory as { subcategories?: unknown }).subcategories)
+          ? (rawCategory as { subcategories: unknown[] }).subcategories
+          : [];
+      const categoryId = Number((rawCategory as { id?: unknown }).id);
+      const subcategories = rawSubs.map((item) => {
+        const raw = isRecord(item) ? item : {};
+        return normalizeAdminCategory({
+          ...(raw as AdminCategory),
+          parent_id:
+            parseCount(raw.parent_id) ??
+            (Number.isFinite(categoryId) ? categoryId : null),
+          products_count: parseCount(raw.products_count) ?? 0,
+          is_visible: raw.is_visible ?? raw.visible_in_shop,
+        } as AdminCategory);
+      });
+      const category = normalizeAdminCategory({
+        ...(rawCategory as AdminCategory),
+        subcategories,
+        products_count:
+          parseCount((rawCategory as { products_count?: unknown }).products_count) ??
+          parseCount(payload.products_count) ??
+          parseCount(pagination?.total) ??
+          0,
+        is_visible:
+          (rawCategory as { is_visible?: unknown }).is_visible ??
+          (rawCategory as { visible_in_shop?: unknown }).visible_in_shop ??
+          payload.visible_in_shop,
+      } as AdminCategory);
+      set((state) => ({
+        detailCategory: category,
+        loadingDetail: false,
+        parentCategories: state.parentCategories.map((item) =>
+          item.id === category.id ? { ...item, ...category } : item,
+        ),
+        subCategories:
+          category.parent_id == null
+            ? [
+                ...state.subCategories.filter(
+                  (item) => item.parent_id !== category.id,
+                ),
+                ...(category.subcategories as AdminCategory[]),
+              ]
+            : state.subCategories.map((item) =>
+                item.id === category.id ? { ...item, ...category } : item,
+              ),
+      }));
+      return true;
+    } catch (error: unknown) {
+      console.error("Error fetching category =>", error);
+      set({ loadingDetail: false });
+      return false;
+    }
+  },
 
   fetchCategories: async (params) => {
     const search = params?.search?.trim();
     const type = params?.type;
     set({ loadingCategories: true, categoriesError: null });
     try {
-      const { data } = await api.get<CategoryListResponse>(CATEGORIES_API.list, {
-        params: {
-          ...(search ? { search } : {}),
-          ...(type ? { type } : {}),
-        },
-      });
-      const list = unwrapCategories(data);
+      const collected: AdminCategory[] = [];
+      let page = 1;
+      let lastPage = 1;
+      do {
+        const { data } = await api.get<CategoryListResponse>(CATEGORIES_API.list, {
+          params: {
+            page,
+            per_page: CATEGORY_PAGE_SIZE,
+            ...(search ? { search } : {}),
+            ...(type ? { type } : {}),
+          },
+        });
+        collected.push(...unwrapCategories(data));
+        lastPage = lastPageOf(data);
+        page += 1;
+      } while (page <= lastPage && page <= CATEGORY_PAGE_CAP);
+      const list = collected;
       if (type === "sub") {
         set({ subCategories: list });
       } else if (type === "parent") {
@@ -186,6 +307,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
         get().fetchCategories({ type: "parent" }),
         get().fetchCategories({ type: "sub" }),
       ]);
+      const refreshId = payload.parent_id ?? get().detailCategory?.id;
+      if (refreshId) void get().fetchCategoryById(refreshId);
       void refreshProductCategories();
       return true;
     } catch (error: unknown) {
@@ -217,6 +340,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
         get().fetchCategories({ type: "parent" }),
         get().fetchCategories({ type: "sub" }),
       ]);
+      const refreshId = payload.parent_id ?? get().detailCategory?.id ?? id;
+      void get().fetchCategoryById(refreshId);
       void refreshProductCategories();
       return true;
     } catch (error: unknown) {
@@ -269,6 +394,54 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
         delete next[id];
         return { deletingById: next };
       });
+    }
+  },
+
+  toggleCategoryVisibility: async (id) => {
+    set({ togglingVisibilityId: id });
+    try {
+      const { data } = await api.patch<CategoryMutationResponse>(
+        categoryToggleVisibilityPath(id),
+      );
+      if (!isSuccessStatus(data?.status)) {
+        set({ togglingVisibilityId: null });
+        return false;
+      }
+      const raw = isRecord(data?.data) ? data.data : null;
+      const nextVisible =
+        raw && typeof raw.is_visible === "boolean" ? raw.is_visible : undefined;
+      set((state) => ({
+        parentCategories: withVisibility(state.parentCategories, id, nextVisible),
+        subCategories: withVisibility(state.subCategories, id, nextVisible),
+        categories: withVisibility(state.categories, id, nextVisible),
+        detailCategory:
+          state.detailCategory && state.detailCategory.id === id
+            ? {
+                ...state.detailCategory,
+                is_visible:
+                  nextVisible ?? state.detailCategory.is_visible === false,
+              }
+            : state.detailCategory
+              ? {
+                  ...state.detailCategory,
+                  subcategories: state.detailCategory.subcategories.map((sub) =>
+                    sub.id === id
+                      ? {
+                          ...sub,
+                          is_visible: nextVisible ?? sub.is_visible === false,
+                        }
+                      : sub,
+                  ),
+                }
+              : state.detailCategory,
+        togglingVisibilityId: null,
+      }));
+      void refreshProductCategories();
+      return true;
+    } catch (error: unknown) {
+      console.error("Error toggling category visibility =>", error);
+      set({ togglingVisibilityId: null });
+      return false;
     }
   },
 }));

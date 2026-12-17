@@ -50,17 +50,6 @@ function getOrderDeliveryProvider(order: Order | null): string {
   return String(raw).toLowerCase().trim();
 }
 
-function getOrderDeliveryProviderLabel(order: Order | null): string {
-  return (
-    order?.delivery_provider_label ??
-    order?.delivery_selection?.provider_label ??
-    order?.delivery_provider ??
-    order?.delivery_selection?.provider ??
-    order?.delivery_economics?.delivery_provider ??
-    "—"
-  );
-}
-
 type DeliveryProviderSwitchSelectProps = {
   orderId: number;
   order: Order | null;
@@ -126,7 +115,6 @@ export function DeliveryProviderSwitchSelect({
   return (
     <div className="space-y-1">
       <p className="text-[#101928] font-medium">Delivery provider</p>
-      <p className="text-[#667085] text-sm">{getOrderDeliveryProviderLabel(order)}</p>
       <Select
         value={selectedProvider || undefined}
         onValueChange={(value) => void handleValueChange(value)}

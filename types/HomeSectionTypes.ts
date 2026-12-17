@@ -1,33 +1,56 @@
+export type HomeSectionPagination = {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+};
+
 export type HomeSection = {
   id: number;
   name: string;
-  slug?: string | null;
+  slug: string;
   products_count: number;
-  created_at: string | null;
-  updated_at: string | null;
 };
 
 export type HomeSectionProduct = {
   id: number;
   name: string;
-  sku: string | null;
-  price: number | null;
-  stock: number | null;
-  image_url: string | null;
-  is_active: boolean | null;
-  added_at: string | null;
+  image_url?: string | null;
+  price?: number | null;
+  stock?: number | null;
+  is_active?: boolean;
+  added_at?: string | null;
 };
 
 export type HomeSectionDetail = HomeSection & {
-  products: HomeSectionProduct[];
-  products_pagination: HomeSectionPagination;
+  products: {
+    items: HomeSectionProduct[];
+    pagination: HomeSectionPagination;
+  };
 };
 
-export type HomeSectionPagination = {
-  current_page: number;
-  last_page: number;
-  per_page: number;
-  total: number;
+export type HomeSectionsListResponse = {
+  status?: string;
+  code?: number;
+  message?: string;
+  data: {
+    items: HomeSection[];
+    pagination: HomeSectionPagination;
+  };
+};
+
+export type HomeSectionDetailResponse = {
+  status?: string;
+  code?: number;
+  message?: string;
+  data: HomeSectionDetail;
+};
+
+export type HomeSectionMutationResponse = {
+  status?: string;
+  code?: number;
+  message?: string;
+  data: HomeSection;
 };
 
 export type CreateHomeSectionBody = {

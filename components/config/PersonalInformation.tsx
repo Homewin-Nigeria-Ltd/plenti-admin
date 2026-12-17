@@ -32,6 +32,8 @@ export default function PersonalInformation() {
     updatingProfile,
     uploadAvatar,
     uploadingAvatar,
+    deleteAvatar,
+    deletingAvatar,
   } = useAccountStore();
   const { first: initialFirst, last: initialLast } = React.useMemo(
     () =>
@@ -78,12 +80,16 @@ export default function PersonalInformation() {
     fileInputRef.current?.click();
   };
 
-  // const handleRemoveImage = () => {
-  //   setProfileImageUrl(null);
-  //   if (fileInputRef.current) {
-  //     fileInputRef.current.value = "";
-  //   }
-  // };
+  const handleRemoveImage = async () => {
+    const ok = await deleteAvatar();
+    if (!ok) {
+      toast.error("Could not remove avatar");
+      return;
+    }
+    setProfileImageUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    toast.success("Avatar removed");
+  };
 
   const handleSaveChanges = async () => {
     const name = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
@@ -103,8 +109,8 @@ export default function PersonalInformation() {
 
   if (loadingAccount && !account) {
     return (
-      <div className="flex items-center justify-center py-12 text-primary-600">
-        Loading account information…
+      <div className="flex min-h-[360px] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
       </div>
     );
   }
@@ -135,21 +141,40 @@ export default function PersonalInformation() {
               accept="image/png,image/jpeg,image/jpg,image/webp"
               className="hidden"
             />
-            <Button
-              variant="outline"
-              className="btn w-full text-[#0B1E66]"
-              onClick={handleChangePhotoClick}
-              disabled={uploadingAvatar}
-            >
-              {uploadingAvatar ? (
-                <>
-                  <Loader2 className="size-4 mr-2 animate-spin" />
-                  <p>Uploading…</p>
-                </>
-              ) : (
-                <p>{avatarUrl ? "Change Photo" : "Upload Photo"}</p>
-              )}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="outline"
+                className="btn w-full text-[#0B1E66]"
+                onClick={handleChangePhotoClick}
+                disabled={uploadingAvatar || deletingAvatar}
+              >
+                {uploadingAvatar ? (
+                  <>
+                    <Loader2 className="size-4 mr-2 animate-spin" />
+                    <p>Uploading…</p>
+                  </>
+                ) : (
+                  <p>{avatarUrl ? "Change Photo" : "Upload Photo"}</p>
+                )}
+              </Button>
+              {avatarUrl ? (
+                <Button
+                  variant="ghost"
+                  className="w-full text-[#667085]"
+                  onClick={() => void handleRemoveImage()}
+                  disabled={uploadingAvatar || deletingAvatar}
+                >
+                  {deletingAvatar ? (
+                    <>
+                      <Loader2 className="size-4 mr-2 animate-spin" />
+                      Removing…
+                    </>
+                  ) : (
+                    "Remove"
+                  )}
+                </Button>
+              ) : null}
+            </div>
           </div>
           <div className="relative shrink-0 mx-auto sm:mx-0 w-fit">
             <Avatar
