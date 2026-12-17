@@ -5,13 +5,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Popover,
   PopoverContent,
@@ -25,7 +22,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Check, ChevronsUpDown, ExternalLink, X, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronsUpDown,
+  Loader2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { INVENTORY_API, warehousePath } from "@/data/inventory";
 import type {
@@ -35,7 +38,7 @@ import type {
 import api from "@/lib/api";
 import { toastApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
-import { useAccountStore } from "@/store/useAccountStore";
+import { useInventoryStore } from "@/store/useInventoryStore";
 
 type AddWarehouseModalProps = {
   isOpen: boolean;
@@ -50,11 +53,50 @@ type ManagerOption = {
   displayName: string;
 };
 
-function parseCoordinate(raw: string): number | undefined {
-  const t = raw.trim();
-  if (t === "") return undefined;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : undefined;
+type FieldErrors = {
+  name?: string;
+  manager?: string;
+  address?: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function firstBagMessage(
+  bag: Record<string, unknown>,
+  keys: string[],
+): string | undefined {
+  for (const key of keys) {
+    const val = bag[key];
+    if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) {
+      return val[0].trim();
+    }
+    if (typeof val === "string" && val.trim()) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+function extractFieldErrors(input: unknown): FieldErrors {
+  const root = isRecord(input) ? input : null;
+  const payload =
+    root && isRecord(root.response) && isRecord(root.response.data)
+      ? root.response.data
+      : root;
+  if (!payload) return {};
+  const bag = isRecord(payload.errors)
+    ? payload.errors
+    : isRecord(payload.data)
+      ? payload.data
+      : null;
+  if (!bag) return {};
+  return {
+    name: firstBagMessage(bag, ["name"]),
+    manager: firstBagMessage(bag, ["manager_user_id", "manager"]),
+    address: firstBagMessage(bag, ["address", "location"]),
+  };
 }
 
 export function AddWarehouseModal({
@@ -64,16 +106,11 @@ export function AddWarehouseModal({
   onSuccess,
 }: AddWarehouseModalProps) {
   const isEditing = warehouse != null;
-  const account = useAccountStore((state) => state.account);
-  const isAdminUser = (account?.role ?? "").toLowerCase() === "admin";
+  const warehouses = useInventoryStore((s) => s.warehouses);
   const [name, setName] = React.useState("");
   const [managerUserId, setManagerUserId] = React.useState("");
   const [address, setAddress] = React.useState("");
-  const [latInput, setLatInput] = React.useState("");
-  const [lngInput, setLngInput] = React.useState("");
-  const [isPrimary, setIsPrimary] = React.useState(false);
-  const [isActive, setIsActive] = React.useState(true);
-  const [description, setDescription] = React.useState("");
+  const [errors, setErrors] = React.useState<FieldErrors>({});
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [managerOptions, setManagerOptions] = React.useState<ManagerOption[]>(
     [],
@@ -91,34 +128,17 @@ export function AddWarehouseModal({
         existingManagerId != null ? String(existingManagerId) : "",
       );
       setAddress(warehouse.address ?? warehouse.location ?? "");
-      setLatInput(
-        warehouse.lat != null && Number.isFinite(Number(warehouse.lat))
-          ? String(warehouse.lat)
-          : "",
-      );
-      setLngInput(
-        warehouse.lng != null && Number.isFinite(Number(warehouse.lng))
-          ? String(warehouse.lng)
-          : "",
-      );
-      setIsPrimary(Boolean(warehouse.is_primary));
-      setIsActive(warehouse.is_active !== false);
-      setDescription(warehouse.description ?? "");
     } else {
       setName("");
       setManagerUserId("");
       setAddress("");
-      setLatInput("");
-      setLngInput("");
-      setIsPrimary(false);
-      setIsActive(true);
-      setDescription("");
     }
+    setErrors({});
     setOpenManager(false);
   }, [isOpen, warehouse]);
 
   React.useEffect(() => {
-    if (!isOpen || !isAdminUser) return;
+    if (!isOpen) return;
     let cancelled = false;
     const fetchManagers = async () => {
       setLoadingManagers(true);
@@ -170,51 +190,70 @@ export function AddWarehouseModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isAdminUser]);
+  }, [isOpen]);
 
-  React.useEffect(() => {
-    if (!isAdminUser) {
-      setManagerUserId("");
-      setOpenManager(false);
+  const validate = (): FieldErrors => {
+    const next: FieldErrors = {};
+    const trimmedName = name.trim();
+    const trimmedAddress = address.trim();
+
+    if (!trimmedName) {
+      next.name = "Enter a warehouse name.";
+    } else {
+      const duplicate = warehouses.some(
+        (w) =>
+          w.id !== warehouse?.id &&
+          w.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+      );
+      if (duplicate) {
+        next.name = "A warehouse with this name already exists.";
+      }
     }
-  }, [isAdminUser]);
+
+    if (!managerUserId.trim()) {
+      next.manager = "Choose who manages this warehouse.";
+    }
+
+    if (!trimmedAddress) {
+      next.address = "Enter an address for this warehouse.";
+    }
+
+    return next;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors = validate();
+    if (nextErrors.name || nextErrors.manager || nextErrors.address) {
+      setErrors(nextErrors);
+      return;
+    }
+
     setIsSubmitting(true);
+    setErrors({});
 
     try {
-      const lat = parseCoordinate(latInput);
-      const lng = parseCoordinate(lngInput);
-      if (lat !== undefined && lng === undefined) {
-        toast.error("Enter longitude as well, or clear latitude.");
-        setIsSubmitting(false);
-        return;
-      }
-      if (lng !== undefined && lat === undefined) {
-        toast.error("Enter latitude as well, or clear longitude.");
-        setIsSubmitting(false);
-        return;
-      }
-
-      const resolvedManagerUserId = managerUserId.trim()
-        ? Number(managerUserId)
-        : !isAdminUser && account?.id
-          ? Number(account.id)
+      const resolvedManagerUserId = Number(managerUserId);
+      const trimmedAddress = address.trim();
+      const existingLat =
+        warehouse?.lat != null && Number.isFinite(Number(warehouse.lat))
+          ? Number(warehouse.lat)
+          : undefined;
+      const existingLng =
+        warehouse?.lng != null && Number.isFinite(Number(warehouse.lng))
+          ? Number(warehouse.lng)
           : undefined;
 
-      const trimmedAddress = address.trim();
       const payload: CreateWarehouseRequest & { is_active?: boolean } = {
         name: name.trim(),
         address: trimmedAddress,
         location: trimmedAddress,
-        description: description.trim(),
-        is_primary: isPrimary,
-        ...(isEditing ? { is_active: isActive } : {}),
-        ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
-        ...(typeof resolvedManagerUserId === "number" &&
-        Number.isFinite(resolvedManagerUserId)
-          ? { manager_user_id: resolvedManagerUserId }
+        description: warehouse?.description ?? "",
+        is_primary: Boolean(warehouse?.is_primary),
+        manager_user_id: resolvedManagerUserId,
+        ...(isEditing ? { is_active: warehouse?.is_active !== false } : {}),
+        ...(existingLat !== undefined && existingLng !== undefined
+          ? { lat: existingLat, lng: existingLng }
           : {}),
       };
 
@@ -229,35 +268,45 @@ export function AddWarehouseModal({
           );
 
       if (data?.status === "success" || !data?.status) {
-        toast.success(
-          isEditing
-            ? "Warehouse updated successfully"
-            : "Warehouse created successfully",
-        );
+        toast.success(isEditing ? "Warehouse updated" : "Warehouse added");
         onClose();
         onSuccess?.();
       } else {
-        toastApiError(
-          data,
-          isEditing
-            ? "Failed to update warehouse"
-            : "Failed to create warehouse",
-        );
+        const apiFieldErrors = extractFieldErrors(data);
+        if (
+          apiFieldErrors.name ||
+          apiFieldErrors.manager ||
+          apiFieldErrors.address
+        ) {
+          setErrors(apiFieldErrors);
+        } else {
+          toastApiError(
+            data,
+            isEditing ? "Failed to update warehouse" : "Failed to add warehouse",
+          );
+        }
       }
     } catch (error) {
-      toastApiError(
-        error,
-        isEditing ? "Failed to update warehouse" : "Failed to create warehouse",
-      );
+      const apiFieldErrors = extractFieldErrors(error);
+      if (
+        apiFieldErrors.name ||
+        apiFieldErrors.manager ||
+        apiFieldErrors.address
+      ) {
+        setErrors(apiFieldErrors);
+      } else {
+        toastApiError(
+          error,
+          isEditing ? "Failed to update warehouse" : "Failed to add warehouse",
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
-    if (!isSubmitting) {
-      onClose();
-    }
+    if (!isSubmitting) onClose();
   };
 
   const selectedManagerLabel =
@@ -267,70 +316,104 @@ export function AddWarehouseModal({
       : "");
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleClose}>
+    <Dialog open={isOpen} onOpenChange={(next) => !next && handleClose()}>
       <DialogContent
-        className="flex max-h-[90vh] w-[95vw] max-w-139.25 flex-col p-0 sm:w-139.25 sm:max-w-139.25"
         showCloseButton={false}
+        className="flex max-h-[min(90dvh,40rem)] w-[calc(100%-1.5rem)] max-w-[480px] flex-col gap-0 overflow-hidden rounded-2xl border border-[#E4E6EB] p-0 shadow-lg sm:w-full"
       >
-        <DialogHeader className="relative border-b border-neutral-100 px-4 pt-4 pb-4 sm:px-6 sm:pt-6">
-          <DialogTitle className="text-xl font-semibold sm:text-2xl">
-            {isEditing ? "Edit Warehouse" : "Add Warehouse"}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-neutral-500 sm:text-sm">
-            {isEditing
-              ? "Update warehouse details and coordinates"
-              : "Create a new warehouse location"}
-          </DialogDescription>
+        <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5">
+          <div className="min-w-0 pr-2">
+            <DialogTitle className="text-[16px] font-semibold text-[#101828]">
+              {isEditing ? "Edit warehouse" : "Add warehouse"}
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-[13px] text-[#667085]">
+              {isEditing
+                ? "Update the warehouse name, manager or address."
+                : "A name, a manager and an address are all we need for now."}
+            </DialogDescription>
+          </div>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close dialog"
             disabled={isSubmitting}
-            className="absolute top-4 right-4 flex size-7.5 items-center justify-center rounded-full bg-[#E8EEFF] text-primary disabled:opacity-50 sm:top-6 sm:right-6"
+            className="shrink-0 rounded-lg p-1 text-[#98A2B3] hover:bg-[#F2F4F7] hover:text-[#344054] disabled:opacity-50"
+            aria-label="Close"
           >
-            <X className="size-5 cursor-pointer" />
+            <X className="size-4" />
           </button>
-        </DialogHeader>
+        </div>
 
         <form
-          id="add-warehouse-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:space-y-6 sm:px-6"
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="space-y-2">
-            <Label htmlFor="warehouse-name">Warehouse Name</Label>
-            <Input
-              id="warehouse-name"
-              placeholder="Lagos Main Warehouse"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="form-control"
-              required
-              disabled={isSubmitting}
-            />
-          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+            <div>
+              <label
+                htmlFor="warehouse-name"
+                className="mb-1.5 block text-[13px] font-medium text-[#344054]"
+              >
+                Warehouse name
+              </label>
+              <Input
+                id="warehouse-name"
+                placeholder="e.g. Abuja North"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (errors.name) {
+                    setErrors((prev) => ({ ...prev, name: undefined }));
+                  }
+                }}
+                aria-invalid={Boolean(errors.name)}
+                disabled={isSubmitting}
+                className={cn(
+                  "h-10 rounded-lg text-[13px] shadow-none",
+                  errors.name
+                    ? "border-[#F04438] focus-visible:border-[#F04438] focus-visible:ring-[#F04438]/20"
+                    : "border-[#E4E6EB]",
+                )}
+              />
+              {errors.name ? (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#D92D20]">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  <span>{errors.name}</span>
+                </p>
+              ) : null}
+            </div>
 
-          {isAdminUser && (
-            <div className="space-y-2">
-              <Label htmlFor="manager">Manager</Label>
+            <div>
+              <label
+                htmlFor="warehouse-manager"
+                className="mb-1.5 block text-[13px] font-medium text-[#344054]"
+              >
+                Manager
+              </label>
               <Popover modal open={openManager} onOpenChange={setOpenManager}>
                 <PopoverTrigger asChild>
                   <Button
-                    id="manager"
+                    id="warehouse-manager"
                     type="button"
                     variant="outline"
                     role="combobox"
                     aria-expanded={openManager}
+                    aria-invalid={Boolean(errors.manager)}
                     disabled={isSubmitting || loadingManagers}
                     className={cn(
-                      "form-control w-full justify-between font-normal",
-                      !managerUserId && "text-muted-foreground",
+                      "h-10 w-full justify-between rounded-lg bg-white px-3 text-[13px] font-normal shadow-none hover:bg-white",
+                      !managerUserId ? "text-[#667085]" : "text-[#101828]",
+                      errors.manager
+                        ? "border-[#F04438] focus-visible:border-[#F04438] focus-visible:ring-[#F04438]/20"
+                        : "border-[#E4E6EB]",
                     )}
                   >
-                    {loadingManagers
-                      ? "Loading managers..."
-                      : selectedManagerLabel || "Select manager"}
-                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+                    <span className="truncate">
+                      {loadingManagers
+                        ? "Loading managers…"
+                        : selectedManagerLabel || "Select a manager"}
+                    </span>
+                    <ChevronsUpDown className="ml-2 size-4 shrink-0 text-[#98A2B3]" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent
@@ -339,7 +422,7 @@ export function AddWarehouseModal({
                 >
                   <Command>
                     <CommandInput
-                      placeholder="Search manager..."
+                      placeholder="Search manager…"
                       className="h-9"
                     />
                     <CommandList>
@@ -351,6 +434,12 @@ export function AddWarehouseModal({
                             value={`${option.name} ${option.displayName} ${option.id}`}
                             onSelect={() => {
                               setManagerUserId(String(option.id));
+                              if (errors.manager) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  manager: undefined,
+                                }));
+                              }
                               setOpenManager(false);
                             }}
                           >
@@ -370,151 +459,73 @@ export function AddWarehouseModal({
                   </Command>
                 </PopoverContent>
               </Popover>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="warehouse-address">Address</Label>
-            <Input
-              id="warehouse-address"
-              placeholder="Street, city, state"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="form-control"
-              required
-              disabled={isSubmitting}
-            />
-          </div>
-
-          <div className="rounded-lg border border-[#E8EEFF] bg-[#F9FAFF] px-3 py-2.5 text-xs leading-relaxed text-[#667085]">
-            <span className="font-medium text-[#101928]">Coordinates tip:</span>{" "}
-            Search your address on{" "}
-            <a
-              href="https://www.google.com/maps"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-2 hover:text-primary/90"
-            >
-              Google Maps
-              <ExternalLink className="size-3 shrink-0" aria-hidden />
-            </a>
-            , then right-click the place marker and copy latitude / longitude
-            into the fields below.
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="warehouse-lat">Latitude</Label>
-              <Input
-                id="warehouse-lat"
-                type="number"
-                step="any"
-                placeholder="e.g. 6.5244"
-                value={latInput}
-                onChange={(e) => setLatInput(e.target.value)}
-                className="form-control"
-                disabled={isSubmitting}
-                autoComplete="off"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="warehouse-lng">Longitude</Label>
-              <Input
-                id="warehouse-lng"
-                type="number"
-                step="any"
-                placeholder="e.g. 3.3792"
-                value={lngInput}
-                onChange={(e) => setLngInput(e.target.value)}
-                className="form-control"
-                disabled={isSubmitting}
-                autoComplete="off"
-              />
-            </div>
-          </div>
-          <p className="-mt-2 text-xs text-neutral-500">
-            Optional. Leave both empty if coordinates are not set yet.
-          </p>
-
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5">
-            <div className="space-y-0.5">
-              <Label
-                htmlFor="warehouse-primary"
-                className="text-sm font-medium"
-              >
-                Primary warehouse
-              </Label>
-              <p className="text-xs text-neutral-500">
-                Mark as the default warehouse when applicable.
-              </p>
-            </div>
-            <Switch
-              id="warehouse-primary"
-              checked={isPrimary}
-              onCheckedChange={setIsPrimary}
-              disabled={isSubmitting}
-            />
-          </div>
-
-          {isEditing && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5">
-              <div className="space-y-0.5">
-                <Label
-                  htmlFor="warehouse-active"
-                  className="text-sm font-medium"
-                >
-                  Active status
-                </Label>
-                <p className="text-xs text-neutral-500">
-                  Inactive warehouses are hidden from fulfillment assignments.
+              {errors.manager ? (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#D92D20]">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  <span>{errors.manager}</span>
                 </p>
-              </div>
-              <Switch
-                id="warehouse-active"
-                checked={isActive}
-                onCheckedChange={setIsActive}
-                disabled={isSubmitting}
-              />
+              ) : null}
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <textarea
-              id="description"
-              placeholder="Main distribution center"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="form-control min-h-25 w-full resize-none"
-              required={!isEditing}
-              disabled={isSubmitting}
-            />
+            <div>
+              <label
+                htmlFor="warehouse-address"
+                className="mb-1.5 block text-[13px] font-medium text-[#344054]"
+              >
+                Address
+              </label>
+              <Input
+                id="warehouse-address"
+                placeholder="e.g. 5 Ring Road, Ibadan, Oyo"
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  if (errors.address) {
+                    setErrors((prev) => ({ ...prev, address: undefined }));
+                  }
+                }}
+                aria-invalid={Boolean(errors.address)}
+                disabled={isSubmitting}
+                className={cn(
+                  "h-10 rounded-lg text-[13px] shadow-none",
+                  errors.address
+                    ? "border-[#F04438] focus-visible:border-[#F04438] focus-visible:ring-[#F04438]/20"
+                    : "border-[#E4E6EB]",
+                )}
+              />
+              {errors.address ? (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#D92D20]">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  <span>{errors.address}</span>
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex gap-3 pt-4">
+          <div className="flex flex-col-reverse gap-2 border-t border-[#F2F4F7] px-5 py-4 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="outline"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="flex-1"
+              className="h-9 w-full rounded-lg border-[#D0D5DD] bg-white px-4 text-[13px] font-medium text-[#344054] sm:w-auto"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 bg-primary text-white hover:bg-primary/90"
+              className="h-9 w-full rounded-lg bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary/90 sm:w-auto"
             >
               {isSubmitting ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" />
-                  {isEditing ? "Saving..." : "Creating..."}
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  {isEditing ? "Saving…" : "Adding…"}
                 </span>
               ) : isEditing ? (
-                "Save Changes"
+                "Save changes"
               ) : (
-                "Create Warehouse"
+                "Add warehouse"
               )}
             </Button>
           </div>

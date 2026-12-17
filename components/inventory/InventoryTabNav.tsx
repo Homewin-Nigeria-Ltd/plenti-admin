@@ -9,8 +9,8 @@ const INVENTORY_TABS = [
   { href: "/inventory/stock-transfer", label: "Stock Transfer" },
   { href: "/inventory/stock-alerts", label: "Stock Alerts" },
   { href: "/inventory/audit-log", label: "Audit Log" },
-  { href: "/inventory/warehouses", label: "Warehouses" },
   { href: "/inventory/suppliers", label: "Suppliers" },
+  { href: "/inventory/warehouses", label: "Warehouses" },
 ] as const;
 
 type InventoryTabNavProps = {
