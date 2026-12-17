@@ -1,63 +1,142 @@
 import api from "@/lib/api";
+import { getApiErrorMessage } from "@/lib/apiError";
 import {
   RIDER_CHAT_API,
+  riderChatAcceptCallPath,
+  riderChatCallSignalPath,
+  riderChatEndCallPath,
   riderChatMarkReadPath,
   riderChatMessagesPath,
-  riderChatOpenPath,
+  riderChatSearchPath,
   riderChatStartCallPath,
 } from "@/data/riders";
 import { useAccountStore } from "@/store/useAccountStore";
 import type {
+  RiderChatCall,
   RiderChatConversation,
   RiderChatConversationsResponse,
   RiderChatMessage,
   RiderChatMessagesResponse,
-  RiderChatOpenResponse,
   RiderChatStaffMember,
   RiderChatStaffResponse,
   RiderChatState,
   RiderChatThreadConversation,
 } from "@/types/RiderChatTypes";
+import axios from "axios";
 import { create } from "zustand";
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function extractCallFromPayload(
+  payload: unknown,
+  fallbackRiderId: number,
+  rejoined = false,
+): RiderChatCall | null {
+  const root = asRecord(payload);
+  const data = asRecord(root?.data);
+  const rawCall =
+    asRecord(data?.call) ??
+    asRecord(root?.call) ??
+    (data && typeof data.id === "number" ? data : null);
+  if (!rawCall) return null;
+
+  const id = Number(rawCall.id);
+  if (!Number.isFinite(id) || id <= 0) return null;
+
+  const status =
+    typeof rawCall.status === "string" && rawCall.status.trim()
+      ? rawCall.status.trim()
+      : "ringing";
+  const riderId =
+    rawCall.rider_id != null && Number.isFinite(Number(rawCall.rider_id))
+      ? Number(rawCall.rider_id)
+      : fallbackRiderId;
+  const expires =
+    rawCall.expires_in_seconds != null &&
+    Number.isFinite(Number(rawCall.expires_in_seconds))
+      ? Number(rawCall.expires_in_seconds)
+      : null;
+
+  return {
+    id,
+    rider_id: riderId,
+    status,
+    expires_in_seconds:
+      expires ?? (!rejoined && status.toLowerCase() === "ringing" ? 60 : null),
+    started_at: Date.now(),
+    rejoined,
+  };
+}
 
 function upsertConversation(
   conversations: RiderChatConversation[],
   next: RiderChatConversation,
 ): RiderChatConversation[] {
-  const index = conversations.findIndex(
-    (c) => c.plenti_delivery_id === next.plenti_delivery_id,
-  );
-  if (index === -1) return [...conversations, next];
+  const riderId = next.rider?.id;
+  const index = conversations.findIndex((c) => c.rider?.id === riderId);
+  if (index === -1) return [next, ...conversations];
   const copy = [...conversations];
   copy[index] = { ...copy[index], ...next };
   return copy;
 }
 
 function upsertThreadConversation(
+  riderId: number,
   thread: RiderChatThreadConversation,
   existing?: RiderChatConversation | null,
 ): RiderChatConversation {
+  const rider = thread.rider?.id
+    ? thread.rider
+    : { ...(thread.rider ?? { name: "Rider" }), id: riderId };
   if (existing) {
     return {
       ...existing,
-      order_id: thread.order_id,
-      order_number: thread.order_number,
-      rider: thread.rider,
-      customer: thread.customer,
+      plenti_delivery_id: thread.plenti_delivery_id ?? existing.plenti_delivery_id,
+      order_id: thread.order_id ?? existing.order_id,
+      order_number: thread.order_number ?? existing.order_number,
+      order_status: thread.order_status ?? existing.order_status,
+      delivery_address: thread.delivery_address ?? existing.delivery_address,
+      items_count: thread.items_count ?? existing.items_count,
+      total: thread.total ?? existing.total,
+      payment_status: thread.payment_status ?? existing.payment_status,
+      rider,
+      customer: thread.customer ?? existing.customer,
     };
   }
 
   return {
-    conversation_id: thread.plenti_delivery_id,
-    plenti_delivery_id: thread.plenti_delivery_id,
-    order_id: thread.order_id,
-    order_number: thread.order_number,
-    rider: thread.rider,
-    customer: thread.customer,
-    last_message_preview: "–",
+    conversation_id: thread.plenti_delivery_id ?? riderId,
+    plenti_delivery_id: thread.plenti_delivery_id ?? null,
+    order_id: thread.order_id ?? null,
+    order_number: thread.order_number ?? null,
+    order_status: thread.order_status ?? null,
+    delivery_address: thread.delivery_address ?? null,
+    items_count: thread.items_count ?? null,
+    total: thread.total ?? null,
+    payment_status: thread.payment_status ?? null,
+    rider,
+    customer: thread.customer ?? null,
+    last_message_preview: "-",
     last_message_at: "",
     unread_count: 0,
   };
+}
+
+function extractMessagesFromResponse(
+  data?: RiderChatMessagesResponse,
+): RiderChatMessage[] {
+  const payload = data?.data;
+  if (!payload) return [];
+  if (Array.isArray(payload.messages)) return payload.messages;
+  if (payload.messages && Array.isArray(payload.messages.data)) {
+    return payload.messages.data;
+  }
+  if (Array.isArray(payload.items)) return payload.items;
+  return [];
 }
 
 async function ensureAccountLoaded(): Promise<void> {
@@ -117,13 +196,15 @@ function getStaffFromResponse(data: RiderChatStaffResponse): RiderChatStaffMembe
 export const useRiderChatStore = create<RiderChatState>((set, get) => ({
   conversations: [],
   staff: [],
-  threadByDeliveryId: {},
-  messagesByDeliveryId: {},
-  activeDeliveryId: null,
+  threadByRiderId: {},
+  messagesByRiderId: {},
+  activeCallByRiderId: {},
+  activeRiderId: null,
   loadingConversations: false,
   loadingStaff: false,
   loadingMessages: false,
   sendingMessage: false,
+  callActionLoading: false,
   conversationsError: null,
   staffError: null,
   messagesError: null,
@@ -179,44 +260,51 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
     }
   },
 
-  fetchMessages: async (deliveryId, search) => {
+  fetchMessages: async (riderId, search) => {
     set({ loadingMessages: true, messagesError: null });
     try {
       await ensureAccountLoaded();
       const query = search?.trim() ?? "";
       const { data } = await api.get<RiderChatMessagesResponse>(
-        riderChatMessagesPath(deliveryId),
-        query ? { params: { search: query } } : undefined,
+        query ? riderChatSearchPath(riderId) : riderChatMessagesPath(riderId),
+        query ? { params: { q: query, search: query, per_page: 20 } } : undefined,
       );
       const thread = data.data?.conversation ?? null;
-      const messages = data.data?.messages?.data ?? [];
+      const messages = extractMessagesFromResponse(data);
 
       set((state) => {
         const existing = state.conversations.find(
-          (c) => c.plenti_delivery_id === deliveryId,
+          (c) => c.rider?.id === riderId,
         );
-        const conversations = thread
+        const upserted = thread
           ? upsertConversation(
               state.conversations,
-              upsertThreadConversation(thread, existing),
+              upsertThreadConversation(riderId, thread, existing),
             )
           : state.conversations;
+        const conversations = query
+          ? upserted
+          : upserted.map((c) =>
+              c.rider?.id === riderId ? { ...c, unread_count: 0 } : c,
+            );
 
         return {
           conversations,
-          threadByDeliveryId: thread
-            ? { ...state.threadByDeliveryId, [deliveryId]: thread }
-            : state.threadByDeliveryId,
-          messagesByDeliveryId: {
-            ...state.messagesByDeliveryId,
-            [deliveryId]: messages,
+          threadByRiderId: thread
+            ? { ...state.threadByRiderId, [riderId]: thread }
+            : state.threadByRiderId,
+          messagesByRiderId: {
+            ...state.messagesByRiderId,
+            [riderId]: messages,
           },
         };
       });
       return true;
     } catch (error) {
       console.error("Error fetching rider chat messages =>", error);
-      set({ messagesError: "Failed to load messages" });
+      set({
+        messagesError: getApiErrorMessage(error) ?? "Failed to load messages",
+      });
       return false;
     } finally {
       set({ loadingMessages: false });
@@ -224,55 +312,11 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
   },
 
   openRiderChat: async (riderId) => {
-    set({ loadingConversations: true, conversationsError: null });
-    try {
-      const { data } = await api.get<RiderChatOpenResponse>(riderChatOpenPath(riderId));
-      const deliveryId = data.data?.plenti_delivery_id ?? null;
-      const conversation = data.data?.conversation;
-
-      if (deliveryId == null) {
-        set({ conversationsError: "No active chat found for this rider" });
-        return false;
-      }
-
-      set((state) => {
-        const existing = state.conversations.find(
-          (c) => c.plenti_delivery_id === deliveryId,
-        );
-        const conversations =
-          conversation && "rider" in conversation
-            ? upsertConversation(
-                state.conversations,
-                conversation as RiderChatConversation,
-              )
-            : conversation
-              ? upsertConversation(
-                  state.conversations,
-                  upsertThreadConversation(
-                    conversation as RiderChatThreadConversation,
-                    existing,
-                  ),
-                )
-              : state.conversations;
-
-        return {
-          conversations,
-          activeDeliveryId: deliveryId,
-        };
-      });
-
-      await get().fetchMessages(deliveryId);
-      return true;
-    } catch (error) {
-      console.error("Error opening rider chat =>", error);
-      set({ conversationsError: "Failed to open rider chat" });
-      return false;
-    } finally {
-      set({ loadingConversations: false });
-    }
+    set({ activeRiderId: riderId, messagesError: null });
+    return get().fetchMessages(riderId);
   },
 
-  sendMessage: async (deliveryId, message, file, durationSeconds) => {
+  sendMessage: async (riderId, message, file, durationSeconds) => {
     const trimmed = message?.trim() ?? "";
     if (!file && !trimmed) return false;
 
@@ -295,7 +339,7 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
         }
 
         const response = await fetch(
-          `/api/proxy${riderChatMessagesPath(deliveryId)}`,
+          `/api/proxy${riderChatMessagesPath(riderId)}`,
           { method: "POST", body: form },
         );
         data = (await response.json().catch(() => undefined)) as
@@ -306,38 +350,42 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
         }
       } else {
         const posted = await api.post<RiderChatMessagesResponse>(
-          riderChatMessagesPath(deliveryId),
-          { message: trimmed },
+          riderChatMessagesPath(riderId),
+          { message_type: "text", message: trimmed },
         );
         data = posted.data;
       }
 
       if (file) {
-        await get().fetchMessages(deliveryId);
+        await get().fetchMessages(riderId);
         return true;
       }
 
-      const created = data?.data?.messages?.data?.[0] ?? data?.data;
+      const createdList = extractMessagesFromResponse(data);
+      const created = createdList[0] ?? data?.data;
+      const defaults: RiderChatMessage = {
+        id: Date.now(),
+        sender_type: "admin",
+        sender_id: useAccountStore.getState().account?.id ?? null,
+        sender_name: useAccountStore.getState().account?.name ?? "Admin",
+        sent_by_admin: true,
+        is_outgoing: true,
+        message_type: "text",
+        message: trimmed,
+        image_url: null,
+        is_read: false,
+        read_at: null,
+        sent_at: new Date().toISOString(),
+      };
       const optimistic: RiderChatMessage =
         created && typeof created === "object" && "message" in created
-          ? (created as RiderChatMessage)
-          : {
-              id: Date.now(),
-              sender_type: "admin",
-              sender_id: useAccountStore.getState().account?.id ?? 0,
-              sender_name: useAccountStore.getState().account?.name ?? "Admin",
-              message_type: "text",
-              message: trimmed,
-              image_url: null,
-              is_read: false,
-              read_at: null,
-              sent_at: new Date().toISOString(),
-            };
+          ? { ...defaults, ...(created as Partial<RiderChatMessage>) }
+          : defaults;
 
       set((state) => {
-        const existing = state.messagesByDeliveryId[deliveryId] ?? [];
+        const existing = state.messagesByRiderId[riderId] ?? [];
         const conversations = state.conversations.map((conversation) =>
-          conversation.plenti_delivery_id === deliveryId
+          conversation.rider?.id === riderId
             ? {
                 ...conversation,
                 last_message_preview: trimmed,
@@ -349,9 +397,9 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
 
         return {
           conversations,
-          messagesByDeliveryId: {
-            ...state.messagesByDeliveryId,
-            [deliveryId]: [...existing, optimistic],
+          messagesByRiderId: {
+            ...state.messagesByRiderId,
+            [riderId]: [...existing, optimistic],
           },
         };
       });
@@ -365,12 +413,12 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
     }
   },
 
-  markConversationRead: async (deliveryId) => {
+  markConversationRead: async (riderId) => {
     try {
-      await api.post(riderChatMarkReadPath(deliveryId));
+      await api.post(riderChatMarkReadPath(riderId));
       set((state) => ({
         conversations: state.conversations.map((conversation) =>
-          conversation.plenti_delivery_id === deliveryId
+          conversation.rider?.id === riderId
             ? { ...conversation, unread_count: 0 }
             : conversation,
         ),
@@ -382,37 +430,167 @@ export const useRiderChatStore = create<RiderChatState>((set, get) => ({
     }
   },
 
-  startCall: async (deliveryId) => {
+  startCall: async (riderId) => {
+    set({ callActionLoading: true });
     try {
-      const { data } = await api.post<{ status?: unknown; message?: string }>(
-        riderChatStartCallPath(deliveryId),
+      const { data } = await api.post<Record<string, unknown>>(
+        riderChatStartCallPath(riderId),
       );
-      return { ok: true, message: data?.message ?? "Call started" };
+      const call = extractCallFromPayload(data, riderId, false);
+      if (call) {
+        set((state) => ({
+          activeCallByRiderId: { ...state.activeCallByRiderId, [riderId]: call },
+        }));
+      }
+      return {
+        ok: true,
+        call,
+        message:
+          typeof data?.message === "string" ? data.message : "Call started",
+      };
     } catch (error) {
-      const message =
-        error && typeof error === "object" && "response" in error
-          ? String(
-              (error as { response?: { data?: { message?: string } } }).response?.data
-                ?.message ?? "Could not start call",
-            )
-          : "Could not start call";
-      return { ok: false, message };
+      const responseData = axios.isAxiosError(error)
+        ? error.response?.data
+        : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
+      const existingCall = extractCallFromPayload(responseData, riderId, true);
+      if (status === 422 && existingCall) {
+        set((state) => ({
+          activeCallByRiderId: {
+            ...state.activeCallByRiderId,
+            [riderId]: existingCall,
+          },
+        }));
+        return {
+          ok: false,
+          alreadyInProgress: true,
+          call: existingCall,
+          message:
+            getApiErrorMessage(error) ??
+            "A voice call is already in progress for this conversation.",
+        };
+      }
+      return {
+        ok: false,
+        message: getApiErrorMessage(error) ?? "Could not start call",
+      };
+    } finally {
+      set({ callActionLoading: false });
     }
   },
 
-  setActiveDeliveryId: (deliveryId) => set({ activeDeliveryId: deliveryId }),
+  acceptCall: async (riderId, callId) => {
+    set({ callActionLoading: true });
+    try {
+      const { data } = await api.post<Record<string, unknown>>(
+        riderChatAcceptCallPath(riderId, callId),
+      );
+      const updated = extractCallFromPayload(data, riderId, false) ?? {
+        id: callId,
+        rider_id: riderId,
+        status: "connected",
+      };
+      set((state) => ({
+        activeCallByRiderId: {
+          ...state.activeCallByRiderId,
+          [riderId]: updated,
+        },
+      }));
+      return {
+        ok: true,
+        call: updated,
+        message:
+          typeof data?.message === "string" ? data.message : "Call accepted",
+      };
+    } catch (error) {
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
+      if (status === 404) {
+        set((state) => ({
+          activeCallByRiderId: { ...state.activeCallByRiderId, [riderId]: null },
+        }));
+      }
+      return {
+        ok: false,
+        message: getApiErrorMessage(error) ?? "Could not accept call",
+      };
+    } finally {
+      set({ callActionLoading: false });
+    }
+  },
+
+  endCall: async (riderId, callId) => {
+    set({ callActionLoading: true });
+    try {
+      const { data } = await api.post<Record<string, unknown>>(
+        riderChatEndCallPath(riderId, callId),
+      );
+      set((state) => ({
+        activeCallByRiderId: { ...state.activeCallByRiderId, [riderId]: null },
+      }));
+      return {
+        ok: true,
+        message:
+          typeof data?.message === "string" ? data.message : "Call ended",
+      };
+    } catch (error) {
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
+      if (status === 404) {
+        set((state) => ({
+          activeCallByRiderId: { ...state.activeCallByRiderId, [riderId]: null },
+        }));
+        return {
+          ok: true,
+          message: "Call already ended",
+        };
+      }
+      return {
+        ok: false,
+        message: getApiErrorMessage(error) ?? "Could not end call",
+      };
+    } finally {
+      set({ callActionLoading: false });
+    }
+  },
+
+  sendCallSignal: async (riderId, callId, payload) => {
+    try {
+      await api.post(riderChatCallSignalPath(riderId, callId), {
+        type: payload.type,
+        data: payload.data,
+      });
+      return true;
+    } catch (error) {
+      console.error("Error sending rider call signal =>", error);
+      return false;
+    }
+  },
+
+  clearActiveCall: (riderId) =>
+    set((state) => ({
+      activeCallByRiderId: { ...state.activeCallByRiderId, [riderId]: null },
+    })),
+
+  setActiveRiderId: (riderId) => set({ activeRiderId: riderId }),
 
   clearChat: () =>
     set({
       conversations: [],
       staff: [],
-      threadByDeliveryId: {},
-      messagesByDeliveryId: {},
-      activeDeliveryId: null,
+      threadByRiderId: {},
+      messagesByRiderId: {},
+      activeCallByRiderId: {},
+      activeRiderId: null,
       loadingConversations: false,
       loadingStaff: false,
       loadingMessages: false,
       sendingMessage: false,
+      callActionLoading: false,
       conversationsError: null,
       staffError: null,
       messagesError: null,

@@ -23,6 +23,8 @@ import type {
   FinanceTransactionPagination,
   PaymentDistribution,
   Refund,
+  RefundDestinationCode,
+  RefundDestinationOption,
   RefundDetail,
   RefundFilter,
   RefundMetrics,
@@ -205,13 +207,56 @@ function mapOrderItems(raw: unknown): RefundOrderDetail["items"] {
   }));
 }
 
+function normalizeDestinationCode(value: unknown): RefundDestinationCode | null {
+  const raw = str(value).trim().toLowerCase();
+  if (raw === "original_card" || raw === "wallet" || raw === "manual") {
+    return raw;
+  }
+  return null;
+}
+
+function mapRefundDestinations(raw: unknown): RefundDestinationOption[] {
+  if (!Array.isArray(raw)) return [];
+  const options: RefundDestinationOption[] = [];
+  const seen = new Set<RefundDestinationCode>();
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const code = normalizeDestinationCode(item);
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        options.push({ code });
+      }
+      continue;
+    }
+    if (!isRecord(item)) continue;
+    const code = normalizeDestinationCode(
+      item.code ?? item.key ?? item.value ?? item.destination ?? item.type ?? item.id,
+    );
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    const maxRaw = item.max_amount ?? item.maxAmount;
+    const maxAmount =
+      maxRaw != null && Number.isFinite(Number(maxRaw))
+        ? Number(maxRaw)
+        : undefined;
+    options.push({
+      code,
+      label: str(item.label ?? item.title ?? item.name) || undefined,
+      description: str(item.description ?? item.subtitle ?? item.hint) || undefined,
+      max_amount: maxAmount,
+    });
+  }
+  return options;
+}
+
 function mapRefundOrder(raw: unknown): RefundOrderDetail | null {
-  const order = isRecord(raw)
-    ? isRecord(raw.order)
-      ? raw.order
-      : Array.isArray(raw.orders) && isRecord(raw.orders[0])
-        ? raw.orders[0]
-        : raw
+  const root = isRecord(raw) ? raw : null;
+  const order = root
+    ? isRecord(root.order)
+      ? root.order
+      : Array.isArray(root.orders) && isRecord(root.orders[0])
+        ? root.orders[0]
+        : root
     : null;
   if (!order || (order.id == null && order.order_id == null)) return null;
   const customer = isRecord(order.customer) ? order.customer : null;
@@ -221,12 +266,41 @@ function mapRefundOrder(raw: unknown): RefundOrderDetail | null {
     String(order.id ?? ""),
   );
   const ticket = str(order.ticket ?? order.ticket_number ?? order.ticket_id);
+  const refundableAmount = num(
+    order.refundable_amount ?? order.paid_amount ?? order.total ?? order.amount,
+  );
+  const maxAmountRaw =
+    order.max_amount ?? root?.max_amount ?? order.refundable_amount ?? refundableAmount;
+  const maxAmount = Number.isFinite(Number(maxAmountRaw))
+    ? Number(maxAmountRaw)
+    : refundableAmount;
+  const destinations = mapRefundDestinations(
+    order.refund_destinations ?? root?.refund_destinations,
+  );
+  const mappedItems = mapOrderItems(order.items) ?? [];
+  const deliveryFeeRaw = order.delivery_fee ?? root?.delivery_fee;
+  const deliveryFeeAmount =
+    deliveryFeeRaw != null && Number.isFinite(Number(deliveryFeeRaw))
+      ? Number(deliveryFeeRaw)
+      : 0;
+  const hasDeliveryFeeItem = mappedItems.some(
+    (item) =>
+      item.kind === "delivery_fee" ||
+      item.name.toLowerCase().includes("delivery fee"),
+  );
+  if (deliveryFeeAmount > 0 && !hasDeliveryFeeItem) {
+    mappedItems.push({
+      id: -1,
+      name: "Delivery fee",
+      amount: deliveryFeeAmount,
+      kind: "delivery_fee",
+    });
+  }
   return {
     order_id: orderId,
     order_key: orderKey,
-    refundable_amount: num(
-      order.refundable_amount ?? order.paid_amount ?? order.total ?? order.amount,
-    ),
+    refundable_amount: refundableAmount,
+    max_amount: maxAmount,
     customer_name: str(customer?.name ?? order.customer_name) || undefined,
     status: str(order.order_status ?? order.status) || undefined,
     payment_method: str(order.payment_method) || undefined,
@@ -235,7 +309,8 @@ function mapRefundOrder(raw: unknown): RefundOrderDetail | null {
     paid_at: str(order.paid_at) || undefined,
     ticket: ticket || `TCK-${String(orderId).padStart(4, "0")}`,
     existing_refunds: Array.isArray(order.existing_refunds) ? order.existing_refunds : [],
-    items: mapOrderItems(order.items),
+    items: mappedItems,
+    refund_destinations: destinations,
   };
 }
 
@@ -272,12 +347,23 @@ function str(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
-function refundStatusParam(filter?: RefundFilter): string | undefined {
-  if (!filter || filter === "all") return undefined;
-  if (filter === "waiting" || filter === "awaiting-approval") return "pending_approval";
-  if (filter === "awaiting-processing") return "approved";
-  if (filter === "approved") return "approved";
-  if (filter === "paid") return "processed";
+function refundStatusParam(filter?: RefundFilter): string {
+  if (!filter || filter === "all") return "all";
+  if (
+    filter === "waiting" ||
+    filter === "awaiting-approval" ||
+    filter === "waiting_for_approval"
+  ) {
+    return "waiting_for_approval";
+  }
+  if (
+    filter === "approved" ||
+    filter === "awaiting-processing" ||
+    filter === "awaiting_processing"
+  ) {
+    return "awaiting_processing";
+  }
+  if (filter === "paid") return "paid";
   if (filter === "rejected") return "rejected";
   return filter;
 }
@@ -344,7 +430,7 @@ function mapRefundDetail(raw: unknown): RefundDetail | null {
       orderDetails?.refund_amount ?? refund.amount ?? orderDetails?.amount,
     ),
     order_amount: toNumber(orderDetails?.amount ?? order?.total ?? refund.amount),
-    status: asString(refund.status) ?? "",
+    status: asString(raw.status) ?? asString(refund.status) ?? "",
     reason: asString(refund.reason),
     description: asString(refund.description),
     payment_method:
@@ -638,8 +724,6 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const { data } = await api.get<Record<string, unknown>>(FINANCE_API.refundsOrders, {
         params: {
           search: term,
-          q: term,
-          order_key: term,
         },
       });
       const hits = asList(unwrapPayload(data))

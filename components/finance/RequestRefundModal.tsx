@@ -22,8 +22,13 @@ import {
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useFinanceStore } from "@/store/useFinanceStore";
-import type { RefundOrderDetail, RefundOrderHit } from "@/types/FinanceTypes";
-import { ImageIcon, Search, X } from "lucide-react";
+import type {
+  RefundDestinationCode,
+  RefundDestinationOption,
+  RefundOrderDetail,
+  RefundOrderHit,
+} from "@/types/FinanceTypes";
+import { Loader2, Search, X } from "lucide-react";
 import {
   formatAmountInput,
   parseAmountInput,
@@ -43,36 +48,53 @@ function statusLabel(status?: string, paidAt?: string): string {
     !Number.isNaN(paid.getTime()) &&
     paid.toDateString() === new Date().toDateString();
   if (raw.includes("deliver")) return isToday ? "Delivered today" : "Delivered";
-  if (!raw) return "Delivered today";
+  if (!raw) return "-";
   return raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function paymentLine(detail: RefundOrderDetail): string {
   const method = (detail.payment_method || "").toLowerCase();
-  const last4 = detail.card_last4 || "7710";
+  const last4 = detail.card_last4;
   if (method.includes("wallet")) return "Plenti wallet";
   if (method.includes("visa") || method.includes("card") || method.includes("paystack")) {
-    return `Visa ••${last4}`;
+    return last4 ? `Card ••${last4}` : "Card";
   }
   if (method) return method.replace(/_/g, " ");
-  return `Visa ••${last4}`;
+  return "-";
 }
 
-function toDetail(order: RefundOrderHit): RefundOrderDetail {
+function destinationCopy(
+  option: RefundDestinationOption,
+  detail: RefundOrderDetail,
+): { title: string; subtitle: string } {
+  if (option.code === "original_card") {
+    return {
+      title: option.label || "Original card",
+      subtitle:
+        option.description ||
+        (detail.card_last4
+          ? `Card ••${detail.card_last4} · 3 to 5 working days`
+          : "3 to 5 working days"),
+    };
+  }
+  if (option.code === "wallet") {
+    return {
+      title: option.label || "Plenti wallet",
+      subtitle: option.description || "Instant, can be spent right away",
+    };
+  }
   return {
-    order_id: order.id,
-    order_key: order.order_key,
-    refundable_amount: order.total,
-    customer_name: order.customer_name,
-    status: order.status,
-    payment_method: order.payment_method,
-    payment_reference: order.payment_reference,
-    card_last4: order.card_last4,
-    paid_at: order.paid_at,
-    ticket: order.ticket || `TCK-${String(order.id).padStart(4, "0")}`,
-    existing_refunds: [],
-    items: order.items,
+    title: option.label || "Manual refund",
+    subtitle: option.description || "Processed manually by finance",
   };
+}
+
+function isDeliveryFeeItem(item: { id: number; kind?: string; name: string }): boolean {
+  return (
+    item.kind === "delivery_fee" ||
+    item.id < 0 ||
+    item.name.toLowerCase().includes("delivery fee")
+  );
 }
 
 export function RequestRefundModal({ open, onClose }: Props) {
@@ -86,40 +108,79 @@ export function RequestRefundModal({ open, onClose }: Props) {
   } = useFinanceStore();
   const [query, setQuery] = React.useState("");
   const [reason, setReason] = React.useState(REFUND_REASONS[0]);
-  const [method, setMethod] = React.useState<"original_card" | "wallet">("original_card");
+  const [method, setMethod] = React.useState<RefundDestinationCode | "">("");
   const [amount, setAmount] = React.useState("");
   const [selectedItems, setSelectedItems] = React.useState<number[]>([]);
+  const [searchingOrders, setSearchingOrders] = React.useState(false);
+  const [loadingOrder, setLoadingOrder] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setQuery("");
     setReason(REFUND_REASONS[0]);
-    setMethod("original_card");
+    setMethod("");
     setAmount("");
     setSelectedItems([]);
+    setSearchingOrders(false);
+    setLoadingOrder(false);
     useFinanceStore.setState({ refundOrderDetail: null, refundOrders: [] });
   }, [open]);
 
+  const destinations = React.useMemo<RefundDestinationOption[]>(
+    () => refundOrderDetail?.refund_destinations ?? [],
+    [refundOrderDetail],
+  );
+
+  const walletOption = React.useMemo(
+    () => destinations.find((opt) => opt.code === "wallet") ?? null,
+    [destinations],
+  );
+
+  const walletMaxAmount = React.useMemo(() => {
+    if (!refundOrderDetail) return 0;
+    return (
+      walletOption?.max_amount ??
+      refundOrderDetail.max_amount ??
+      refundOrderDetail.refundable_amount ??
+      0
+    );
+  }, [walletOption, refundOrderDetail]);
+
+  const isWalletSelected = method === "wallet";
+
   const applyDetail = React.useCallback((detail: RefundOrderDetail) => {
-    const productItems = (detail.items ?? []).filter((item) => item.kind !== "delivery_fee");
-    const first = productItems[0] ?? detail.items?.[0];
+    const allItems = detail.items ?? [];
+    const productItems = allItems.filter((item) => !isDeliveryFeeItem(item));
+    const first = productItems[0] ?? allItems[0];
     setSelectedItems(first ? [first.id] : []);
-    setAmount(formatAmountInput(String(first?.amount ?? detail.refundable_amount ?? 0)));
-    setMethod("original_card");
+
+    const availableDestinations = detail.refund_destinations ?? [];
+    const initialMethod = availableDestinations[0]?.code ?? "";
+    setMethod(initialMethod);
+
+    if (initialMethod === "wallet") {
+      const walletDest = availableDestinations.find((d) => d.code === "wallet");
+      const maxAmt =
+        walletDest?.max_amount ??
+        detail.max_amount ??
+        detail.refundable_amount ??
+        0;
+      setAmount(formatAmountInput(String(maxAmt)));
+    } else {
+      setAmount(
+        formatAmountInput(String(first?.amount ?? detail.refundable_amount ?? 0)),
+      );
+    }
   }, []);
 
-  const applyOrder = React.useCallback(
+  const handlePickOrder = React.useCallback(
     async (order: RefundOrderHit) => {
       setQuery(order.order_key);
-      if (order.items?.length) {
-        const detail = toDetail(order);
-        useFinanceStore.setState({ refundOrderDetail: detail, refundOrders: [] });
-        applyDetail(detail);
-        return;
-      }
+      useFinanceStore.setState({ refundOrders: [] });
+      setLoadingOrder(true);
       const detail = await fetchRefundOrder(order.order_key);
+      setLoadingOrder(false);
       if (detail) {
-        useFinanceStore.setState({ refundOrders: [] });
         applyDetail(detail);
       }
     },
@@ -129,7 +190,10 @@ export function RequestRefundModal({ open, onClose }: Props) {
   React.useEffect(() => {
     if (!open) return;
     const term = query.trim();
-    if (term.length < 2) return;
+    if (term.length < 2) {
+      useFinanceStore.setState({ refundOrders: [] });
+      return;
+    }
     if (
       refundOrderDetail &&
       term.toLowerCase() === refundOrderDetail.order_key.toLowerCase()
@@ -137,85 +201,100 @@ export function RequestRefundModal({ open, onClose }: Props) {
       return;
     }
 
+    let cancelled = false;
+    setSearchingOrders(true);
     const t = window.setTimeout(async () => {
-      const hits = await searchRefundOrders(term);
-      const exact = hits.find(
-        (hit) => hit.order_key.toLowerCase() === term.toLowerCase(),
-      );
-      const auto = exact ?? (hits.length === 1 ? hits[0] : null);
-      if (auto) {
-        await applyOrder(auto);
-        return;
-      }
-      if (/^ord[-_]?/i.test(term) || /^\d{4,}$/.test(term)) {
-        const detail = await fetchRefundOrder(term);
-        if (detail) {
-          setQuery(detail.order_key);
-          applyDetail(detail);
-        }
-      }
-    }, 400);
-    return () => window.clearTimeout(t);
-  }, [
-    applyDetail,
-    applyOrder,
-    fetchRefundOrder,
-    open,
-    query,
-    refundOrderDetail,
-    searchRefundOrders,
-  ]);
+      await searchRefundOrders(term);
+      if (!cancelled) setSearchingOrders(false);
+    }, 350);
 
-  const items = refundOrderDetail?.items?.length
-    ? refundOrderDetail.items
-    : refundOrderDetail
-      ? [
-          { id: 1, name: "Thermocool 150L Chest Freezer", amount: refundOrderDetail.refundable_amount },
-          { id: 2, name: "Binatone 1.5L Blender", amount: 42500 },
-          { id: -1, name: "Delivery fee", amount: 0, kind: "delivery_fee" },
-        ]
-      : [];
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [open, query, refundOrderDetail, searchRefundOrders]);
 
-  const selectedSum = items
-    .filter((item) => selectedItems.includes(item.id))
-    .reduce((acc, item) => acc + item.amount, 0);
+  const items = refundOrderDetail?.items ?? [];
+
+  const deliveryFeeSelected = items.some(
+    (item) => isDeliveryFeeItem(item) && selectedItems.includes(item.id),
+  );
+
+  const selectedProductItemIds = items
+    .filter((item) => !isDeliveryFeeItem(item) && selectedItems.includes(item.id))
+    .map((item) => item.id)
+    .filter((id) => id > 0);
 
   const toggleItem = (id: number) => {
     setSelectedItems((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      const sum = items
-        .filter((item) => next.includes(item.id))
-        .reduce((acc, item) => acc + item.amount, 0);
-      setAmount(formatAmountInput(String(sum)));
+      const next = prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : [...prev, id];
+      if (!isWalletSelected) {
+        const sum = items
+          .filter((item) => next.includes(item.id))
+          .reduce((acc, item) => acc + item.amount, 0);
+        setAmount(formatAmountInput(String(sum)));
+      }
       return next;
     });
   };
 
-  const handlePickOrder = (order: RefundOrderHit) => {
-    void applyOrder(order);
+  const handleSelectMethod = (nextMethod: RefundDestinationCode) => {
+    setMethod(nextMethod);
+    if (nextMethod === "wallet") {
+      setAmount(formatAmountInput(String(walletMaxAmount)));
+    } else if (refundOrderDetail) {
+      const sum = items
+        .filter((item) => selectedItems.includes(item.id))
+        .reduce((acc, item) => acc + item.amount, 0);
+      setAmount(
+        formatAmountInput(
+          String(sum > 0 ? sum : refundOrderDetail.refundable_amount ?? 0),
+        ),
+      );
+    }
   };
 
   const handleSubmit = async () => {
-    if (!refundOrderDetail) return;
-    const value = parseAmountInput(amount);
+    if (!refundOrderDetail || !method) return;
+    const value = isWalletSelected ? walletMaxAmount : parseAmountInput(amount);
     if (!Number.isFinite(value) || value <= 0) return;
-    const orderItemIds = selectedItems.filter((id) => id > 0);
-    if (orderItemIds.length === 0) return;
-    const destination = method === "wallet" ? "wallet" : "original_card";
+    if (
+      items.length > 0 &&
+      selectedProductItemIds.length === 0 &&
+      !deliveryFeeSelected
+    ) {
+      return;
+    }
+
     const ok = await createRefund({
       order_id: refundOrderDetail.order_id,
       amount: value,
       reason,
-      refund_method: destination === "wallet" ? "wallet" : "card",
-      refund_destination: destination,
-      order_item_ids: orderItemIds,
+      refund_destination: method,
+      ...(selectedProductItemIds.length > 0
+        ? { order_item_ids: selectedProductItemIds }
+        : {}),
+      ...(deliveryFeeSelected ? { include_delivery_fee: true } : {}),
     });
     if (ok) onClose();
   };
 
-  const ticket = refundOrderDetail?.ticket || "TCK-1042";
-  const amountValue = parseAmountInput(amount);
+  const ticket = refundOrderDetail?.ticket || "-";
+  const amountValue = isWalletSelected
+    ? walletMaxAmount
+    : parseAmountInput(amount);
   const showSuperAdminNote = amountValue > 250000;
+  const canSubmit =
+    Boolean(refundOrderDetail) &&
+    !creatingRefund &&
+    !loadingOrder &&
+    Boolean(method) &&
+    amountValue > 0 &&
+    (items.length === 0 ||
+      selectedProductItemIds.length > 0 ||
+      deliveryFeeSelected);
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -255,12 +334,18 @@ export function RequestRefundModal({ open, onClose }: Props) {
                     useFinanceStore.setState({ refundOrderDetail: null });
                     setSelectedItems([]);
                     setAmount("");
+                    setMethod("");
                   }
                 }}
               />
             </div>
-            {refundOrders.length > 0 && !refundOrderDetail ? (
-              <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-[#EAECF0] bg-white">
+            {searchingOrders && !refundOrderDetail && query.trim().length >= 2 ? (
+              <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#EAECF0] bg-white px-3 py-2.5 text-[12px] text-[#667085]">
+                <Loader2 className="size-3.5 animate-spin text-primary" />
+                Searching orders...
+              </div>
+            ) : refundOrders.length > 0 && !refundOrderDetail ? (
+              <div className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-[#EAECF0] bg-white">
                 {refundOrders.map((order) => (
                   <button
                     key={order.id}
@@ -278,13 +363,18 @@ export function RequestRefundModal({ open, onClose }: Props) {
             ) : null}
           </div>
 
-          {refundOrderDetail ? (
+          {loadingOrder ? (
+            <div className="flex items-center gap-2 py-4 text-[13px] text-[#667085]">
+              <Loader2 className="size-4 animate-spin text-primary" />
+              Loading order details...
+            </div>
+          ) : refundOrderDetail ? (
             <>
               <div className="grid grid-cols-2 gap-4 text-[13px] sm:grid-cols-4">
                 <div>
                   <p className="text-[12px] text-[#98A2B3]">Customer</p>
                   <p className="font-medium text-[#101828]">
-                    {refundOrderDetail.customer_name || "Kemi Lawal"}
+                    {refundOrderDetail.customer_name || "-"}
                   </p>
                 </div>
                 <div>
@@ -305,37 +395,37 @@ export function RequestRefundModal({ open, onClose }: Props) {
                 </div>
                 <div>
                   <p className="text-[12px] text-[#98A2B3]">Ticket</p>
-                  <button type="button" className="font-medium text-primary">
-                    {ticket}
-                  </button>
+                  <p className="font-medium text-primary">{ticket}</p>
                 </div>
               </div>
 
-              <div>
-                <p className="text-[13px] font-medium text-[#101828]">
-                  What&apos;s being refunded
-                </p>
-                <div className="mt-2 divide-y divide-[#EAECF0] overflow-hidden rounded-xl border border-[#EAECF0]">
-                  {items.map((item) => (
-                    <label
-                      key={`${item.id}-${item.name}`}
-                      className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-[13px]"
-                    >
-                      <span className="flex items-center gap-2.5 text-[#101828]">
-                        <Checkbox
-                          checked={selectedItems.includes(item.id)}
-                          onCheckedChange={() => toggleItem(item.id)}
-                          aria-label={item.name}
-                        />
-                        {item.name}
-                      </span>
-                      <span className="font-medium text-[#101828]">
-                        {formatCurrency(item.amount)}
-                      </span>
-                    </label>
-                  ))}
+              {items.length > 0 ? (
+                <div>
+                  <p className="text-[13px] font-medium text-[#101828]">
+                    What&apos;s being refunded
+                  </p>
+                  <div className="mt-2 divide-y divide-[#EAECF0] overflow-hidden rounded-xl border border-[#EAECF0]">
+                    {items.map((item) => (
+                      <label
+                        key={`${item.id}-${item.name}`}
+                        className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-[13px]"
+                      >
+                        <span className="flex items-center gap-2.5 text-[#101828]">
+                          <Checkbox
+                            checked={selectedItems.includes(item.id)}
+                            onCheckedChange={() => toggleItem(item.id)}
+                            aria-label={item.name}
+                          />
+                          {item.name}
+                        </span>
+                        <span className="font-medium text-[#101828]">
+                          {formatCurrency(item.amount)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -347,15 +437,29 @@ export function RequestRefundModal({ open, onClose }: Props) {
                       ₦
                     </span>
                     <Input
-                      className="h-11 rounded-lg border-[#D0D5DD] pl-8 text-[13px] shadow-none"
-                      value={amount}
-                      onChange={(e) => setAmount(formatAmountInput(e.target.value))}
+                      className={cn(
+                        "h-11 rounded-lg border-[#D0D5DD] pl-8 text-[13px] shadow-none",
+                        isWalletSelected && "bg-[#F9FAFB] text-[#667085]",
+                      )}
+                      value={
+                        isWalletSelected
+                          ? formatAmountInput(String(walletMaxAmount))
+                          : amount
+                      }
+                      readOnly={isWalletSelected}
+                      disabled={isWalletSelected}
+                      onChange={(e) => {
+                        if (isWalletSelected) return;
+                        setAmount(formatAmountInput(e.target.value));
+                      }}
                     />
                   </div>
                   <p className="mt-1 text-[12px] text-[#98A2B3]">
-                    {selectedItems.length > 1
-                      ? "Full price of the selected items"
-                      : "Full price of the selected item"}
+                    {isWalletSelected
+                      ? `Locked to max amount (${formatCurrency(walletMaxAmount)}) for wallet refunds`
+                      : selectedItems.length > 1
+                        ? "Full price of the selected items"
+                        : "Full price of the selected item"}
                   </p>
                 </div>
                 <div>
@@ -379,72 +483,55 @@ export function RequestRefundModal({ open, onClose }: Props) {
 
               <div>
                 <p className="text-[13px] font-medium text-[#101828]">Send money to</p>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setMethod("original_card")}
+                {destinations.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-[#667085]">
+                    No refund destinations available for this order.
+                  </p>
+                ) : (
+                  <div
                     className={cn(
-                      "flex items-start gap-3 rounded-xl border px-4 py-3 text-left",
-                      method === "original_card"
-                        ? "border-primary bg-primary/5"
-                        : "border-[#EAECF0] bg-white",
+                      "mt-2 grid grid-cols-1 gap-2",
+                      destinations.length > 1 && "sm:grid-cols-2",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        method === "original_card" ? "border-primary" : "border-[#D0D5DD]",
-                      )}
-                    >
-                      {method === "original_card" ? (
-                        <span className="size-2 rounded-full bg-primary" />
-                      ) : null}
-                    </span>
-                    <span>
-                      <p className="text-[13px] font-medium text-[#101828]">Original card</p>
-                      <p className="text-[12px] text-[#667085]">
-                        Visa ••{refundOrderDetail.card_last4 || "7710"} · 3 to 5 working days
-                      </p>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMethod("wallet")}
-                    className={cn(
-                      "flex items-start gap-3 rounded-xl border px-4 py-3 text-left",
-                      method === "wallet"
-                        ? "border-primary bg-primary/5"
-                        : "border-[#EAECF0] bg-white",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        method === "wallet" ? "border-primary" : "border-[#D0D5DD]",
-                      )}
-                    >
-                      {method === "wallet" ? (
-                        <span className="size-2 rounded-full bg-primary" />
-                      ) : null}
-                    </span>
-                    <span>
-                      <p className="text-[13px] font-medium text-[#101828]">Plenti wallet</p>
-                      <p className="text-[12px] text-[#667085]">
-                        Instant, can be spent right away
-                      </p>
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 text-[13px] text-[#667085]">
-                <span className="flex size-10 items-center justify-center overflow-hidden rounded-lg border border-[#EAECF0] bg-[#F9FAFB]">
-                  <ImageIcon className="size-4 text-[#98A2B3]" />
-                </span>
-                <span className="flex size-10 items-center justify-center overflow-hidden rounded-lg border border-[#EAECF0] bg-[#F9FAFB]">
-                  <ImageIcon className="size-4 text-[#98A2B3]" />
-                </span>
-                <span>2 photos from {ticket} attached</span>
+                    {destinations.map((option) => {
+                      const selected = method === option.code;
+                      const copy = destinationCopy(option, refundOrderDetail);
+                      return (
+                        <button
+                          key={option.code}
+                          type="button"
+                          onClick={() => handleSelectMethod(option.code)}
+                          className={cn(
+                            "flex items-start gap-3 rounded-xl border px-4 py-3 text-left",
+                            selected
+                              ? "border-primary bg-primary/5"
+                              : "border-[#EAECF0] bg-white",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                              selected ? "border-primary" : "border-[#D0D5DD]",
+                            )}
+                          >
+                            {selected ? (
+                              <span className="size-2 rounded-full bg-primary" />
+                            ) : null}
+                          </span>
+                          <span>
+                            <p className="text-[13px] font-medium text-[#101828]">
+                              {copy.title}
+                            </p>
+                            <p className="text-[12px] text-[#667085]">
+                              {copy.subtitle}
+                            </p>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </>
           ) : null}
@@ -470,11 +557,7 @@ export function RequestRefundModal({ open, onClose }: Props) {
             <Button
               type="button"
               className="btn-primary h-10 rounded-lg px-4 text-[13px]"
-              disabled={
-                !refundOrderDetail ||
-                creatingRefund ||
-                selectedItems.filter((id) => id > 0).length === 0
-              }
+              disabled={!canSubmit}
               onClick={() => void handleSubmit()}
             >
               {creatingRefund ? "Sending…" : "Send for approval"}
