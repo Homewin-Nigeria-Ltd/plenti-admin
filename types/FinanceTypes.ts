@@ -10,6 +10,8 @@ export type RefundStatus =
 
 export type RefundFilter =
   | "all"
+  | "waiting_for_approval"
+  | "awaiting_processing"
   | "awaiting-approval"
   | "awaiting-processing"
   | "rejected"
@@ -186,6 +188,15 @@ export type FinanceOverview = {
   transactionPagination: TransactionPagination | null;
 };
 
+export type RefundDestinationCode = "original_card" | "wallet" | "manual";
+
+export type RefundDestinationOption = {
+  code: RefundDestinationCode;
+  label?: string;
+  description?: string;
+  max_amount?: number;
+};
+
 export type RefundOrderItem = {
   id: number;
   name: string;
@@ -212,6 +223,7 @@ export type RefundOrderDetail = {
   order_id: number;
   order_key: string;
   refundable_amount: number;
+  max_amount?: number;
   customer_name?: string;
   status?: string;
   payment_method?: string;
@@ -221,6 +233,7 @@ export type RefundOrderDetail = {
   ticket?: string;
   existing_refunds: unknown[];
   items?: RefundOrderItem[];
+  refund_destinations?: RefundDestinationOption[];
 };
 
 export type VendorSettlement = {
@@ -380,9 +393,10 @@ export type FinanceState = {
     order_id: number;
     amount: number;
     reason: string;
-    refund_method: string;
-    refund_destination: string;
-    order_item_ids: number[];
+    refund_method?: string;
+    refund_destination: RefundDestinationCode;
+    order_item_ids?: number[];
+    include_delivery_fee?: boolean;
   }) => Promise<boolean>;
   searchRefundOrders: (q: string) => Promise<RefundOrderHit[]>;
   fetchRefundOrder: (orderKey: string) => Promise<RefundOrderDetail | null>;

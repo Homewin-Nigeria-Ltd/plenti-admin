@@ -20,8 +20,8 @@ import { AdjustReturnModal } from "./AdjustReturnModal";
 
 const FILTERS: Array<{ id: RefundFilter; label: string }> = [
   { id: "all", label: "All" },
-  { id: "waiting", label: "Waiting for approval" },
-  { id: "approved", label: "Approved" },
+  { id: "waiting_for_approval", label: "Waiting for approval" },
+  { id: "awaiting_processing", label: "Approved" },
   { id: "paid", label: "Paid" },
   { id: "rejected", label: "Rejected" },
 ];

@@ -51,9 +51,7 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
   if (!refund) return null;
 
   const status = refundStatusMeta(
-    selectedRefundDetail?.is_processed
-      ? "processed"
-      : selectedRefundDetail?.status || refund.status,
+    selectedRefundDetail?.status || refund.status,
   );
   const amount = selectedRefundDetail?.amount ?? refund.amount;
   const orderAmount = selectedRefundDetail?.order_amount ?? amount;

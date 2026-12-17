@@ -74,14 +74,39 @@ export function riderChatOpenPath(riderId: number | string): string {
   return `/api/admin/rider-management/riders/${riderId}/chat/open`;
 }
 
-export function riderChatMessagesPath(deliveryId: number | string): string {
-  return `/api/admin/rider-management/chat/conversations/${deliveryId}/messages`;
+export function riderChatMessagesPath(riderId: number | string): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/messages`;
 }
 
-export function riderChatMarkReadPath(deliveryId: number | string): string {
-  return `/api/admin/rider-management/chat/conversations/${deliveryId}/mark-read`;
+export function riderChatSearchPath(riderId: number | string): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/search`;
 }
 
-export function riderChatStartCallPath(deliveryId: number | string): string {
-  return `/api/admin/rider-management/chat/conversations/${deliveryId}/calls`;
+export function riderChatMarkReadPath(riderId: number | string): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/mark-read`;
+}
+
+export function riderChatStartCallPath(riderId: number | string): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/calls`;
+}
+
+export function riderChatAcceptCallPath(
+  riderId: number | string,
+  callId: number | string,
+): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/calls/${callId}/accept`;
+}
+
+export function riderChatEndCallPath(
+  riderId: number | string,
+  callId: number | string,
+): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/calls/${callId}/end`;
+}
+
+export function riderChatCallSignalPath(
+  riderId: number | string,
+  callId: number | string,
+): string {
+  return `/api/admin/rider-management/chat/riders/${riderId}/calls/${callId}/signal`;
 }

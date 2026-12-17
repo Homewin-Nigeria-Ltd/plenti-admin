@@ -22,6 +22,7 @@ import {
   Loader2,
   Mic,
   Phone,
+  PhoneOff,
   Search,
   Send,
   X,
@@ -52,6 +53,21 @@ function RiderAvatar({
       </AvatarFallback>
     </Avatar>
   );
+}
+
+function formatOrderLabel(raw?: string | null): string {
+  if (!raw || !raw.trim()) return "";
+  return raw
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatNaira(value?: number | string | null): string {
+  if (value == null || value === "") return "-";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return `₦${num.toLocaleString("en-NG")}`;
 }
 
 export default function RiderChat() {
@@ -87,12 +103,14 @@ export default function RiderChat() {
 
   const {
     conversations,
-    threadByDeliveryId,
-    messagesByDeliveryId,
-    activeDeliveryId,
+    threadByRiderId,
+    messagesByRiderId,
+    activeCallByRiderId,
+    activeRiderId,
     loadingConversations,
     loadingMessages,
     sendingMessage,
+    callActionLoading,
     conversationsError,
     messagesError,
     fetchConversations,
@@ -101,7 +119,10 @@ export default function RiderChat() {
     sendMessage,
     markConversationRead,
     startCall,
-    setActiveDeliveryId,
+    acceptCall,
+    endCall,
+    clearActiveCall,
+    setActiveRiderId,
   } = useRiderChatStore();
 
   React.useEffect(() => {
@@ -132,87 +153,79 @@ export default function RiderChat() {
     }
 
     const first = conversations[0];
-    if (!first || activeDeliveryId != null) return;
+    const firstRiderId = first?.rider?.id;
+    if (!firstRiderId || activeRiderId != null) return;
 
     hasAutoSelectedConversation.current = true;
-    setActiveDeliveryId(first.plenti_delivery_id);
+    setActiveRiderId(firstRiderId);
   }, [
-    activeDeliveryId,
+    activeRiderId,
     conversations,
     loadingConversations,
     riderIdParam,
-    setActiveDeliveryId,
+    setActiveRiderId,
   ]);
 
   const lastMessageQueryRef = React.useRef<{
-    deliveryId: number | null;
+    riderId: number | null;
     search: string;
-  }>({ deliveryId: null, search: "" });
+  }>({ riderId: null, search: "" });
 
   React.useEffect(() => {
-    if (activeDeliveryId == null || accountId == null) return;
+    if (activeRiderId == null || accountId == null) return;
     const query = messageSearchOpen ? debouncedMessageSearch.trim() : "";
     const last = lastMessageQueryRef.current;
-    const cached = messagesByDeliveryId[activeDeliveryId];
-    if (
-      cached &&
-      last.deliveryId === activeDeliveryId &&
-      last.search === query
-    ) {
+    const cached = messagesByRiderId[activeRiderId];
+    if (cached && last.riderId === activeRiderId && last.search === query) {
       return;
     }
-    lastMessageQueryRef.current = { deliveryId: activeDeliveryId, search: query };
-    void fetchMessages(activeDeliveryId, query);
+    lastMessageQueryRef.current = { riderId: activeRiderId, search: query };
+    void fetchMessages(activeRiderId, query);
   }, [
-    activeDeliveryId,
+    activeRiderId,
     accountId,
     fetchMessages,
-    messagesByDeliveryId,
+    messagesByRiderId,
     messageSearchOpen,
     debouncedMessageSearch,
   ]);
 
   const activeConversation = React.useMemo(() => {
-    if (activeDeliveryId == null) return null;
-    return (
-      conversations.find((c) => c.plenti_delivery_id === activeDeliveryId) ??
-      null
-    );
-  }, [activeDeliveryId, conversations]);
+    if (activeRiderId == null) return null;
+    return conversations.find((c) => c.rider?.id === activeRiderId) ?? null;
+  }, [activeRiderId, conversations]);
 
   const activeThread = React.useMemo(() => {
-    if (activeDeliveryId == null) return null;
-    return getActiveChatThread(activeDeliveryId, conversations, threadByDeliveryId);
-  }, [activeDeliveryId, conversations, threadByDeliveryId]);
+    if (activeRiderId == null) return null;
+    return getActiveChatThread(activeRiderId, conversations, threadByRiderId);
+  }, [activeRiderId, conversations, threadByRiderId]);
 
   const messages =
-    activeDeliveryId != null ? (messagesByDeliveryId[activeDeliveryId] ?? []) : [];
+    activeRiderId != null ? (messagesByRiderId[activeRiderId] ?? []) : [];
   const messagesScrollRef = React.useRef<HTMLDivElement>(null);
   const lastMessage = messages[messages.length - 1];
 
   React.useEffect(() => {
-    // Scroll only the message list; scrollIntoView would also scroll the page
-    // and push the chat header under the tabs.
     const el = messagesScrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [activeDeliveryId, messages.length, lastMessage?.id, lastMessage?.sent_at]);
+  }, [activeRiderId, messages.length, lastMessage?.id, lastMessage?.sent_at]);
 
   const messageContext = React.useMemo(
     () => ({
       adminUserId: accountId ?? null,
-      riderId: activeThread?.rider?.id ?? activeConversation?.rider?.id ?? null,
+      riderId: activeRiderId ?? activeThread?.rider?.id ?? activeConversation?.rider?.id ?? null,
       customerId: activeThread?.customer?.id ?? activeConversation?.customer?.id ?? null,
     }),
-    [accountId, activeConversation, activeThread],
+    [accountId, activeRiderId, activeConversation, activeThread],
   );
 
-  const handleSelectConversation = (deliveryId: number) => {
+  const handleSelectConversation = (riderId: number) => {
     setMessageSearch("");
     setMessageSearchOpen(false);
-    setActiveDeliveryId(deliveryId);
+    setActiveRiderId(riderId);
     setMobileThreadOpen(true);
-    void markConversationRead(deliveryId);
+    void markConversationRead(riderId);
   };
 
   const handleBackToList = () => {
@@ -262,7 +275,7 @@ export default function RiderChat() {
   };
 
   const startRecording = async () => {
-    if (activeDeliveryId == null || sendingMessage || isRecording) return;
+    if (activeRiderId == null || sendingMessage || isRecording) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -282,7 +295,7 @@ export default function RiderChat() {
           });
           stopMediaTracks();
           mediaRecorderRef.current = null;
-          if (blob.size < 1 || activeDeliveryId == null) return;
+          if (blob.size < 1 || activeRiderId == null) return;
           const extension = blob.type.includes("mp4") ? "m4a" : "webm";
           const file = new File([blob], `voice-note.${extension}`, {
             type: blob.type || "audio/webm",
@@ -291,7 +304,7 @@ export default function RiderChat() {
             1,
             Math.round((Date.now() - recordStartedAtRef.current) / 1000),
           );
-          const ok = await sendMessage(activeDeliveryId, undefined, file, duration);
+          const ok = await sendMessage(activeRiderId, undefined, file, duration);
           if (!ok) toast.error("Failed to send voice message");
         })();
       };
@@ -329,40 +342,123 @@ export default function RiderChat() {
   }, []);
 
   const handleSend = async () => {
-    if (activeDeliveryId == null || !draft.trim() || sendingMessage) return;
+    if (activeRiderId == null || !draft.trim() || sendingMessage) return;
     const text = draft.trim();
     setDraft("");
-    const ok = await sendMessage(activeDeliveryId, text);
+    const ok = await sendMessage(activeRiderId, text);
     if (!ok) {
       setDraft(text);
       toast.error("Failed to send message");
     }
   };
 
-  const headerRider = activeThread?.rider ?? activeConversation?.rider;
+  const headerRider =
+    activeThread?.rider ??
+    activeConversation?.rider ??
+    (activeRiderId != null && singleRider?.id === activeRiderId
+      ? {
+          id: singleRider.id,
+          name: singleRider.name,
+          avatar: singleRider.avatar ?? singleRider.avatar_url ?? null,
+        }
+      : null);
+
   React.useEffect(() => {
-    if (!headerRider?.id) return;
+    const targetId = headerRider?.id ?? activeRiderId;
+    if (!targetId) return;
     if (
-      singleRider?.id === headerRider.id &&
+      singleRider?.id === targetId &&
       (singleRider.phone || singleRider.phone_number)
     ) {
       return;
     }
-    void fetchRiderDetail(headerRider.id);
+    void fetchRiderDetail(targetId);
   }, [
     headerRider?.id,
+    activeRiderId,
     singleRider?.id,
     singleRider?.phone,
     singleRider?.phone_number,
     fetchRiderDetail,
   ]);
 
-  const orderNumber =
-    activeThread?.order_number || activeConversation?.order_number || "Order";
-  const customerName =
-    activeThread?.customer?.name || activeConversation?.customer?.name || "-";
+  const activeCall =
+    activeRiderId != null ? (activeCallByRiderId[activeRiderId] ?? null) : null;
+  const [callSecondsLeft, setCallSecondsLeft] = React.useState<number | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    if (
+      !activeCall ||
+      activeRiderId == null ||
+      activeCall.status.toLowerCase() !== "ringing" ||
+      activeCall.expires_in_seconds == null ||
+      activeCall.expires_in_seconds <= 0 ||
+      !activeCall.started_at
+    ) {
+      setCallSecondsLeft(null);
+      return;
+    }
+
+    const totalMs = activeCall.expires_in_seconds * 1000;
+    const update = () => {
+      const elapsed = Date.now() - (activeCall.started_at ?? Date.now());
+      const remaining = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+      setCallSecondsLeft(remaining);
+      if (remaining <= 0) {
+        clearActiveCall(activeRiderId);
+      }
+    };
+
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeCall, activeRiderId, clearActiveCall]);
+
+  const handleStartCall = async () => {
+    if (activeRiderId == null || callActionLoading) return;
+    const res = await startCall(activeRiderId);
+    if (res.ok) {
+      toast.success(res.message ?? "Calling rider");
+    } else if (res.alreadyInProgress) {
+      toast.info(res.message ?? "A voice call is already in progress");
+    } else {
+      toast.error(res.message ?? "Could not start call");
+    }
+  };
+
+  const handleAcceptCall = async () => {
+    if (activeRiderId == null || !activeCall || callActionLoading) return;
+    const res = await acceptCall(activeRiderId, activeCall.id);
+    if (res.ok) toast.success(res.message ?? "Call connected");
+    else toast.error(res.message ?? "Could not accept call");
+  };
+
+  const handleEndCall = async () => {
+    if (activeRiderId == null || !activeCall || callActionLoading) return;
+    const res = await endCall(activeRiderId, activeCall.id);
+    if (res.ok) toast.success(res.message ?? "Call ended");
+    else toast.error(res.message ?? "Could not end call");
+  };
+
+  const panelConversation = activeThread ?? activeConversation;
+  const orderId = panelConversation?.order_id ?? null;
+  const orderNumber = panelConversation?.order_number?.trim() || "";
+  const orderStatusLabel = formatOrderLabel(panelConversation?.order_status);
+  const deliveryAddress = panelConversation?.delivery_address?.trim() || "-";
+  const itemsCount =
+    panelConversation?.items_count != null
+      ? `${panelConversation.items_count} ${panelConversation.items_count === 1 ? "item" : "items"}`
+      : "-";
+  const orderTotal = formatNaira(panelConversation?.total);
+  const paymentStatusLabel =
+    formatOrderLabel(panelConversation?.payment_status) || "-";
+  const customerName = panelConversation?.customer?.name?.trim() || "-";
   const customerPhone =
-    activeThread?.customer?.phone_number || activeThread?.customer?.phone || "";
+    panelConversation?.customer?.phone?.trim() ||
+    panelConversation?.customer?.phone_number?.trim() ||
+    "";
 
   const dayLabel = (iso: string) => {
     const d = new Date(iso);
@@ -421,13 +517,19 @@ export default function RiderChat() {
               </p>
             ) : (
               conversations.map((conversation) => {
-                const isActive = conversation.plenti_delivery_id === activeDeliveryId;
+                const convRiderId = conversation.rider?.id;
+                const isActive =
+                  convRiderId != null && convRiderId === activeRiderId;
                 const riderName = conversation.rider?.name ?? "Rider";
                 return (
                   <button
-                    key={conversation.conversation_id}
+                    key={`${conversation.conversation_id}-${convRiderId ?? "rider"}`}
                     type="button"
-                    onClick={() => handleSelectConversation(conversation.plenti_delivery_id)}
+                    onClick={() => {
+                      if (convRiderId != null) {
+                        handleSelectConversation(convRiderId);
+                      }
+                    }}
                     className={cn(
                       "flex w-full items-start gap-2.5 border-b border-[#F2F4F7] px-3 py-2.5 text-left transition-colors",
                       isActive ? "bg-[#EEF4FF]" : "hover:bg-[#F9FAFB]",
@@ -495,27 +597,48 @@ export default function RiderChat() {
                       {headerRider.name}
                     </p>
                     <p className="truncate text-[11px] text-[#027A48]">
-                      {["On delivery", orderNumber !== "Order" ? orderNumber : null, headerRider.last_seen_label]
+                      {[
+                        orderStatusLabel || (orderNumber ? "On delivery" : null),
+                        orderNumber || null,
+                        headerRider.last_seen_label,
+                      ]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(" · ") || "Direct chat"}
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Call rider"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E6EB] bg-white px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-                    onClick={async () => {
-                      if (activeDeliveryId == null) return;
-                      const res = await startCall(activeDeliveryId);
-                      if (res.ok) toast.success(res.message ?? "Calling rider");
-                      else toast.error(res.message ?? "Could not start call");
-                    }}
-                  >
-                    <Phone className="size-3.5" />
-                    Call
-                  </button>
+                  {activeCall ? (
+                    <button
+                      type="button"
+                      aria-label="End call"
+                      disabled={callActionLoading}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FECDCA] bg-[#FEF3F2] px-3 text-[13px] font-medium text-[#B42318] hover:bg-[#FEE4E2] disabled:opacity-50"
+                      onClick={() => void handleEndCall()}
+                    >
+                      {callActionLoading ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <PhoneOff className="size-3.5" />
+                      )}
+                      End call
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Call rider"
+                      disabled={callActionLoading}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E6EB] bg-white px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-50"
+                      onClick={() => void handleStartCall()}
+                    >
+                      {callActionLoading ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Phone className="size-3.5" />
+                      )}
+                      Call
+                    </button>
+                  )}
                   {headerRider?.id ? (
                     <button
                       type="button"
@@ -544,6 +667,48 @@ export default function RiderChat() {
                   </button>
                 </div>
               </div>
+
+              {activeCall ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E4E6EB] bg-[#F8FAFC] px-4 py-2">
+                  <div className="flex min-w-0 items-center gap-2 text-[12px]">
+                    <span className="size-2 shrink-0 rounded-full bg-[#12B76A]" />
+                    <span className="truncate font-medium text-[#101828]">
+                      {activeCall.status.toLowerCase() === "ringing"
+                        ? `Calling ${headerRider.name}…`
+                        : `Voice call · ${formatOrderLabel(activeCall.status) || "In progress"}`}
+                    </span>
+                    {callSecondsLeft != null ? (
+                      <span className="shrink-0 text-[#667085]">
+                        ({callSecondsLeft}s)
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {activeCall.status.toLowerCase() === "incoming" ||
+                    (activeCall.rejoined &&
+                      activeCall.status.toLowerCase() === "ringing") ? (
+                      <button
+                        type="button"
+                        disabled={callActionLoading}
+                        onClick={() => void handleAcceptCall()}
+                        className="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        <Phone className="size-3" />
+                        Accept
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={callActionLoading}
+                      onClick={() => void handleEndCall()}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#FECDCA] bg-[#FEF3F2] px-2.5 text-[12px] font-medium text-[#B42318] hover:bg-[#FEE4E2] disabled:opacity-50"
+                    >
+                      <PhoneOff className="size-3" />
+                      End call
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               {messageSearchOpen ? (
                 <div className="shrink-0 border-b border-[#E4E6EB] px-4 py-3">
@@ -700,9 +865,9 @@ export default function RiderChat() {
                     onChange={async (event) => {
                       const file = event.target.files?.[0];
                       event.target.value = "";
-                      if (!file || activeDeliveryId == null || sendingMessage) return;
+                      if (!file || activeRiderId == null || sendingMessage) return;
                       const ok = await sendMessage(
-                        activeDeliveryId,
+                        activeRiderId,
                         draft.trim() || undefined,
                         file,
                       );
@@ -788,21 +953,25 @@ export default function RiderChat() {
           )}
         </div>
 
-        {/* Order panel */}
         {headerRider ? (
           <aside className="hidden h-full min-h-0 w-[250px] shrink-0 flex-col overflow-y-auto overscroll-contain border-l border-[#E4E6EB] bg-white p-4 lg:flex">
-            <p className="text-[14px] font-semibold text-[#101828]">{orderNumber}</p>
-            <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-[#EEF4FF] px-2 py-0.5 text-[12px] font-medium text-primary">
-              <span className="size-1.5 rounded-full bg-primary" />
-              In Transit
-            </span>
+            <p className="text-[14px] font-semibold text-[#101828]">
+              {orderNumber || "No active order"}
+            </p>
+            {orderStatusLabel ? (
+              <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-[#EEF4FF] px-2 py-0.5 text-[12px] font-medium text-primary">
+                <span className="size-1.5 rounded-full bg-primary" />
+                {orderStatusLabel}
+              </span>
+            ) : null}
             <dl className="mt-4 text-[13px]">
               {[
                 { label: "Customer", value: customerName },
                 { label: "Phone", value: customerPhone || "-" },
-                { label: "Address", value: "-" },
-                { label: "Items", value: "-" },
-                { label: "Paid", value: "-" },
+                { label: "Address", value: deliveryAddress },
+                { label: "Items", value: itemsCount },
+                { label: "Total", value: orderTotal },
+                { label: "Payment", value: paymentStatusLabel },
               ].map((row) => (
                 <div
                   key={row.label}
@@ -834,11 +1003,11 @@ export default function RiderChat() {
                   Call customer
                 </button>
               )}
-              {activeConversation?.order_id ? (
+              {orderId ? (
                 <button
                   type="button"
                   className="h-10 w-full rounded-lg border border-[#E4E6EB] text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-                  onClick={() => router.push(`/order/${activeConversation.order_id}`)}
+                  onClick={() => router.push(`/order/${orderId}`)}
                 >
                   Open order
                 </button>

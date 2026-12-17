@@ -39,7 +39,7 @@ export function refundStatusMeta(status: string): {
   className: string;
   dot: string;
 } {
-  const raw = status.toLowerCase();
+  const raw = (status || "").trim().toLowerCase();
   if (raw.includes("reject")) {
     return { key: "rejected", label: "Rejected", className: "text-[#B42318]", dot: "bg-[#F04438]" };
   }
@@ -51,16 +51,39 @@ export function refundStatusMeta(status: string): {
       dot: "bg-[#F04438]",
     };
   }
-  if (raw.includes("paid") || raw.includes("process")) {
-    return { key: "paid", label: "Paid", className: "text-[#027A48]", dot: "bg-[#12B76A]" };
-  }
-  if (raw.includes("approv") && !raw.includes("pending") && !raw.includes("waiting")) {
+  if (
+    raw === "awaiting_processing" ||
+    raw === "awaiting-processing" ||
+    (raw.includes("approv") && !raw.includes("pending") && !raw.includes("waiting"))
+  ) {
     return {
       key: "approved",
       label: "Approved · paying",
       className: "text-[#027A48]",
       dot: "bg-[#12B76A]",
     };
+  }
+  if (
+    raw === "waiting_for_approval" ||
+    raw === "awaiting_approval" ||
+    raw === "awaiting-approval" ||
+    raw.includes("pending") ||
+    raw.includes("waiting")
+  ) {
+    return {
+      key: "waiting",
+      label: "Waiting for approval",
+      className: "text-[#B54708]",
+      dot: "bg-[#F79009]",
+    };
+  }
+  if (
+    raw === "paid" ||
+    raw === "processed" ||
+    raw === "completed" ||
+    raw.includes("paid")
+  ) {
+    return { key: "paid", label: "Paid", className: "text-[#027A48]", dot: "bg-[#12B76A]" };
   }
   return {
     key: "waiting",
