@@ -195,6 +195,7 @@ export type RefundDestinationOption = {
   label?: string;
   description?: string;
   max_amount?: number;
+  full_amount_only?: boolean;
 };
 
 export type RefundOrderItem = {
@@ -214,9 +215,12 @@ export type RefundOrderHit = {
   payment_reference?: string;
   card_last4?: string;
   status?: string;
+  payment_status?: string;
   paid_at?: string;
   ticket?: string;
   items?: RefundOrderItem[];
+  refund_destinations?: RefundDestinationOption[];
+  refund_note?: string;
 };
 
 export type RefundOrderDetail = {
@@ -225,7 +229,10 @@ export type RefundOrderDetail = {
   refundable_amount: number;
   max_amount?: number;
   customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
   status?: string;
+  payment_status?: string;
   payment_method?: string;
   payment_reference?: string;
   card_last4?: string;
@@ -234,6 +241,7 @@ export type RefundOrderDetail = {
   existing_refunds: unknown[];
   items?: RefundOrderItem[];
   refund_destinations?: RefundDestinationOption[];
+  refund_note?: string;
 };
 
 export type VendorSettlement = {
