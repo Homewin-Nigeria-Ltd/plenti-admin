@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RIDERS_API } from "@/data/riders";
+import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useRiderStore } from "@/store/useRiderStore";
 import type {
@@ -18,10 +20,17 @@ import type {
   RiderDocumentSlot,
   RiderDocumentsChecklist,
 } from "@/types/RiderTypes";
-import { Check, MapPin, Phone, Upload, X } from "lucide-react";
+import { Check, Loader2, MapPin, Phone, Upload, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import { MOCK_VEHICLES } from "./riderView";
+
+type VehicleTypeOption = {
+  value: string;
+  label: string;
+  capacity_label?: string | null;
+};
+
+const ALLOWED_VEHICLE_VALUES = new Set(["motorcycle", "motorbike", "car"]);
 
 type OnboardRiderModalProps = {
   isOpen: boolean;
@@ -31,10 +40,12 @@ type OnboardRiderModalProps = {
 };
 
 function vehicleValue(raw?: string | null): string {
-  const value = (raw ?? "").toLowerCase();
-  if (value.includes("tricycle") || value.includes("keke")) return "tricycle";
-  if (value.includes("van") || value.includes("truck")) return "van";
-  return "motorbike";
+  const value = (raw ?? "").trim().toLowerCase();
+  if (value === "car" || value.includes("car")) return "car";
+  if (value === "motorcycle" || value.includes("motor") || value.includes("bike")) {
+    return "motorcycle";
+  }
+  return "motorcycle";
 }
 
 function mergeSlots(documents: RiderDocument[]): RiderDocumentsChecklist {
@@ -78,17 +89,50 @@ export function OnboardRiderModal({ isOpen, onClose, resumeRider }: OnboardRider
   const [riderId, setRiderId] = React.useState<number | null>(null);
   const [checklist, setChecklist] = React.useState<RiderDocumentsChecklist | null>(null);
   const [uploadingType, setUploadingType] = React.useState<string | null>(null);
+  const [vehicleTypes, setVehicleTypes] = React.useState<VehicleTypeOption[]>(
+    [],
+  );
+  const [loadingVehicleTypes, setLoadingVehicleTypes] = React.useState(false);
   const [form, setForm] = React.useState({
     full_name: "",
     phone_number: "",
     home_address: "",
-    vehicle_type: "motorbike",
+    vehicle_type: "motorcycle",
     vehicle_plate_number: "",
     warehouse_id: "",
   });
 
   React.useEffect(() => {
-    if (isOpen && warehouses.length === 0) void fetchRiders({ page: 1 });
+    if (!isOpen) return;
+    if (warehouses.length === 0) void fetchRiders({ page: 1 });
+    let cancelled = false;
+    setLoadingVehicleTypes(true);
+    api
+      .get<{ data?: VehicleTypeOption[] }>(RIDERS_API.vehicleTypes)
+      .then(({ data }) => {
+        if (cancelled) return;
+        const raw = Array.isArray(data?.data) ? data.data : [];
+        const filtered = raw.filter((item) =>
+          ALLOWED_VEHICLE_VALUES.has((item.value ?? "").trim().toLowerCase()),
+        );
+        const options = filtered.length > 0 ? filtered : raw;
+        setVehicleTypes(options);
+        if (options.length > 0) {
+          setForm((prev) => {
+            const exists = options.some((opt) => opt.value === prev.vehicle_type);
+            return exists ? prev : { ...prev, vehicle_type: options[0].value };
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setVehicleTypes([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVehicleTypes(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, warehouses.length, fetchRiders]);
 
   React.useEffect(() => {
@@ -134,7 +178,7 @@ export function OnboardRiderModal({ isOpen, onClose, resumeRider }: OnboardRider
       full_name: "",
       phone_number: "",
       home_address: "",
-      vehicle_type: "motorbike",
+      vehicle_type: vehicleTypes[0]?.value ?? "motorcycle",
       vehicle_plate_number: "",
       warehouse_id: "",
     });
@@ -306,24 +350,42 @@ export function OnboardRiderModal({ isOpen, onClose, resumeRider }: OnboardRider
                 <p className="mb-2 text-[13px] font-medium">
                   Vehicle <span className="text-[#D92D20]">*</span>
                 </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {MOCK_VEHICLES.map((vehicle) => (
-                    <button
-                      key={vehicle.value}
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, vehicle_type: vehicle.value }))}
-                      className={cn(
-                        "rounded-xl border px-3 py-3 text-left",
-                        form.vehicle_type === vehicle.value
-                          ? "border-primary bg-[#EEF4FF]"
-                          : "border-[#E4E6EB]",
-                      )}
-                    >
-                      <p className="text-[13px] font-medium text-[#101828]">{vehicle.label}</p>
-                      <p className="text-[12px] text-[#667085]">{vehicle.hint}</p>
-                    </button>
-                  ))}
-                </div>
+                {loadingVehicleTypes && vehicleTypes.length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-[#E4E6EB] px-3 py-3 text-[13px] text-[#667085]">
+                    <Loader2 className="size-4 animate-spin text-primary" />
+                    Loading vehicle types…
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {vehicleTypes.map((vehicle) => (
+                      <button
+                        key={vehicle.value}
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            vehicle_type: vehicle.value,
+                          }))
+                        }
+                        className={cn(
+                          "rounded-xl border px-3 py-3 text-left cursor-pointer",
+                          form.vehicle_type === vehicle.value
+                            ? "border-primary bg-[#EEF4FF]"
+                            : "border-[#E4E6EB]",
+                        )}
+                      >
+                        <p className="text-[13px] font-medium text-[#101828]">
+                          {vehicle.label}
+                        </p>
+                        {vehicle.capacity_label ? (
+                          <p className="text-[12px] text-[#667085]">
+                            {vehicle.capacity_label}
+                          </p>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>

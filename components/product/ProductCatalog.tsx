@@ -9,11 +9,16 @@ import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useProductStore } from "@/store/useProductStore";
 import { ChevronDown, Download, LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import api from "@/lib/api";
+import type { Product } from "@/data/products";
+import { mapAdminProductsToUi } from "@/lib/mappers/products";
 import { CreateProductModal } from "./CreateProductModal";
 import { BulkDeleteProductModal } from "./DeleteProductModal";
+import { EditProductModal } from "./EditProductModal";
 import { ProductExportModal } from "./ProductExportModal";
 import ProductGrid from "./ProductGrid";
 import ProductTable from "./ProductTable";
@@ -23,6 +28,8 @@ import {
 } from "./productManagementView";
 
 export default function ProductCatalog() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const account = useAccountStore((state) => state.account);
   const {
     products,
@@ -52,6 +59,9 @@ export default function ProductCatalog() {
     () => new Set(),
   );
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = React.useState(false);
+  const [deepLinkedProduct, setDeepLinkedProduct] = React.useState<Product | null>(
+    null,
+  );
   const [loadingMore, setLoadingMore] = React.useState(false);
   const pageSize = perPage || 20;
   const [debouncedSearch] = useDebounce(searchQuery, 400);
@@ -90,6 +100,43 @@ export default function ProductCatalog() {
     if (!canViewProducts) return;
     fetchProducts({ page: 1, ...listQuery });
   }, [fetchProducts, listQuery, canViewProducts]);
+
+  const deepLinkProductId = searchParams.get("productId");
+  React.useEffect(() => {
+    if (!canViewProducts || !deepLinkProductId) {
+      setDeepLinkedProduct(null);
+      return;
+    }
+    const numericId = Number(deepLinkProductId);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+    let cancelled = false;
+    api
+      .get<{ data?: Record<string, unknown> }>(
+        `/api/admin/products/${numericId}`,
+      )
+      .then(({ data }) => {
+        if (cancelled || !data?.data) return;
+        const raw = data.data as Record<string, unknown>;
+        const normalized = {
+          ...raw,
+          brand:
+            typeof raw.brand === "object" && raw.brand !== null && "name" in raw.brand
+              ? String((raw.brand as { name?: unknown }).name ?? "")
+              : raw.brand,
+        };
+        const mapped = mapAdminProductsToUi(
+          [normalized as never],
+          categoriesTree,
+        )[0];
+        if (mapped) setDeepLinkedProduct(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Could not load product details");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewProducts, deepLinkProductId, categoriesTree]);
 
   const handleSelectedChange = React.useCallback(
     (productId: number, checked: boolean) => {
@@ -450,6 +497,16 @@ export default function ProductCatalog() {
             productIds={Array.from(selectedIds)}
             onClose={() => setIsBulkDeleteOpen(false)}
             onDeleted={() => setSelectedIds(new Set())}
+          />
+          <EditProductModal
+            isOpen={Boolean(deepLinkedProduct) && canEditProducts}
+            product={deepLinkedProduct}
+            onClose={() => {
+              setDeepLinkedProduct(null);
+              if (searchParams.get("productId")) {
+                router.replace("/product");
+              }
+            }}
           />
         </>
       )}

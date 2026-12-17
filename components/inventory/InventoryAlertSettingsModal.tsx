@@ -9,7 +9,9 @@ import api from "@/lib/api";
 import { INVENTORY_API } from "@/data/inventory";
 import type {
   InventoryAlertChannels,
+  InventoryAlertDailySummary,
   InventoryAlertOverride,
+  InventoryAlertRecipientPerson,
   InventoryAlertRecipientRole,
   InventoryAlertSettings,
   InventoryAlertSettingsResponse,
@@ -66,21 +68,55 @@ const DEFAULT_CHANNELS: InventoryAlertChannels = {
   sms: false,
 };
 
-const DEFAULT_RECIPIENT_ROLE_NAMES = [
-  "Super Admin",
-  "Inventory managers",
-  "Sales managers",
-] as const;
+const DEFAULT_DAILY_SUMMARY: InventoryAlertDailySummary = {
+  enabled: false,
+  time: "09:00",
+};
 
-const SUMMARY_TIMES = [
-  "6:00 AM",
-  "6:30 AM",
-  "7:00 AM",
-  "7:30 AM",
-  "8:00 AM",
-  "8:30 AM",
-  "9:00 AM",
-] as const;
+const SUMMARY_TIME_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "06:00", label: "6:00 AM" },
+  { value: "06:30", label: "6:30 AM" },
+  { value: "07:00", label: "7:00 AM" },
+  { value: "07:30", label: "7:30 AM" },
+  { value: "08:00", label: "8:00 AM" },
+  { value: "08:30", label: "8:30 AM" },
+  { value: "09:00", label: "9:00 AM" },
+  { value: "09:30", label: "9:30 AM" },
+  { value: "10:00", label: "10:00 AM" },
+  { value: "12:00", label: "12:00 PM" },
+  { value: "15:00", label: "3:00 PM" },
+  { value: "18:00", label: "6:00 PM" },
+];
+
+function format24HourTime(value: string): string {
+  const match = value.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return value;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  const suffix = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${suffix}`;
+}
+
+function normalizeSummaryTime(raw: unknown): string {
+  if (typeof raw !== "string") return DEFAULT_DAILY_SUMMARY.time;
+  const trimmed = raw.trim();
+  const hhmm = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (hhmm) {
+    const h = String(Math.min(23, Math.max(0, Number(hhmm[1])))).padStart(
+      2,
+      "0",
+    );
+    return `${h}:${hhmm[2]}`;
+  }
+  const ampm = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = Number(ampm[1]) % 12;
+    if (ampm[3].toUpperCase() === "PM") h += 12;
+    return `${String(h).padStart(2, "0")}:${ampm[2]}`;
+  }
+  return DEFAULT_DAILY_SUMMARY.time;
+}
 
 function cloneSettings(settings: InventoryAlertSettings): InventoryAlertSettings {
   return JSON.parse(JSON.stringify(settings)) as InventoryAlertSettings;
@@ -93,6 +129,8 @@ function emptySettings(): InventoryAlertSettings {
     overrides: [],
     channels: { ...DEFAULT_CHANNELS },
     recipient_roles: [],
+    recipient_people: [],
+    daily_summary: { ...DEFAULT_DAILY_SUMMARY },
   };
 }
 
@@ -117,8 +155,32 @@ function normalizeRecipientRoles(raw: unknown): InventoryAlertRecipientRole[] {
   return out;
 }
 
-function roleNameMatches(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+function normalizeRecipientPeople(
+  raw: unknown,
+): InventoryAlertRecipientPerson[] {
+  if (!Array.isArray(raw)) return [];
+  const out: InventoryAlertRecipientPerson[] = [];
+  for (const item of raw) {
+    if (typeof item === "number" && Number.isFinite(item) && item > 0) {
+      out.push({ id: item, name: `User #${item}` });
+      continue;
+    }
+    if (typeof item !== "object" || item === null) continue;
+    const row = item as Record<string, unknown>;
+    const id = Number(row.id ?? row.user_id);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const name =
+      (typeof row.name === "string" && row.name.trim()) ||
+      (typeof row.full_name === "string" && row.full_name.trim()) ||
+      (typeof row.email === "string" && row.email.trim()) ||
+      `User #${id}`;
+    const email =
+      typeof row.email === "string" && row.email.trim()
+        ? row.email.trim()
+        : null;
+    out.push({ id, name, email });
+  }
+  return out;
 }
 
 function UnitsField({
@@ -159,14 +221,15 @@ export function InventoryAlertSettingsModal({
     emptySettings(),
   );
   const [draft, setDraft] = React.useState<InventoryAlertSettings>(emptySettings());
-  const [dailySummaryOn, setDailySummaryOn] = React.useState(true);
-  const [dailySummaryTime, setDailySummaryTime] =
-    React.useState<(typeof SUMMARY_TIMES)[number]>("7:30 AM");
+  const [adminUsers, setAdminUsers] = React.useState<
+    InventoryAlertRecipientPerson[]
+  >([]);
   const [addingOverride, setAddingOverride] = React.useState(false);
   const [productPickerOpen, setProductPickerOpen] = React.useState(false);
   const [productSearch, setProductSearch] = React.useState("");
   const [debouncedProductSearch] = useDebounce(productSearch, 300);
   const [roleMenuOpen, setRoleMenuOpen] = React.useState(false);
+  const [personMenuOpen, setPersonMenuOpen] = React.useState(false);
   const [newOverride, setNewOverride] = React.useState({
     productId: "",
     productName: "",
@@ -180,6 +243,28 @@ export function InventoryAlertSettingsModal({
     if (!open) return;
     void fetchWarehouses({ per_page: 100 });
     void fetchRoles();
+    let cancelled = false;
+    api
+      .get<{
+        data?:
+          | Array<{ id: number; name?: string; email?: string }>
+          | { data?: Array<{ id: number; name?: string; email?: string }> };
+      }>("/api/admin/users", { params: { type: "admin", per_page: 50 } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rawList = Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.data?.data)
+            ? data.data.data
+            : [];
+        setAdminUsers(normalizeRecipientPeople(rawList));
+      })
+      .catch(() => {
+        if (!cancelled) setAdminUsers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, fetchWarehouses, fetchRoles]);
 
   React.useEffect(() => {
@@ -216,11 +301,25 @@ export function InventoryAlertSettingsModal({
           recipient_role_ids?: unknown;
           roles?: unknown;
         };
-        const fromApi = normalizeRecipientRoles(
-          payload?.recipient_roles ??
+        const fromApiRoles = normalizeRecipientRoles(
+          payload?.recipients?.roles ??
+            payload?.recipients?.role_ids ??
+            payload?.recipient_roles ??
             payload?.recipient_role_ids ??
             payload?.roles,
         );
+        const fromApiPeople = normalizeRecipientPeople(
+          payload?.recipients?.people ??
+            payload?.recipients?.users ??
+            payload?.recipients?.user_ids ??
+            payload?.recipient_people,
+        );
+        const dailySummary: InventoryAlertDailySummary = {
+          enabled: Boolean(
+            payload?.daily_summary?.enabled ?? DEFAULT_DAILY_SUMMARY.enabled,
+          ),
+          time: normalizeSummaryTime(payload?.daily_summary?.time),
+        };
         const next: InventoryAlertSettings = {
           category_levels: Array.isArray(payload?.category_levels)
             ? payload.category_levels.map((row) => ({
@@ -254,7 +353,9 @@ export function InventoryAlertSettingsModal({
             email: Boolean(payload?.channels?.email ?? true),
             sms: Boolean(payload?.channels?.sms ?? false),
           },
-          recipient_roles: fromApi,
+          recipient_roles: fromApiRoles,
+          recipient_people: fromApiPeople,
+          daily_summary: dailySummary,
         };
         setBaseline(cloneSettings(next));
         setDraft(cloneSettings(next));
@@ -273,33 +374,6 @@ export function InventoryAlertSettingsModal({
       cancelled = true;
     };
   }, [open]);
-
-  // Seed default role pills from the roles catalog when the API sent none.
-  React.useEffect(() => {
-    if (!open || loading || roles.length === 0) return;
-    setDraft((prev) => {
-      if ((prev.recipient_roles?.length ?? 0) > 0) return prev;
-      const seeded = DEFAULT_RECIPIENT_ROLE_NAMES.map((label) => {
-        const match = roles.find((role) => roleNameMatches(role.name, label));
-        return match
-          ? { id: match.id, name: match.name }
-          : null;
-      }).filter(Boolean) as InventoryAlertRecipientRole[];
-      if (seeded.length === 0) return prev;
-      return { ...prev, recipient_roles: seeded };
-    });
-    setBaseline((prev) => {
-      if ((prev.recipient_roles?.length ?? 0) > 0) return prev;
-      const seeded = DEFAULT_RECIPIENT_ROLE_NAMES.map((label) => {
-        const match = roles.find((role) => roleNameMatches(role.name, label));
-        return match
-          ? { id: match.id, name: match.name }
-          : null;
-      }).filter(Boolean) as InventoryAlertRecipientRole[];
-      if (seeded.length === 0) return prev;
-      return { ...prev, recipient_roles: seeded };
-    });
-  }, [open, loading, roles]);
 
   const setChannel = (key: keyof InventoryAlertChannels, value: boolean) => {
     setDraft((prev) => ({
@@ -341,8 +415,26 @@ export function InventoryAlertSettingsModal({
   };
 
   const recipientRoles = draft.recipient_roles ?? [];
+  const recipientPeople = draft.recipient_people ?? [];
+  const dailySummary = draft.daily_summary ?? DEFAULT_DAILY_SUMMARY;
   const selectedRoleIds = new Set(recipientRoles.map((role) => role.id));
+  const selectedUserIds = new Set(recipientPeople.map((person) => person.id));
   const availableRoles = roles.filter((role) => !selectedRoleIds.has(role.id));
+  const availablePeople = adminUsers.filter(
+    (person) => !selectedUserIds.has(person.id),
+  );
+  const summaryTimeOptions = React.useMemo(() => {
+    if (SUMMARY_TIME_OPTIONS.some((opt) => opt.value === dailySummary.time)) {
+      return SUMMARY_TIME_OPTIONS;
+    }
+    return [
+      ...SUMMARY_TIME_OPTIONS,
+      {
+        value: dailySummary.time,
+        label: format24HourTime(dailySummary.time),
+      },
+    ].sort((a, b) => a.value.localeCompare(b.value));
+  }, [dailySummary.time]);
 
   const addRecipientRole = (roleId: number, roleName: string) => {
     setDraft((prev) => {
@@ -362,6 +454,37 @@ export function InventoryAlertSettingsModal({
       recipient_roles: (prev.recipient_roles ?? []).filter(
         (role) => role.id !== roleId,
       ),
+    }));
+  };
+
+  const addRecipientPerson = (person: InventoryAlertRecipientPerson) => {
+    setDraft((prev) => {
+      const current = prev.recipient_people ?? [];
+      if (current.some((item) => item.id === person.id)) return prev;
+      return {
+        ...prev,
+        recipient_people: [...current, person],
+      };
+    });
+    setPersonMenuOpen(false);
+  };
+
+  const removeRecipientPerson = (userId: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      recipient_people: (prev.recipient_people ?? []).filter(
+        (person) => person.id !== userId,
+      ),
+    }));
+  };
+
+  const setDailySummary = (patch: Partial<InventoryAlertDailySummary>) => {
+    setDraft((prev) => ({
+      ...prev,
+      daily_summary: {
+        ...(prev.daily_summary ?? DEFAULT_DAILY_SUMMARY),
+        ...patch,
+      },
     }));
   };
 
@@ -452,8 +575,32 @@ export function InventoryAlertSettingsModal({
     const baselineRoleIds = (baseline.recipient_roles ?? []).map(
       (role) => role.id,
     );
-    if (JSON.stringify(draftRoleIds) !== JSON.stringify(baselineRoleIds)) {
-      body.recipient_role_ids = draftRoleIds;
+    const draftUserIds = (draft.recipient_people ?? []).map(
+      (person) => person.id,
+    );
+    const baselineUserIds = (baseline.recipient_people ?? []).map(
+      (person) => person.id,
+    );
+    if (
+      JSON.stringify(draftRoleIds) !== JSON.stringify(baselineRoleIds) ||
+      JSON.stringify(draftUserIds) !== JSON.stringify(baselineUserIds)
+    ) {
+      body.recipients = {
+        role_ids: draftRoleIds,
+        user_ids: draftUserIds,
+      };
+    }
+
+    const draftSummary = draft.daily_summary ?? DEFAULT_DAILY_SUMMARY;
+    const baselineSummary = baseline.daily_summary ?? DEFAULT_DAILY_SUMMARY;
+    if (
+      draftSummary.enabled !== baselineSummary.enabled ||
+      draftSummary.time !== baselineSummary.time
+    ) {
+      body.daily_summary = {
+        enabled: draftSummary.enabled,
+        time: draftSummary.time,
+      };
     }
 
     return body;
@@ -465,7 +612,8 @@ export function InventoryAlertSettingsModal({
       !body.category_levels &&
       !body.overrides &&
       !body.channels &&
-      !body.recipient_role_ids
+      !body.recipients &&
+      !body.daily_summary
     ) {
       onClose();
       return;
@@ -482,10 +630,24 @@ export function InventoryAlertSettingsModal({
       };
       if (payload) {
         const nextRoles = normalizeRecipientRoles(
-          payload.recipient_roles ??
+          payload.recipients?.roles ??
+            payload.recipients?.role_ids ??
+            payload.recipient_roles ??
             payload.recipient_role_ids ??
             payload.roles,
         );
+        const nextPeople = normalizeRecipientPeople(
+          payload.recipients?.people ??
+            payload.recipients?.users ??
+            payload.recipients?.user_ids ??
+            payload.recipient_people,
+        );
+        const nextSummary: InventoryAlertDailySummary = payload.daily_summary
+          ? {
+              enabled: Boolean(payload.daily_summary.enabled),
+              time: normalizeSummaryTime(payload.daily_summary.time),
+            }
+          : draft.daily_summary ?? { ...DEFAULT_DAILY_SUMMARY };
         const next: InventoryAlertSettings = {
           category_levels: payload.category_levels ?? draft.category_levels,
           default_level: Number(payload.default_level) || draft.default_level,
@@ -497,8 +659,17 @@ export function InventoryAlertSettingsModal({
             email: Boolean(payload.channels?.email ?? draft.channels.email),
             sms: Boolean(payload.channels?.sms ?? draft.channels.sms),
           },
-          recipient_roles:
-            nextRoles.length > 0 ? nextRoles : draft.recipient_roles ?? [],
+          recipient_roles: payload.recipients
+            ? nextRoles
+            : nextRoles.length > 0
+              ? nextRoles
+              : draft.recipient_roles ?? [],
+          recipient_people: payload.recipients
+            ? nextPeople
+            : nextPeople.length > 0
+              ? nextPeople
+              : draft.recipient_people ?? [],
+          daily_summary: nextSummary,
         };
         setBaseline(cloneSettings(next));
         setDraft(cloneSettings(next));
@@ -820,7 +991,7 @@ export function InventoryAlertSettingsModal({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {recipientRoles.map((role) => (
                       <span
-                        key={role.id}
+                        key={`role-${role.id}`}
                         className="inline-flex items-center gap-1 rounded-full border border-[#B2CCFF] bg-[#EEF4FF] px-3 py-1.5 text-[12px] font-medium text-primary"
                       >
                         {role.name}
@@ -829,6 +1000,22 @@ export function InventoryAlertSettingsModal({
                           aria-label={`Remove ${role.name}`}
                           className="rounded-full p-0.5 text-primary/70 hover:bg-primary/10 hover:text-primary"
                           onClick={() => removeRecipientRole(role.id)}
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    ))}
+                    {recipientPeople.map((person) => (
+                      <span
+                        key={`user-${person.id}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D0D5DD] bg-[#F9FAFB] px-3 py-1.5 text-[12px] font-medium text-[#344054]"
+                      >
+                        {person.name}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${person.name}`}
+                          className="rounded-full p-0.5 text-[#667085] hover:bg-[#EAECF0] hover:text-[#101828]"
+                          onClick={() => removeRecipientPerson(person.id)}
                         >
                           <X className="size-3" />
                         </button>
@@ -844,7 +1031,7 @@ export function InventoryAlertSettingsModal({
                           className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#D0D5DD] bg-white px-3 py-1.5 text-[12px] font-medium text-[#667085] hover:border-primary hover:text-primary"
                         >
                           <Plus className="size-3.5" />
-                          Person
+                          Role
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
@@ -867,6 +1054,51 @@ export function InventoryAlertSettingsModal({
                               }
                             >
                               {role.name}
+                            </DropdownMenuItem>
+                          ))
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <DropdownMenu
+                      open={personMenuOpen}
+                      onOpenChange={setPersonMenuOpen}
+                    >
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#D0D5DD] bg-white px-3 py-1.5 text-[12px] font-medium text-[#667085] hover:border-primary hover:text-primary"
+                        >
+                          <Plus className="size-3.5" />
+                          Person
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="max-h-64 w-60 overflow-y-auto"
+                      >
+                        {availablePeople.length === 0 ? (
+                          <div className="px-2 py-3 text-[12px] text-[#667085]">
+                            {adminUsers.length === 0
+                              ? "No admins loaded"
+                              : "All admins already added"}
+                          </div>
+                        ) : (
+                          availablePeople.map((person) => (
+                            <DropdownMenuItem
+                              key={person.id}
+                              className="cursor-pointer text-[13px]"
+                              onSelect={() => addRecipientPerson(person)}
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-[#101828]">
+                                  {person.name}
+                                </p>
+                                {person.email ? (
+                                  <p className="truncate text-[11px] text-[#667085]">
+                                    {person.email}
+                                  </p>
+                                ) : null}
+                              </div>
                             </DropdownMenuItem>
                           ))
                         )}
@@ -918,27 +1150,25 @@ export function InventoryAlertSettingsModal({
                     </p>
                   </div>
                   <Switch
-                    checked={dailySummaryOn}
-                    onCheckedChange={setDailySummaryOn}
+                    checked={dailySummary.enabled}
+                    onCheckedChange={(enabled) => setDailySummary({ enabled })}
                   />
                 </div>
-                <div className={cn("mt-3", !dailySummaryOn && "opacity-50")}>
+                <div
+                  className={cn("mt-3", !dailySummary.enabled && "opacity-50")}
+                >
                   <Select
-                    value={dailySummaryTime}
-                    onValueChange={(value) =>
-                      setDailySummaryTime(
-                        value as (typeof SUMMARY_TIMES)[number],
-                      )
-                    }
-                    disabled={!dailySummaryOn}
+                    value={dailySummary.time}
+                    onValueChange={(time) => setDailySummary({ time })}
+                    disabled={!dailySummary.enabled}
                   >
                     <SelectTrigger className="h-10 w-[140px] rounded-lg border-[#E4E6EB] text-[13px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {SUMMARY_TIMES.map((time) => (
-                        <SelectItem key={time} value={time}>
-                          {time}
+                      {summaryTimeOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
                         </SelectItem>
                       ))}
                     </SelectContent>

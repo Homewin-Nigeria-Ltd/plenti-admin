@@ -669,12 +669,32 @@ export type InventoryAlertRecipientRole = {
   name: string;
 };
 
+export type InventoryAlertRecipientPerson = {
+  id: number;
+  name: string;
+  email?: string | null;
+};
+
+export type InventoryAlertDailySummary = {
+  enabled: boolean;
+  time: string;
+};
+
 export type InventoryAlertSettings = {
   category_levels: InventoryAlertCategoryLevel[];
   default_level: number;
   overrides: InventoryAlertOverride[];
   channels: InventoryAlertChannels;
   recipient_roles?: InventoryAlertRecipientRole[];
+  recipient_people?: InventoryAlertRecipientPerson[];
+  recipients?: {
+    roles?: InventoryAlertRecipientRole[];
+    people?: InventoryAlertRecipientPerson[];
+    users?: InventoryAlertRecipientPerson[];
+    role_ids?: number[];
+    user_ids?: number[];
+  };
+  daily_summary?: InventoryAlertDailySummary;
 };
 
 export type InventoryAlertSettingsResponse = {
@@ -692,7 +712,11 @@ export type UpdateInventoryAlertSettingsBody = {
     level: number;
   }>;
   channels?: Partial<InventoryAlertChannels>;
-  recipient_role_ids?: number[];
+  recipients?: {
+    role_ids: number[];
+    user_ids: number[];
+  };
+  daily_summary?: InventoryAlertDailySummary;
 };
 
 /** Normalized recommendation row used by Stock Alerts / reorder UI. */

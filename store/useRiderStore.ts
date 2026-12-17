@@ -577,11 +577,12 @@ export const useRiderStore = create<RiderState>((set, get) => ({
     }
   },
 
-  approveOnboardingRider: async (id) => {
+  approveOnboardingRider: async (id, payload) => {
     set({ reviewingApplication: true });
     try {
       const { data } = await api.post<{ status?: string | boolean; message?: string }>(
         riderApprovePath(id),
+        payload,
       );
       if (isApiOk(data) || data) {
         const onboardingSearch = get().onboarding.lastQuery.search;

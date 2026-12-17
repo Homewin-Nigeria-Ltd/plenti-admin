@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import api from "@/lib/api";
 import type { Product } from "@/data/products";
 import { useProductStore } from "@/store/useProductStore";
 import { useInventoryStore } from "@/store/useInventoryStore";
@@ -23,8 +24,12 @@ import {
   ProductFormBody,
   emptyProductFormValues,
   type ProductFormValues,
+  type ProductWarehouseStockRow,
 } from "@/components/product/ProductFormFields";
-import type { UpdateProductRequest } from "@/types/ProductTypes";
+import type {
+  ProductWarehouseStock,
+  UpdateProductRequest,
+} from "@/types/ProductTypes";
 import { productSku, productUpdatedLabel } from "./productManagementView";
 
 const MAX_PHOTOS = 6;
@@ -77,34 +82,73 @@ function compareAtFromProduct(product: Product): string {
   return "";
 }
 
-function resolveInitialWarehouseId(
-  product: Product,
+type RawStockByWarehouseItem = {
+  warehouse_id?: number | null;
+  id?: number | null;
+  warehouse_name?: string | null;
+  name?: string | null;
+  quantity?: number | string | null;
+  units?: number | string | null;
+  stock?: number | string | null;
+};
+
+function parseWarehouseStockRows(
+  rawList: RawStockByWarehouseItem[] | null | undefined,
   warehouses: Array<{ id: number; name: string }>,
-): number | null {
-  const fromStock = Number(product.stockByWarehouse?.[0]?.warehouseId);
-  if (Number.isFinite(fromStock) && fromStock > 0) {
-    return fromStock;
+): ProductWarehouseStockRow[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  const rows: ProductWarehouseStockRow[] = [];
+  const seen = new Set<number>();
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    let warehouseId: number | null = null;
+    const rawId = Number(item.warehouse_id ?? item.id);
+    if (Number.isFinite(rawId) && rawId > 0) {
+      warehouseId = rawId;
+    } else {
+      const name = String(item.name ?? item.warehouse_name ?? "")
+        .trim()
+        .toLowerCase();
+      if (name) {
+        const match = warehouses.find(
+          (w) => w.name.trim().toLowerCase() === name,
+        );
+        if (match) warehouseId = Number(match.id);
+      }
+    }
+    if (warehouseId == null || seen.has(warehouseId)) continue;
+    seen.add(warehouseId);
+    const qty = Number(item.units ?? item.quantity ?? item.stock ?? 0);
+    rows.push({
+      warehouseId,
+      quantity: String(Number.isFinite(qty) && qty >= 0 ? qty : 0),
+    });
   }
-  const warehouseName = (
-    product.stockByWarehouse?.[0]?.name ??
-    product.warehouseName ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
-  if (warehouseName) {
-    const match = warehouses.find(
-      (w) => w.name.trim().toLowerCase() === warehouseName,
-    );
-    if (match) return Number(match.id);
+  return rows;
+}
+
+function warehouseRowsToPayload(
+  rows: ProductWarehouseStockRow[],
+): ProductWarehouseStock[] {
+  const out: ProductWarehouseStock[] = [];
+  const seen = new Set<number>();
+  for (const row of rows) {
+    if (row.warehouseId == null || seen.has(row.warehouseId)) continue;
+    const qty = Number(row.quantity);
+    if (!Number.isFinite(qty) || qty < 0) continue;
+    seen.add(row.warehouseId);
+    out.push({
+      warehouse_id: row.warehouseId,
+      quantity: Math.floor(qty),
+    });
   }
-  return null;
+  return out;
 }
 
 function valuesFromProduct(
   product: Product,
   categoriesTree: Array<{ id: number; subcategories?: Array<{ id: number }> }>,
-  warehouseId: number | null,
+  warehouseStocks: ProductWarehouseStockRow[],
 ): ProductFormValues {
   const resolved = resolveCategorySelection(
     typeof product.categoryId === "number" ? product.categoryId : null,
@@ -131,8 +175,7 @@ function valuesFromProduct(
     weight: product.weight == null ? "" : String(product.weight),
     hasVariants: variants.length > 0,
     variants,
-    warehouseId,
-    stockQty: String(product.stockLevel ?? 0),
+    warehouseStocks,
     visibility: product.status === "Unavailable" ? "unpublished" : "publish",
     isPriority: !!product.isPriority,
   };
@@ -164,9 +207,9 @@ export function EditProductModal({
     emptyProductFormValues(),
   );
   const [baseline, setBaseline] = React.useState("");
-  const [originalWarehouseId, setOriginalWarehouseId] = React.useState<
-    number | null
-  >(null);
+  const [originalWarehouses, setOriginalWarehouses] = React.useState<
+    ProductWarehouseStock[]
+  >([]);
   const [selectedFiles, setSelectedFiles] = React.useState<File[]>([]);
   const [existingImageUrls, setExistingImageUrls] = React.useState<string[]>(
     [],
@@ -219,14 +262,17 @@ export function EditProductModal({
     initializedForProductRef.current = productKey;
 
     const urls = productImageUrls(product);
-    const initialWarehouseId = resolveInitialWarehouseId(product, warehouses);
-    const nextValues = valuesFromProduct(
-      product,
-      categoriesTree,
-      initialWarehouseId,
-    );
+    const initialRows: ProductWarehouseStockRow[] = (
+      product.stockByWarehouse ?? []
+    )
+      .filter((entry) => entry.warehouseId != null)
+      .map((entry) => ({
+        warehouseId: Number(entry.warehouseId),
+        quantity: String(entry.quantity ?? 0),
+      }));
+    const nextValues = valuesFromProduct(product, categoriesTree, initialRows);
     setValues(nextValues);
-    setOriginalWarehouseId(initialWarehouseId);
+    setOriginalWarehouses(warehouseRowsToPayload(initialRows));
     setExistingImageUrls(urls);
     setOriginalImageUrls(urls);
     setSelectedFiles([]);
@@ -243,18 +289,38 @@ export function EditProductModal({
   ]);
 
   React.useEffect(() => {
-    if (!isOpen || !product) return;
-    if (values.warehouseId != null) return;
-    if (warehouses.length === 0) return;
-    const matched = resolveInitialWarehouseId(product, warehouses);
-    if (matched == null) return;
-    setOriginalWarehouseId(matched);
-    setValues((prev) => {
-      const next = { ...prev, warehouseId: matched };
-      setBaseline(snapshot(next, existingImageUrls));
-      return next;
-    });
-  }, [isOpen, product, warehouses, values.warehouseId, existingImageUrls]);
+    if (!isOpen || !product?.id) return;
+    let cancelled = false;
+    api
+      .get<{
+        data?: {
+          stock_by_warehouse?: RawStockByWarehouseItem[] | null;
+        };
+      }>(`/api/admin/products/${product.id}`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rows = parseWarehouseStockRows(
+          data?.data?.stock_by_warehouse,
+          warehouses,
+        );
+        const normalized = warehouseRowsToPayload(rows);
+        setOriginalWarehouses(normalized);
+        const urls = productImageUrls(product);
+        setValues((prev) => {
+          const next = { ...prev, warehouseStocks: rows };
+          setBaseline(snapshot(next, urls));
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep initial warehouse stock rows if detail fetch fails
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Only re-fetch when the modal opens for a product
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, product?.id]);
 
   React.useEffect(() => {
     if (!isOpen || !product) return;
@@ -290,18 +356,24 @@ export function EditProductModal({
     }
     if (price !== product.price) patch.price = price;
 
-    const stock = Number(values.stockQty);
-    if (!Number.isFinite(stock) || stock < 0) {
-      toast.error("Please enter a valid stock quantity");
-      return;
-    }
-    const warehouseChanged =
-      values.warehouseId != null && values.warehouseId !== originalWarehouseId;
-    if (stock !== product.stockLevel || warehouseChanged) {
-      patch.stock = stock;
-      if (values.warehouseId != null) {
-        patch.warehouse_id = values.warehouseId;
+    const nextWarehouses: ProductWarehouseStock[] = [];
+    const seenWarehouseIds = new Set<number>();
+    for (const row of values.warehouseStocks) {
+      if (row.warehouseId == null) continue;
+      const qty = Number(row.quantity);
+      if (!Number.isFinite(qty) || qty < 0) {
+        toast.error("Please enter a valid stock quantity");
+        return;
       }
+      if (seenWarehouseIds.has(row.warehouseId)) continue;
+      seenWarehouseIds.add(row.warehouseId);
+      nextWarehouses.push({
+        warehouse_id: row.warehouseId,
+        quantity: Math.floor(qty),
+      });
+    }
+    if (JSON.stringify(nextWarehouses) !== JSON.stringify(originalWarehouses)) {
+      patch.warehouses = nextWarehouses;
     }
 
     const skuTrim = values.sku.trim();

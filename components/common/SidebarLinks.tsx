@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import api from "@/lib/api";
 import { dmSans } from "@/lib/fonts";
 import { getSidebarPermissions } from "@/lib/modulePermissions";
 import { cn } from "@/lib/utils";
@@ -24,17 +25,14 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type NavBadge = {
-  text: string;
-  className: string;
-};
+type SidebarBadgeKey = "orders" | "inventory";
 
 type NavItem = {
   name: string;
   href: string;
   icon: LucideIcon;
   permission: keyof ReturnType<typeof getSidebarPermissions>;
-  badge?: NavBadge;
+  badgeKey?: SidebarBadgeKey;
 };
 
 type NavSection = {
@@ -68,7 +66,7 @@ const NAV_SECTIONS: NavSection[] = [
         href: "/order",
         icon: ShoppingCart,
         permission: "canViewOrderManagement",
-        badge: { text: "4 new", className: "bg-[#FFF6ED] text-[#F38744]" },
+        badgeKey: "orders",
       },
       {
         name: "Products",
@@ -81,10 +79,7 @@ const NAV_SECTIONS: NavSection[] = [
         href: "/inventory",
         icon: Package,
         permission: "canViewInventoryManagement",
-        badge: {
-          text: "3",
-          className: "bg-[#FEE4E2] text-[#D92D20] min-w-5 justify-center px-1.5",
-        },
+        badgeKey: "inventory",
       },
       {
         name: "Sales",
@@ -163,6 +158,35 @@ type SidebarLinksProps = {
 export default function SidebarLinks({ collapsed = false }: SidebarLinksProps) {
   const pathname = usePathname();
   const account = useAccountStore((state) => state.account);
+  const [badges, setBadges] = React.useState<{
+    orders: number;
+    inventory: number;
+  }>({ orders: 0, inventory: 0 });
+
+  React.useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{
+        status?: string;
+        data?: { orders?: number | string; inventory?: number | string };
+      }>("/api/admin/sidebar-badges")
+      .then(({ data }) => {
+        if (cancelled) return;
+        const orders = Number(data?.data?.orders ?? 0);
+        const inventory = Number(data?.data?.inventory ?? 0);
+        setBadges({
+          orders: Number.isFinite(orders) && orders > 0 ? orders : 0,
+          inventory: Number.isFinite(inventory) && inventory > 0 ? inventory : 0,
+        });
+      })
+      .catch(() => {
+        // Keep badges at 0 if the endpoint fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
+
   const permissions = React.useMemo(
     () => getSidebarPermissions(account),
     [account],
@@ -204,6 +228,19 @@ export default function SidebarLinks({ collapsed = false }: SidebarLinksProps) {
             {section.items.map((item) => {
               const isActive = isRouteActive(item.href);
               const Icon = item.icon;
+              const badge =
+                item.badgeKey === "orders" && badges.orders > 0
+                  ? {
+                      text: `${badges.orders} new`,
+                      className: "bg-[#FFF6ED] text-[#F38744]",
+                    }
+                  : item.badgeKey === "inventory" && badges.inventory > 0
+                    ? {
+                        text: String(badges.inventory),
+                        className:
+                          "bg-[#FEE4E2] text-[#D92D20] min-w-5 justify-center px-1.5",
+                      }
+                    : null;
               return (
                 <li key={item.href}>
                   <Link
@@ -227,14 +264,14 @@ export default function SidebarLinks({ collapsed = false }: SidebarLinksProps) {
                     {!collapsed ? (
                       <>
                         <span className="min-w-0 truncate flex-1">{item.name}</span>
-                        {item.badge ? (
+                        {badge ? (
                           <span
                             className={cn(
                               "shrink-0 inline-flex items-center rounded-full py-0.5 px-2 text-[10px] font-semibold leading-none",
-                              item.badge.className,
+                              badge.className,
                             )}
                           >
-                            {item.badge.text}
+                            {badge.text}
                           </span>
                         ) : null}
                       </>
