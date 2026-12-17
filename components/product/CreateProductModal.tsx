@@ -71,20 +71,11 @@ export function CreateProductModal({
   React.useEffect(() => {
     if (!isOpen) return;
     fetchCategories();
-    fetchWarehouses();
+    fetchWarehouses({ per_page: 100 });
   }, [isOpen, fetchCategories, fetchWarehouses]);
 
-  React.useEffect(() => {
-    if (values.warehouseId != null) return;
-    if (warehouses.length === 0) return;
-    patchValues({ warehouseId: warehouses[0].id });
-  }, [warehouses, values.warehouseId]);
-
   const resetForm = () => {
-    setValues({
-      ...emptyProductFormValues(),
-      warehouseId: warehouses[0]?.id ?? null,
-    });
+    setValues(emptyProductFormValues());
     setSelectedFiles([]);
     resetQueue();
   };
@@ -152,6 +143,28 @@ export function CreateProductModal({
       }
     }
 
+    const warehousesPayload: Array<{ warehouse_id: number; quantity: number }> =
+      [];
+    const seenWarehouseIds = new Set<number>();
+    for (const row of values.warehouseStocks) {
+      if (row.warehouseId == null) continue;
+      const qty = Number(row.quantity);
+      if (!Number.isFinite(qty) || qty < 0) {
+        toast.error("Please enter a valid warehouse stock quantity");
+        return;
+      }
+      if (seenWarehouseIds.has(row.warehouseId)) continue;
+      seenWarehouseIds.add(row.warehouseId);
+      warehousesPayload.push({
+        warehouse_id: row.warehouseId,
+        quantity: Math.floor(qty),
+      });
+    }
+    const totalStock = warehousesPayload.reduce(
+      (sum, row) => sum + row.quantity,
+      0,
+    );
+
     const visibility = mode === "draft" ? "draft" : values.visibility;
     const isActive = visibility === "publish";
     const specifications = values.specs
@@ -192,7 +205,10 @@ export function CreateProductModal({
       ...(weightValue != null ? { weight: weightValue } : {}),
       is_active: isActive,
       is_priority: values.isPriority,
-      stock: 0,
+      stock: totalStock,
+      ...(warehousesPayload.length > 0
+        ? { warehouses: warehousesPayload }
+        : {}),
     });
 
     if (!ok) {

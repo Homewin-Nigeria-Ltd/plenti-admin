@@ -24,6 +24,11 @@ export type PublicCategoriesResponse = {
   data: AdminCategory[];
 };
 
+export type ProductWarehouseStock = {
+  warehouse_id: number;
+  quantity: number;
+};
+
 export type CreateProductRequest = {
   image_urls: string[];
   name: string;
@@ -41,6 +46,7 @@ export type CreateProductRequest = {
   is_active: boolean;
   is_priority?: boolean;
   stock?: number;
+  warehouses?: ProductWarehouseStock[];
 };
 
 export type CreateProductResponse = {
@@ -81,6 +87,7 @@ export type UpdateProductRequest = {
   price?: number;
   stock?: number;
   warehouse_id?: number;
+  warehouses?: ProductWarehouseStock[];
   category_id?: number;
   sku?: string;
   barcode?: string | null;

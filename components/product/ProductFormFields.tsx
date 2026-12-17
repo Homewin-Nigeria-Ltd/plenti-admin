@@ -12,11 +12,16 @@ import {
 import { Switch } from "@/components/ui/switch";
 import type { AdminCategory } from "@/types/ProductTypes";
 import { cn } from "@/lib/utils";
-import { Info, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
 export type ProductVisibility = "publish" | "unpublished" | "draft";
+
+export type ProductWarehouseStockRow = {
+  warehouseId: number | null;
+  quantity: string;
+};
 
 export type ProductFormValues = {
   productName: string;
@@ -33,8 +38,7 @@ export type ProductFormValues = {
   weight: string;
   hasVariants: boolean;
   variants: string[];
-  warehouseId: number | null;
-  stockQty: string;
+  warehouseStocks: ProductWarehouseStockRow[];
   visibility: ProductVisibility;
   isPriority: boolean;
 };
@@ -100,8 +104,7 @@ export function emptyProductFormValues(): ProductFormValues {
     weight: "",
     hasVariants: false,
     variants: [],
-    warehouseId: null,
-    stockQty: "0",
+    warehouseStocks: [],
     visibility: "publish",
     isPriority: false,
   };
@@ -679,93 +682,166 @@ export function ProductFormBody({
             onChange={(variants) => onChange({ variants, hasVariants: true })}
           />
 
-          {mode === "create" ? (
-            <div className="flex items-start gap-2 rounded-xl bg-[#EEF4FF] px-3.5 py-3 text-[12px] leading-5 text-[#344054]">
-              <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-              <p>
-                Stock comes next. After you publish, record a delivery in
-                Inventory so customers can buy it.
+          <section className={cn(cardClass, "space-y-3")}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13px] font-semibold text-[#101828]">
+                Stock by warehouse
+              </p>
+              <p className="text-[12px] text-[#98A2B3]">
+                {values.warehouseStocks
+                  .reduce((sum, row) => {
+                    const qty = Number(row.quantity);
+                    return sum + (Number.isFinite(qty) && qty > 0 ? qty : 0);
+                  }, 0)
+                  .toLocaleString("en-US")}{" "}
+                units
               </p>
             </div>
-          ) : (
-            <section className={cn(cardClass, "space-y-3")}>
-              <div className="flex items-center justify-between">
-                <p className="text-[13px] font-semibold text-[#101828]">
-                  Stock
-                </p>
-                <p className="text-[12px] text-[#98A2B3]">
-                  {values.stockQty || "0"} units
-                </p>
-              </div>
-              {warehouses.length > 0 ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
-                  <Field label="Warehouse" htmlFor={`${formId}-warehouse`}>
-                    <Select
-                      value={
-                        values.warehouseId == null
-                          ? ""
-                          : String(values.warehouseId)
-                      }
-                      onValueChange={(value) => {
-                        const parsed = Number(value);
-                        onChange({
-                          warehouseId: Number.isFinite(parsed) ? parsed : null,
-                        });
-                      }}
+            {values.warehouseStocks.length === 0 ? (
+              <p className="text-[12px] text-[#667085]">
+                No warehouse stock assigned yet. Add a warehouse to set initial
+                or updated stock quantities.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {values.warehouseStocks.map((row, index) => {
+                  const selectedOtherIds = new Set(
+                    values.warehouseStocks
+                      .filter((_, i) => i !== index)
+                      .map((r) => r.warehouseId)
+                      .filter((id): id is number => id != null),
+                  );
+                  return (
+                    <div
+                      key={index}
+                      className="grid grid-cols-[minmax(0,1fr)_88px_auto] items-end gap-2"
                     >
-                      <SelectTrigger
-                        id={`${formId}-warehouse`}
-                        className={productSelectClass}
+                      <Field
+                        label={index === 0 ? "Warehouse" : ""}
+                        htmlFor={`${formId}-warehouse-${index}`}
                       >
-                        <SelectValue placeholder="Select warehouse" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {warehouses.map((warehouse) => (
-                          <SelectItem
-                            key={warehouse.id}
-                            value={String(warehouse.id)}
+                        <Select
+                          value={
+                            row.warehouseId == null
+                              ? ""
+                              : String(row.warehouseId)
+                          }
+                          onValueChange={(value) => {
+                            const parsed = Number(value);
+                            const nextId = Number.isFinite(parsed)
+                              ? parsed
+                              : null;
+                            onChange({
+                              warehouseStocks: values.warehouseStocks.map(
+                                (item, i) =>
+                                  i === index
+                                    ? { ...item, warehouseId: nextId }
+                                    : item,
+                              ),
+                            });
+                          }}
+                        >
+                          <SelectTrigger
+                            id={`${formId}-warehouse-${index}`}
+                            className={productSelectClass}
                           >
-                            {warehouse.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Qty" htmlFor={`${formId}-stock`}>
-                    <Input
-                      id={`${formId}-stock`}
-                      type="number"
-                      min={0}
-                      value={values.stockQty}
-                      onChange={(event) =>
-                        onChange({ stockQty: event.target.value })
-                      }
-                      className={cn(productControlClass, "w-24")}
-                    />
-                  </Field>
-                </div>
-              ) : (
-                <Field label="Qty" htmlFor={`${formId}-stock`}>
-                  <Input
-                    id={`${formId}-stock`}
-                    type="number"
-                    min={0}
-                    value={values.stockQty}
-                    onChange={(event) =>
-                      onChange({ stockQty: event.target.value })
-                    }
-                    className={productControlClass}
-                  />
-                </Field>
-              )}
-              <Link
-                href="/inventory"
-                className="inline-flex text-[12px] font-medium text-primary underline-offset-2 hover:underline"
+                            <SelectValue placeholder="Select warehouse" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {warehouses.map((warehouse) => (
+                              <SelectItem
+                                key={warehouse.id}
+                                value={String(warehouse.id)}
+                                disabled={selectedOtherIds.has(warehouse.id)}
+                              >
+                                {warehouse.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field
+                        label={index === 0 ? "Qty" : ""}
+                        htmlFor={`${formId}-stock-${index}`}
+                      >
+                        <Input
+                          id={`${formId}-stock-${index}`}
+                          type="number"
+                          min={0}
+                          placeholder="0"
+                          value={row.quantity}
+                          onChange={(event) =>
+                            onChange({
+                              warehouseStocks: values.warehouseStocks.map(
+                                (item, i) =>
+                                  i === index
+                                    ? { ...item, quantity: event.target.value }
+                                    : item,
+                              ),
+                            })
+                          }
+                          className={productControlClass}
+                        />
+                      </Field>
+                      <button
+                        type="button"
+                        aria-label="Remove warehouse stock"
+                        onClick={() =>
+                          onChange({
+                            warehouseStocks: values.warehouseStocks.filter(
+                              (_, i) => i !== index,
+                            ),
+                          })
+                        }
+                        className="flex h-10 w-8 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-[#F2F4F7] hover:text-[#344054]"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const usedIds = new Set(
+                    values.warehouseStocks
+                      .map((r) => r.warehouseId)
+                      .filter((id): id is number => id != null),
+                  );
+                  const nextWarehouse =
+                    warehouses.find((w) => !usedIds.has(w.id)) ?? null;
+                  onChange({
+                    warehouseStocks: [
+                      ...values.warehouseStocks,
+                      {
+                        warehouseId: nextWarehouse?.id ?? null,
+                        quantity: "0",
+                      },
+                    ],
+                  });
+                }}
+                disabled={
+                  warehouses.length > 0 &&
+                  values.warehouseStocks.length >= warehouses.length
+                }
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline disabled:opacity-40 disabled:no-underline cursor-pointer"
               >
-                Manage stock in Inventory
-              </Link>
-            </section>
-          )}
+                <Plus className="size-3.5" />
+                Add warehouse
+              </button>
+              {mode === "edit" ? (
+                <Link
+                  href="/inventory"
+                  className="inline-flex text-[12px] font-medium text-primary underline-offset-2 hover:underline"
+                >
+                  Manage stock in Inventory
+                </Link>
+              ) : null}
+            </div>
+          </section>
 
           <section className={cn(cardClass, "space-y-3")}>
             <p className="text-[13px] font-semibold text-[#101828]">

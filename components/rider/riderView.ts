@@ -104,12 +104,6 @@ export function formatCount(value: number | null | undefined): string {
   return String(value);
 }
 
-export const MOCK_VEHICLES = [
-  { value: "motorbike", label: "Motorbike", hint: "Up to 40 kg" },
-  { value: "tricycle", label: "Tricycle", hint: "Up to 300 kg" },
-  { value: "van", label: "Van", hint: "Up to 1 tonne" },
-];
-
 export const EMPTY_SUMMARY: RiderSummary = {
   total: 0,
   free: 0,

@@ -2,8 +2,10 @@
 
 import { SlideOver } from "@/components/common/SlideOver";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { useInventoryStore } from "@/store/useInventoryStore";
 import { useRiderStore } from "@/store/useRiderStore";
 import type { AdminRider, RiderRejectionOption } from "@/types/RiderTypes";
 import { Check, FileText, Loader2, X } from "lucide-react";
@@ -35,17 +37,38 @@ export function ApplicationReviewDrawer({ rider, open, onClose, onReviewed }: Pr
     rejectOnboardingRider,
     requestDocuments,
     reviewDocument,
+    warehouses: riderWarehouses,
   } = useRiderStore();
+  const { warehouses: inventoryWarehouses, fetchWarehouses } =
+    useInventoryStore();
   const [mode, setMode] = React.useState<"review" | "reject">("review");
   const [reasonCode, setReasonCode] = React.useState("vehicle_below_standard");
   const [sms, setSms] = React.useState("");
   const [allowReapply, setAllowReapply] = React.useState(true);
+  const [selectedWarehouseId, setSelectedWarehouseId] = React.useState("");
 
   React.useEffect(() => {
     if (!open || !rider?.id) return;
     setMode("review");
+    setSelectedWarehouseId(
+      rider.warehouse_id != null ? String(rider.warehouse_id) : "",
+    );
     void fetchApplicationReview(rider.id);
-  }, [open, rider?.id, fetchApplicationReview]);
+    void fetchWarehouses({ per_page: 100 });
+  }, [open, rider?.id, rider?.warehouse_id, fetchApplicationReview, fetchWarehouses]);
+
+  const warehouseOptions = React.useMemo(() => {
+    const byId = new Map<number, { id: number; name: string }>();
+    for (const w of inventoryWarehouses) {
+      if (w?.id != null) byId.set(Number(w.id), { id: Number(w.id), name: w.name });
+    }
+    for (const w of riderWarehouses) {
+      if (w?.id != null && !byId.has(Number(w.id))) {
+        byId.set(Number(w.id), { id: Number(w.id), name: w.name });
+      }
+    }
+    return Array.from(byId.values());
+  }, [inventoryWarehouses, riderWarehouses]);
 
   const profile = applicationReview?.rider ?? rider;
   const documents = applicationReview?.documents ?? [];
@@ -61,16 +84,27 @@ export function ApplicationReviewDrawer({ rider, open, onClose, onReviewed }: Pr
     setSms(
       `Hi ${profile.name.split(" ")[0]}, your motorbike papers show a 2009 model. We need 2015 or newer. You can apply again with another bike.`,
     );
+    if (profile.warehouse_id != null) {
+      setSelectedWarehouseId((prev) => prev || String(profile.warehouse_id));
+    }
   }, [profile]);
 
   const handleClose = () => {
     setMode("review");
+    setSelectedWarehouseId("");
     onClose();
   };
 
   const handleApprove = async () => {
     if (!profile?.id) return;
-    const ok = await approveOnboardingRider(profile.id);
+    const warehouseId = Number(selectedWarehouseId);
+    if (!Number.isFinite(warehouseId) || warehouseId <= 0) {
+      toast.error("Please assign a warehouse before approving this rider");
+      return;
+    }
+    const ok = await approveOnboardingRider(profile.id, {
+      warehouse_id: warehouseId,
+    });
     if (ok) {
       toast.success(`${profile.name} was approved`);
       handleClose();
@@ -282,6 +316,33 @@ export function ApplicationReviewDrawer({ rider, open, onClose, onReviewed }: Pr
                     </p>
                   </div>
                 </div>
+
+                <div className="rounded-xl border border-[#E4E6EB] bg-[#F9FAFB] p-3.5">
+                  <Label
+                    htmlFor="approve-rider-warehouse"
+                    className="text-[13px] font-semibold text-[#101828]"
+                  >
+                    Assign warehouse <span className="text-[#D92D20]">*</span>
+                  </Label>
+                  <p className="mt-0.5 text-[12px] text-[#667085]">
+                    Required before approving this rider.
+                  </p>
+                  <select
+                    id="approve-rider-warehouse"
+                    value={selectedWarehouseId}
+                    onChange={(event) =>
+                      setSelectedWarehouseId(event.target.value)
+                    }
+                    className="mt-2 h-10 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-[13px] text-[#101828]"
+                  >
+                    <option value="">Select warehouse</option>
+                    {warehouseOptions.map((warehouse) => (
+                      <option key={warehouse.id} value={warehouse.id}>
+                        {warehouse.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </>
             )}
           </div>
@@ -307,7 +368,7 @@ export function ApplicationReviewDrawer({ rider, open, onClose, onReviewed }: Pr
               <Button
                 type="button"
                 className="btn-primary h-10 rounded-lg"
-                disabled={reviewingApplication}
+                disabled={reviewingApplication || !selectedWarehouseId}
                 onClick={() => void handleApprove()}
               >
                 Approve rider

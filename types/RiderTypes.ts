@@ -506,6 +506,9 @@ export type RiderState = RiderListSlice & {
   ) => Promise<boolean>;
   reassignDelivery: (deliveryId: number, newRiderId: number) => Promise<boolean>;
   reviewingApplication: boolean;
-  approveOnboardingRider: (id: number) => Promise<boolean>;
+  approveOnboardingRider: (
+    id: number,
+    payload: { warehouse_id: number },
+  ) => Promise<boolean>;
   rejectOnboardingRider: (id: number, payload: RiderRejectPayload) => Promise<boolean>;
 };
