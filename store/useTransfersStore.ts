@@ -159,8 +159,11 @@ function unwrapTransfers(body: unknown): {
   rows: TransferHistoryEntry[];
   lastPage: number;
   total: number;
+  waitingForApprovalCount: number | null;
 } {
-  if (!isRecord(body)) return { rows: [], lastPage: 1, total: 0 };
+  if (!isRecord(body)) {
+    return { rows: [], lastPage: 1, total: 0, waitingForApprovalCount: null };
+  }
   const payload = isRecord(body.data) ? body.data : body;
   const list = Array.isArray(payload.items)
     ? payload.items
@@ -170,6 +173,12 @@ function unwrapTransfers(body: unknown): {
         ? body.data
         : [];
   const paging = isRecord(payload.pagination) ? payload.pagination : payload;
+  const counts = isRecord(payload.counts) ? payload.counts : null;
+  const waitingRaw = counts?.waiting_for_approval;
+  const waitingForApprovalCount =
+    typeof waitingRaw === "number" && Number.isFinite(waitingRaw)
+      ? waitingRaw
+      : null;
   const rows = list
     .map(normalizeTransfer)
     .filter((row): row is TransferHistoryEntry => row != null);
@@ -177,6 +186,7 @@ function unwrapTransfers(body: unknown): {
     rows,
     lastPage: Number(paging.last_page) || 1,
     total: Number(paging.total) || rows.length,
+    waitingForApprovalCount,
   };
 }
 
@@ -198,6 +208,7 @@ type TransfersStore = {
   page: number;
   lastPage: number;
   total: number;
+  waitingForApprovalCount: number | null;
   selectedTransfer: TransferHistoryEntry | null;
   loadingSelected: boolean;
   lastListParams: FetchTransfersParams;
@@ -228,6 +239,7 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
   page: 1,
   lastPage: 1,
   total: 0,
+  waitingForApprovalCount: null,
   selectedTransfer: null,
   loadingSelected: false,
   lastListParams: { page: 1, per_page: 20 },
@@ -277,19 +289,33 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
       );
       const ok = data?.status === "success" || data?.data != null;
       if (ok) {
-        const { rows, lastPage, total } = unwrapTransfers(data);
+        const { rows, lastPage, total, waitingForApprovalCount } =
+          unwrapTransfers(data);
         set({
           transfers: rows,
           lastPage,
           total,
+          ...(waitingForApprovalCount != null
+            ? { waitingForApprovalCount }
+            : {}),
         });
       } else {
-        set({ transfers: [], lastPage: 1, total: 0 });
+        set({
+          transfers: [],
+          lastPage: 1,
+          total: 0,
+          waitingForApprovalCount: null,
+        });
       }
     } catch (err) {
       console.error("Transfers fetch error:", err);
       toast.error("Failed to load transfers");
-      set({ transfers: [], lastPage: 1, total: 0 });
+      set({
+        transfers: [],
+        lastPage: 1,
+        total: 0,
+        waitingForApprovalCount: null,
+      });
     } finally {
       set({ loading: false });
     }

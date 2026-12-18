@@ -509,24 +509,41 @@ export type StockTransferDetailResponse = {
   data: TransferHistoryEntry;
 };
 
+export type TransferStatusCounts = {
+  all?: number;
+  waiting_for_approval?: number;
+  on_the_road?: number;
+  received?: number;
+  rejected?: number;
+  [key: string]: number | undefined;
+};
+
 export type TransfersResponse = {
   status?: string;
   code?: number;
   message?: string;
   data: {
-    current_page: number;
-    data: TransferHistoryEntry[];
-    first_page_url: string;
-    from: number;
-    last_page: number;
-    last_page_url: string;
-    links: { url: string | null; label: string; page: number | null; active: boolean }[];
-    next_page_url: string | null;
-    path: string;
-    per_page: number;
-    prev_page_url: string | null;
-    to: number;
-    total: number;
+    current_page?: number;
+    data?: TransferHistoryEntry[];
+    items?: TransferHistoryEntry[];
+    first_page_url?: string;
+    from?: number;
+    last_page?: number;
+    last_page_url?: string;
+    links?: { url: string | null; label: string; page: number | null; active: boolean }[];
+    next_page_url?: string | null;
+    path?: string;
+    per_page?: number;
+    prev_page_url?: string | null;
+    to?: number;
+    total?: number;
+    pagination?: {
+      current_page?: number;
+      per_page?: number;
+      last_page?: number;
+      total?: number;
+    };
+    counts?: TransferStatusCounts;
   };
   timestamp?: string;
 };
