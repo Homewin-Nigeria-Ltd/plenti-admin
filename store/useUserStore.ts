@@ -14,6 +14,7 @@ import {
 import { create } from "zustand";
 import type {
   AdminDetailsResponse,
+  AdminRoleTab,
   AdminUser,
   ApiValidationError,
   CreateUserRequest,
@@ -37,12 +38,49 @@ import {
 } from "@/components/user/userView";
 
 function apiMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof AxiosError)) return fallback;
-  const apiData = error.response?.data as Partial<ApiValidationError> | undefined;
-  if (typeof apiData?.message === "string" && apiData.message.trim()) {
-    return apiData.message;
+  if (error instanceof AxiosError) {
+    const apiData = error.response?.data as
+      | (Partial<ApiValidationError> & { error?: unknown })
+      | undefined;
+    if (typeof apiData?.message === "string" && apiData.message.trim()) {
+      return apiData.message.trim();
+    }
+    if (typeof apiData?.error === "string" && apiData.error.trim()) {
+      return apiData.error.trim();
+    }
+    if (apiData?.errors && typeof apiData.errors === "object") {
+      const firstErr = Object.values(apiData.errors)
+        .flat()
+        .find((item): item is string => typeof item === "string" && item.trim().length > 0);
+      if (firstErr) return firstErr.trim();
+    }
+  } else if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
   }
   return fallback;
+}
+
+function unwrapRoleTabs(payload: unknown): AdminRoleTab[] | null {
+  if (!isRecord(payload)) return null;
+  const raw = Array.isArray(payload.role_tabs)
+    ? payload.role_tabs
+    : isRecord(payload.data) && Array.isArray(payload.data.role_tabs)
+      ? payload.data.role_tabs
+      : null;
+  if (!raw) return null;
+  const tabs: AdminRoleTab[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const key = pickString(item.key, item.slug, item.id);
+    const label = pickString(item.label, item.name, key);
+    if (!key) continue;
+    tabs.push({
+      key,
+      label: label || key,
+      count: nullableNum(item.count),
+    });
+  }
+  return tabs;
 }
 
 function apiErrors(error: unknown): Record<string, string[]> | undefined {
@@ -70,6 +108,7 @@ export const useUserStore = create<UserState>((set, get) => ({
   perPage: PAGE_SIZE,
   totalItems: 0,
   tabCounts: { customers: null, admin_users: null },
+  roleTabs: [],
   lastQuery: {
     page: 1,
     search: "",
@@ -123,12 +162,14 @@ export const useUserStore = create<UserState>((set, get) => ({
       });
 
       const counts = isRecord(data) && isRecord(data.tab_counts) ? data.tab_counts : null;
+      const roleTabs = unwrapRoleTabs(data);
       set({
         users: list,
         currentPage: paging.current_page,
         lastPage: paging.last_page,
         perPage: paging.per_page,
         totalItems: paging.total,
+        ...(roleTabs ? { roleTabs } : {}),
         ...(counts
           ? {
               tabCounts: {

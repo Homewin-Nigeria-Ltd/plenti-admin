@@ -489,7 +489,13 @@ export const useNotificationsStore = create<NotificationsStore>((set, get) => ({
       return true;
     } catch (error) {
       console.error("create campaign:", error);
-      toast.error("Failed to create campaign");
+      const message =
+        error instanceof AxiosError &&
+        typeof error.response?.data?.message === "string" &&
+        error.response.data.message.trim()
+          ? error.response.data.message.trim()
+          : "Failed to create campaign";
+      toast.error(message);
       return false;
     }
   },
