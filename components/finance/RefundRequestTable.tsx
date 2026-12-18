@@ -26,15 +26,16 @@ const FILTERS: Array<{
 }> = [
   { key: "all", label: "All Refunds", countKey: "total" },
   {
-    key: "awaiting-approval",
+    key: "waiting_for_approval",
     label: "Awaiting Approval",
     countKey: "awaiting_approval",
   },
   {
-    key: "awaiting-processing",
-    label: "Awaiting Processing",
-    countKey: "awaiting_processing",
+    key: "approved",
+    label: "Approved",
+    countKey: "approved",
   },
+  { key: "paid", label: "Paid", countKey: "paid" },
   { key: "rejected", label: "Rejected Refund", countKey: "rejected" },
 ];
 
@@ -51,20 +52,25 @@ function formatRefundDate(iso?: string) {
   }).format(date);
 }
 
-function statusChip(status: string) {
+function statusChip(status: string, statusLabel?: string | null) {
   const value = status.trim().toLowerCase();
   let className = "bg-gray-100 text-gray-700";
   if (value.includes("reject")) className = "bg-[#FEF6F7] text-[#E71D36]";
-  else if (value.includes("approved") && !value.includes("awaiting"))
-    className = "bg-[#ECFDF3] text-green-700";
-  else if (value.includes("process") || value.includes("awaiting") || value === "pending")
+  else if (value === "paid") className = "bg-[#ECFDF3] text-green-700";
+  else if (value === "approved") className = "bg-[#ECFDF3] text-green-700";
+  else if (
+    value.includes("waiting") ||
+    value.includes("awaiting") ||
+    value === "pending"
+  ) {
     className = "bg-[#FFFBF5] text-[#FF9500]";
+  }
 
   return (
     <span
       className={`px-3 w-fit py-1 rounded-full text-center text-xs font-medium ${className}`}
     >
-      {status || "-"}
+      {statusLabel?.trim() || status || "-"}
     </span>
   );
 }
@@ -292,7 +298,9 @@ export function RefundRequestTable() {
         </p>
       ),
       status: (
-        <div className="flex flex-col gap-1">{statusChip(refund.status)}</div>
+        <div className="flex flex-col gap-1">
+          {statusChip(refund.status, refund.status_label)}
+        </div>
       ),
     };
   });
