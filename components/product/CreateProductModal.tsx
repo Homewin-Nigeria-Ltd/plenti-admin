@@ -212,7 +212,8 @@ export function CreateProductModal({
     });
 
     if (!ok) {
-      toast.error("Failed to create product");
+      const errMsg = useProductStore.getState().createProductError;
+      toast.error(errMsg || "Failed to create product");
       return;
     }
 
