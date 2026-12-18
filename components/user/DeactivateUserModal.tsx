@@ -12,19 +12,21 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useUserStore } from "@/store/useUserStore";
 import type { AdminUser, DeactivatePreview } from "@/types/UserTypes";
-import { Banknote, Lock, Monitor, Package } from "lucide-react";
+import { AlertCircle, Banknote, Lock, Monitor, Package } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 type DeactivateUserModalProps = {
   user: AdminUser | null;
   open: boolean;
   onClose: () => void;
+  onDeactivated?: () => void;
 };
 
 export function DeactivateUserModal({
   user,
   open,
   onClose,
+  onDeactivated,
 }: DeactivateUserModalProps) {
   const {
     fetchDeactivatePreview,
@@ -35,12 +37,14 @@ export function DeactivateUserModal({
   const [preview, setPreview] = React.useState<DeactivatePreview | null>(null);
   const [transferTo, setTransferTo] = React.useState("");
   const [reason, setReason] = React.useState("");
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open || !user) return;
     setReason("");
     setTransferTo("");
     setPreview(null);
+    setSubmitError(null);
     void fetchDeactivatePreview(user.id).then((data) => {
       setPreview(data);
       if (data?.transfer_targets[0]) {
@@ -73,8 +77,11 @@ export function DeactivateUserModal({
       .join(" · ");
 
   const handleDeactivate = async () => {
+    setSubmitError(null);
     if (needsReassign && !transferTo) {
-      toast.error("Choose who should receive their customers");
+      const msg = "Choose who should receive their customers";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
     try {
@@ -83,9 +90,15 @@ export function DeactivateUserModal({
         reason: reason.trim() || undefined,
       });
       toast.success(result.message || "User deactivated");
+      onDeactivated?.();
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to deactivate user");
+      const msg =
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "Failed to deactivate user";
+      setSubmitError(msg);
+      toast.error(msg);
     }
   };
 
@@ -109,6 +122,15 @@ export function DeactivateUserModal({
         </DialogHeader>
 
         <div className="space-y-3 px-6 py-2 text-[13px] text-[#344054]">
+          {submitError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-3 py-2.5 text-[13px] text-[#B42318]"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <p>{submitError}</p>
+            </div>
+          ) : null}
           <p className="flex items-start gap-2">
             <Monitor className="mt-0.5 size-4 shrink-0 text-[#98A2B3]" />
             Logged out on every device now

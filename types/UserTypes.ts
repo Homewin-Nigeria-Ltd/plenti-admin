@@ -258,6 +258,12 @@ export type CreateUserResult =
   | { ok: true; data: CreateUserResponse }
   | { ok: false; message: string; errors?: Record<string, string[]> };
 
+export type AdminRoleTab = {
+  key: string;
+  label: string;
+  count?: number | null;
+};
+
 export type UserState = {
   users: AdminUser[];
   loadingUsers: boolean;
@@ -270,6 +276,7 @@ export type UserState = {
   perPage: number;
   totalItems: number;
   tabCounts: UserTabCounts;
+  roleTabs: AdminRoleTab[];
   lastQuery: {
     page: number;
     search: string;
