@@ -12,6 +12,7 @@ import type {
   TransferHistoryEntry,
   TransferHistoryItem,
   TransferHistoryUser,
+  TransferStatusCounts,
   TransfersResponse,
 } from "@/types/InventoryTypes";
 import { toast } from "sonner";
@@ -155,14 +156,22 @@ export function normalizeTransfer(raw: unknown): TransferHistoryEntry | null {
   };
 }
 
+function asCount(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return undefined;
+}
+
 function unwrapTransfers(body: unknown): {
   rows: TransferHistoryEntry[];
   lastPage: number;
   total: number;
-  waitingForApprovalCount: number | null;
+  statusCounts: TransferStatusCounts | null;
 } {
   if (!isRecord(body)) {
-    return { rows: [], lastPage: 1, total: 0, waitingForApprovalCount: null };
+    return { rows: [], lastPage: 1, total: 0, statusCounts: null };
   }
   const payload = isRecord(body.data) ? body.data : body;
   const list = Array.isArray(payload.items)
@@ -173,12 +182,16 @@ function unwrapTransfers(body: unknown): {
         ? body.data
         : [];
   const paging = isRecord(payload.pagination) ? payload.pagination : payload;
-  const counts = isRecord(payload.counts) ? payload.counts : null;
-  const waitingRaw = counts?.waiting_for_approval;
-  const waitingForApprovalCount =
-    typeof waitingRaw === "number" && Number.isFinite(waitingRaw)
-      ? waitingRaw
-      : null;
+  const rawCounts = isRecord(payload.counts) ? payload.counts : null;
+  const statusCounts: TransferStatusCounts | null = rawCounts
+    ? {
+        all: asCount(rawCounts.all),
+        waiting_for_approval: asCount(rawCounts.waiting_for_approval),
+        on_the_road: asCount(rawCounts.on_the_road),
+        received: asCount(rawCounts.received),
+        rejected: asCount(rawCounts.rejected),
+      }
+    : null;
   const rows = list
     .map(normalizeTransfer)
     .filter((row): row is TransferHistoryEntry => row != null);
@@ -186,7 +199,7 @@ function unwrapTransfers(body: unknown): {
     rows,
     lastPage: Number(paging.last_page) || 1,
     total: Number(paging.total) || rows.length,
-    waitingForApprovalCount,
+    statusCounts,
   };
 }
 
@@ -208,6 +221,7 @@ type TransfersStore = {
   page: number;
   lastPage: number;
   total: number;
+  statusCounts: TransferStatusCounts | null;
   waitingForApprovalCount: number | null;
   selectedTransfer: TransferHistoryEntry | null;
   loadingSelected: boolean;
@@ -239,6 +253,7 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
   page: 1,
   lastPage: 1,
   total: 0,
+  statusCounts: null,
   waitingForApprovalCount: null,
   selectedTransfer: null,
   loadingSelected: false,
@@ -289,14 +304,19 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
       );
       const ok = data?.status === "success" || data?.data != null;
       if (ok) {
-        const { rows, lastPage, total, waitingForApprovalCount } =
-          unwrapTransfers(data);
+        const { rows, lastPage, total, statusCounts } = unwrapTransfers(data);
+        const waitingForApprovalCount =
+          statusCounts?.waiting_for_approval ?? null;
         set({
           transfers: rows,
           lastPage,
           total,
-          ...(waitingForApprovalCount != null
-            ? { waitingForApprovalCount }
+          ...(statusCounts != null
+            ? {
+                statusCounts,
+                waitingForApprovalCount:
+                  waitingForApprovalCount ?? get().waitingForApprovalCount,
+              }
             : {}),
         });
       } else {
@@ -304,6 +324,7 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
           transfers: [],
           lastPage: 1,
           total: 0,
+          statusCounts: null,
           waitingForApprovalCount: null,
         });
       }
@@ -314,6 +335,7 @@ export const useTransfersStore = create<TransfersStore>((set, get) => ({
         transfers: [],
         lastPage: 1,
         total: 0,
+        statusCounts: null,
         waitingForApprovalCount: null,
       });
     } finally {
