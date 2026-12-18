@@ -48,7 +48,7 @@ export const productControlClass =
   "h-10 rounded-lg border-[#E4E6EB] bg-white text-[13px] shadow-none placeholder:text-[#98A2B3] focus-visible:border-[#98A2B3] focus-visible:ring-0";
 
 const productSelectClass =
-  "h-10 w-full! rounded-lg border-[#E4E6EB] bg-white text-[13px] shadow-none focus-visible:border-[#98A2B3] focus-visible:ring-0 data-[placeholder]:text-[#98A2B3]";
+  "h-10 w-full! rounded-lg border-[#D0D5DD] bg-white text-[13px] shadow-none outline-none focus:outline-none focus-visible:border-[#98A2B3] focus-visible:ring-0 data-[placeholder]:text-[#98A2B3]";
 
 const cardClass = "rounded-xl border border-[#E4E6EB] bg-white p-4";
 

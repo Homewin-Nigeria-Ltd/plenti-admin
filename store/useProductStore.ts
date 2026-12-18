@@ -15,7 +15,7 @@ import type {
   UpdateProductResponse,
 } from "@/types/ProductTypes";
 import { create } from "zustand";
-import { getApiErrorMessage as getDetailedApiErrorMessage } from "@/lib/apiError";
+import { toastApiError } from "@/lib/apiError";
 import { mapAdminProductsToUi } from "@/lib/mappers/products";
 import { flattenCategoryOptions, resolveCategoryLabels } from "@/lib/mappers/categories";
 
@@ -26,17 +26,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function numberOrUndef(value: unknown): number | undefined {
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
-}
-
-function getApiErrorMessage(err: unknown): string | null {
-  // axios error shape: { response?: { data?: unknown } }
-  if (!isRecord(err)) return null;
-  const response = (err as { response?: unknown }).response;
-  if (!isRecord(response)) return null;
-  const data = (response as { data?: unknown }).data;
-  if (!isRecord(data)) return null;
-  const message = data.message;
-  return typeof message === "string" ? message : null;
 }
 
 function unwrapData<T>(payload: unknown): T | null {
@@ -129,11 +118,8 @@ export const useProductStore = create<ProductState>((set, get) => ({
   togglingStatusById: {},
   deletingById: {},
   bulkDeleting: false,
-  bulkDeleteError: null,
   error: null,
   categoriesError: null,
-  createProductError: null,
-  updateProductError: null,
   currentPage: 1,
   lastPage: 1,
   totalItems: 0,
@@ -261,19 +247,14 @@ export const useProductStore = create<ProductState>((set, get) => ({
   },
 
   createProduct: async (payload: CreateProductRequest) => {
-    set({ creatingProduct: true, createProductError: null });
+    set({ creatingProduct: true });
     try {
       const { data } = await api.post<CreateProductResponse>(
         "/api/admin/products/create",
         payload
       );
       if (data?.status !== "success") {
-        const message =
-          getDetailedApiErrorMessage(data) ??
-          (typeof data?.message === "string"
-            ? data.message
-            : "Failed to create product");
-        set({ createProductError: message });
+        toastApiError(data, "Failed to create product");
         return false;
       }
 
@@ -281,12 +262,8 @@ export const useProductStore = create<ProductState>((set, get) => ({
       await get().fetchProducts({ ...prevQuery, page: 1 });
       return true;
     } catch (error: unknown) {
-      const message =
-        getDetailedApiErrorMessage(error) ??
-        getApiErrorMessage(error) ??
-        "Failed to create product";
       console.error("Error creating product =>", error);
-      set({ createProductError: message });
+      toastApiError(error, "Failed to create product");
       return false;
     } finally {
       set({ creatingProduct: false });
@@ -297,7 +274,6 @@ export const useProductStore = create<ProductState>((set, get) => ({
     const id = String(productId);
     set((state) => ({
       updatingById: { ...state.updatingById, [id]: true },
-      updateProductError: null,
     }));
     try {
       const { data } = await api.put<UpdateProductResponse>(
@@ -305,12 +281,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
         patch
       );
       if (data?.status !== "success") {
-        const message =
-          getDetailedApiErrorMessage(data) ??
-          (typeof data?.message === "string"
-            ? data.message
-            : "Failed to update product");
-        set({ updateProductError: message });
+        toastApiError(data, "Failed to update product");
         return false;
       }
 
@@ -318,12 +289,8 @@ export const useProductStore = create<ProductState>((set, get) => ({
       await get().fetchProducts(lastQuery);
       return true;
     } catch (error: unknown) {
-      const message =
-        getDetailedApiErrorMessage(error) ??
-        getApiErrorMessage(error) ??
-        "Failed to update product";
       console.error("Error updating product =>", error);
-      set({ updateProductError: message });
+      toastApiError(error, "Failed to update product");
       return false;
     } finally {
       set((state) => ({
@@ -423,10 +390,11 @@ export const useProductStore = create<ProductState>((set, get) => ({
   toggleProductStatus: async (productId) => {
     const id = String(productId);
     const existing = get().products.find((p) => String(p.id) === id);
-    if (!existing) return false;
+    if (!existing) {
+      toastApiError(null, "Product not found");
+      return false;
+    }
 
-    // Optimistic update: flip between "Unavailable" and "Available".
-    // (For other statuses like LowStock/OutOfStock, we treat them as "active".)
     const wasUnavailable = existing.status === "Unavailable";
     const optimisticStatus: Product["status"] = wasUnavailable
       ? "Available"
@@ -435,21 +403,35 @@ export const useProductStore = create<ProductState>((set, get) => ({
     set((state) => ({
       togglingStatusById: { ...state.togglingStatusById, [id]: true },
       products: state.products.map((p) =>
-        String(p.id) === id ? { ...p, status: optimisticStatus } : p
+        String(p.id) === id ? { ...p, status: optimisticStatus } : p,
       ),
     }));
 
+    const revert = () =>
+      set((state) => ({
+        products: state.products.map((p) =>
+          String(p.id) === id ? existing : p,
+        ),
+      }));
+
     try {
-      await api.patch(`/api/admin/products/${productId}/toggle-status`);
+      const { data } = await api.patch<unknown>(
+        `/api/admin/products/${productId}/toggle-status`,
+      );
+      if (
+        isRecord(data) &&
+        typeof data.status === "string" &&
+        data.status !== "success"
+      ) {
+        toastApiError(data, "Failed to update product status");
+        revert();
+        return false;
+      }
       return true;
     } catch (error) {
       console.error("Error toggling product status =>", error);
-      // Revert on failure
-      set((state) => ({
-        products: state.products.map((p) =>
-          String(p.id) === id ? existing : p
-        ),
-      }));
+      toastApiError(error, "Failed to update product status");
+      revert();
       return false;
     } finally {
       set((state) => ({
@@ -460,13 +442,23 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
   deleteProduct: async (productId) => {
     const id = String(productId);
-
     set((state) => ({
       deletingById: { ...state.deletingById, [id]: true },
     }));
 
     try {
-      await api.delete(`/api/admin/products/${productId}`);
+      const { data } = await api.delete<unknown>(
+        `/api/admin/products/${productId}`,
+      );
+      if (
+        isRecord(data) &&
+        typeof data.status === "string" &&
+        data.status !== "success"
+      ) {
+        toastApiError(data, "Failed to delete product");
+        return false;
+      }
+
       const { lastQuery } = get();
       await get().fetchProducts(lastQuery);
 
@@ -477,6 +469,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return true;
     } catch (error) {
       console.error("Error deleting product =>", error);
+      toastApiError(error, "Failed to delete product");
       return false;
     } finally {
       set((state) => ({
@@ -495,14 +488,11 @@ export const useProductStore = create<ProductState>((set, get) => ({
     ].slice(0, 100);
 
     if (uniqueIds.length === 0) {
-      set({ bulkDeleteError: "Select at least one product" });
+      toastApiError(null, "Select at least one product");
       return { ok: false, notFoundIds: [] };
     }
 
-    set({
-      bulkDeleting: true,
-      bulkDeleteError: null,
-    });
+    set({ bulkDeleting: true });
 
     try {
       const { data } = await api.post<unknown>(
@@ -515,11 +505,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
         typeof payload.status === "string" &&
         payload.status !== "success"
       ) {
-        const message =
-          typeof payload.message === "string"
-            ? payload.message
-            : "Failed to delete products";
-        set({ bulkDeleteError: message });
+        toastApiError(payload, "Failed to delete products");
         return { ok: false, notFoundIds: [] };
       }
 
@@ -541,10 +527,8 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
       return { ok: true, notFoundIds };
     } catch (error: unknown) {
-      const message =
-        getApiErrorMessage(error) ?? "Failed to delete products";
       console.error("Error bulk deleting products =>", error);
-      set({ bulkDeleteError: message });
+      toastApiError(error, "Failed to delete products");
       return { ok: false, notFoundIds: [] };
     } finally {
       set({ bulkDeleting: false });
@@ -561,7 +545,11 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return true;
     } catch (error) {
       console.error("Error fetching export history =>", error);
-      set({ exportHistory: [] });
+      set({
+        exportHistory: [],
+        exportJobsError: "Failed to load export history",
+      });
+      toastApiError(error, "Failed to load export history");
       return false;
     } finally {
       set({ loadingExportHistory: false });
@@ -588,6 +576,14 @@ export const useProductStore = create<ProductState>((set, get) => ({
         "/api/admin/exports/products",
         payload,
       );
+      if (
+        isRecord(data) &&
+        typeof data.status === "string" &&
+        data.status !== "success"
+      ) {
+        toastApiError(data, "Could not start product export");
+        return null;
+      }
       const nested = unwrapData<unknown>(data);
       const job = normalizeExportJob(nested) ?? normalizeExportJob(data);
       if (job) {
@@ -601,6 +597,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return job;
     } catch (error) {
       console.error("Error creating product export =>", error);
+      toastApiError(error, "Could not start product export");
       return null;
     } finally {
       set({ creatingProductExport: false });
@@ -616,6 +613,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return normalizeExportJob(nested) ?? normalizeExportJob(data);
     } catch (error) {
       console.error("Error creating orders export =>", error);
+      toastApiError(error, "Could not start orders export");
       return null;
     }
   },
@@ -665,6 +663,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
           ? response.data
           : new Blob([response.data]);
       if (blob.type.includes("application/json")) {
+        toastApiError(null, "Download failed");
         return false;
       }
       const disposition = response.headers?.["content-disposition"] as
@@ -678,13 +677,24 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return true;
     } catch (error) {
       console.error("Error downloading export =>", error);
+      toastApiError(error, "Download failed");
       return false;
     }
   },
 
   deleteExport: async (exportId) => {
     try {
-      await api.delete(`/api/admin/exports/${exportId}`);
+      const { data } = await api.delete<unknown>(
+        `/api/admin/exports/${exportId}`,
+      );
+      if (
+        isRecord(data) &&
+        typeof data.status === "string" &&
+        data.status !== "success"
+      ) {
+        toastApiError(data, "Could not delete export");
+        return false;
+      }
       set((state) => {
         const exportHistory = state.exportHistory.filter(
           (item) => item.id !== exportId,
@@ -698,6 +708,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return true;
     } catch (error) {
       console.error("Error deleting export =>", error);
+      toastApiError(error, "Could not delete export");
       return false;
     }
   },
@@ -710,7 +721,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
       exportJobsPage: page,
       exportJobsLastPage: 1,
       exportJobsTotal: state.exportHistory.length,
-      exportJobsError: ok ? null : "Failed to load export history",
+      exportJobsError: ok ? null : state.exportJobsError,
       loadingExportJobs: false,
     }));
     return ok;

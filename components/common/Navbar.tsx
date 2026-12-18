@@ -385,7 +385,7 @@ const Navbar = ({ onMenuClick }: NavbarProps) => {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-1.5 rounded-full cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full cursor-pointer outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0"
               aria-label="Account menu"
             >
               <Avatar className="size-8">
@@ -399,7 +399,10 @@ const Navbar = ({ onMenuClick }: NavbarProps) => {
               <ChevronDown className="size-4 text-[#98A2B3]" strokeWidth={1.75} />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuContent
+            align="end"
+            className="min-w-44 border border-[#D0D5DD]"
+          >
             <DropdownMenuItem
               onClick={() => router.push("/configuration/account")}
             >

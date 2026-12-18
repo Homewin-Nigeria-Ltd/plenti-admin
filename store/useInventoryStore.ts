@@ -3,6 +3,7 @@ import { PAGE_SIZE } from "@/lib/constant";
 import { INVENTORY_API, warehousePath } from "@/data/inventory";
 import { toastApiError } from "@/lib/apiError";
 import type {
+  CreateWarehouseRequest,
   InventoryItemApi,
   InventoryListResponse,
   InventorySearchHit,
@@ -16,16 +17,6 @@ import type {
   WarehousesResponse,
 } from "@/types/InventoryTypes";
 import { create } from "zustand";
-
-function getApiErrorMessage(err: unknown): string | null {
-  if (typeof err !== "object" || err === null) return null;
-  const response = (err as { response?: unknown }).response;
-  if (typeof response !== "object" || response === null) return null;
-  const data = (response as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return null;
-  const message = (data as { message?: unknown }).message;
-  return typeof message === "string" ? message : null;
-}
 
 const STOCK_PAGE_SIZE = 20;
 
@@ -55,6 +46,14 @@ export type InventoryStoreState = InventoryState & {
   warehouseCreateOpen: boolean;
   setWarehouseCreateOpen: (open: boolean) => void;
   deletingWarehouse: boolean;
+  savingWarehouse: boolean;
+  createWarehouse: (
+    payload: CreateWarehouseRequest & { is_active?: boolean },
+  ) => Promise<boolean>;
+  updateWarehouse: (
+    id: number,
+    payload: CreateWarehouseRequest & { is_active?: boolean },
+  ) => Promise<boolean>;
   deleteWarehouse: (id: number) => Promise<boolean>;
   fetchStockByWarehouse: (params?: {
     page?: number;
@@ -207,6 +206,49 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   warehouseCreateOpen: false,
   setWarehouseCreateOpen: (open) => set({ warehouseCreateOpen: open }),
   deletingWarehouse: false,
+  savingWarehouse: false,
+
+  createWarehouse: async (payload) => {
+    set({ savingWarehouse: true });
+    try {
+      const { data } = await api.post<{ status?: string; message?: string }>(
+        INVENTORY_API.createWarehouse,
+        payload,
+      );
+      if (data?.status && data.status !== "success") {
+        toastApiError(data, "Failed to add warehouse");
+        return false;
+      }
+      await get().fetchWarehouses({ per_page: 100 });
+      return true;
+    } catch (error) {
+      toastApiError(error, "Failed to add warehouse");
+      return false;
+    } finally {
+      set({ savingWarehouse: false });
+    }
+  },
+
+  updateWarehouse: async (id, payload) => {
+    set({ savingWarehouse: true });
+    try {
+      const { data } = await api.put<{ status?: string; message?: string }>(
+        warehousePath(id),
+        payload,
+      );
+      if (data?.status && data.status !== "success") {
+        toastApiError(data, "Failed to update warehouse");
+        return false;
+      }
+      await get().fetchWarehouses({ per_page: 100 });
+      return true;
+    } catch (error) {
+      toastApiError(error, "Failed to update warehouse");
+      return false;
+    } finally {
+      set({ savingWarehouse: false });
+    }
+  },
 
   deleteWarehouse: async (id) => {
     set({ deletingWarehouse: true });
@@ -290,20 +332,16 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
       }>(INVENTORY_API.getStatistics);
 
       if (data?.status !== "success") {
-        const message =
-          typeof data?.message === "string"
-            ? data.message
-            : "Failed to load inventory statistics";
-        set({ statisticsError: message });
+        toastApiError(data, "Failed to load inventory statistics");
+        set({ statisticsError: "Failed to load inventory statistics" });
         return false;
       }
       set({ statistics: data?.data ?? null });
       return true;
     } catch (err) {
-      const message =
-        getApiErrorMessage(err) ?? "Failed to load inventory statistics";
       console.error("Error fetching inventory statistics =>", err);
-      set({ statisticsError: message });
+      toastApiError(err, "Failed to load inventory statistics");
+      set({ statisticsError: "Failed to load inventory statistics" });
       return false;
     } finally {
       set({ loadingStatistics: false });
@@ -332,19 +370,14 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
       if (data?.status === "success") {
         set({ warehouses: warehouseRows });
         return true;
-      } else {
-        const message =
-          typeof data?.message === "string"
-            ? data.message
-            : "Failed to load warehouses";
-        set({ warehousesError: message });
-        return false;
       }
+      toastApiError(data, "Failed to load warehouses");
+      set({ warehousesError: "Failed to load warehouses" });
+      return false;
     } catch (err) {
-      const message =
-        getApiErrorMessage(err) ?? "Failed to load warehouses";
       console.error("Error fetching warehouses =>", err);
-      set({ warehousesError: message, warehouses: [] });
+      toastApiError(err, "Failed to load warehouses");
+      set({ warehousesError: "Failed to load warehouses", warehouses: [] });
       return false;
     } finally {
       set({ loadingWarehouses: false });

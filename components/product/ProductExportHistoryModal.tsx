@@ -83,7 +83,6 @@ export default function ProductExportHistoryModal({
     try {
       const ok = await downloadProductExport(job.id);
       if (ok) toast.success("Download started");
-      else toast.error("Failed to download export");
     } finally {
       setBusyId(null);
     }
@@ -94,7 +93,6 @@ export default function ProductExportHistoryModal({
     try {
       const ok = await deleteProductExport(job.id);
       if (ok) toast.success("Export deleted");
-      else toast.error("Failed to delete export");
     } finally {
       setBusyId(null);
     }
