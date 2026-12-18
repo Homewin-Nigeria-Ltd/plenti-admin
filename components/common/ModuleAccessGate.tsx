@@ -2,6 +2,7 @@
 
 import { getSidebarPermissions } from "@/lib/modulePermissions";
 import { useAccountStore } from "@/store/useAccountStore";
+import { Loader2 } from "lucide-react";
 import * as React from "react";
 
 type SidebarPermissionFlag = keyof ReturnType<typeof getSidebarPermissions>;
@@ -25,8 +26,8 @@ export function ModuleAccessGate({
 
   if (!account) {
     return (
-      <div className="rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-12 text-center">
-        <p className="text-sm text-[#667085]">Loading…</p>
+      <div className="flex min-h-[360px] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
       </div>
     );
   }

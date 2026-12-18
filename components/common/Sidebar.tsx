@@ -182,7 +182,7 @@ export default function Sidebar({
             <button
               type="button"
               className={cn(
-                "w-full flex items-center rounded-xl border border-[#EAECF0] bg-white cursor-pointer",
+                "w-full flex items-center rounded-xl border border-[#EAECF0] bg-white cursor-pointer outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0",
                 collapsed ? "justify-center p-1.5" : "gap-2.5 p-2",
               )}
               aria-label="Account menu"
@@ -213,7 +213,11 @@ export default function Sidebar({
               )}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top" className="min-w-44">
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            className="min-w-44 border border-[#D0D5DD]"
+          >
             <DropdownMenuItem
               onClick={() => router.push("/configuration/account")}
             >

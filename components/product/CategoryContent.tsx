@@ -297,7 +297,7 @@ export default function CategoryContent({
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              className="size-7 bg-transparent shadow-none"
+                              className="size-7 bg-transparent shadow-none outline-none focus:outline-none focus-visible:ring-0"
                               aria-label={`Actions for ${row.name}`}
                             >
                               <Ellipsis className="size-4" />
@@ -305,7 +305,7 @@ export default function CategoryContent({
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
                             align="end"
-                            className="w-44 rounded-xl border border-[#EAECF0] bg-white p-1 shadow-lg"
+                            className="w-44 rounded-xl border border-[#D0D5DD] bg-white p-1 shadow-lg"
                           >
                             <DropdownMenuItem
                               variant="destructive"

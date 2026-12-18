@@ -489,11 +489,7 @@ export function EditProductModal({
     }
 
     const ok = await updateProduct(product.id, patch);
-    if (!ok) {
-      const errMsg = useProductStore.getState().updateProductError;
-      toast.error(errMsg || "Failed to update product");
-      return;
-    }
+    if (!ok) return;
 
     toast.success("Product updated successfully");
     onClose();

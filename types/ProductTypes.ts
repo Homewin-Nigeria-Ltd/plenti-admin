@@ -191,11 +191,8 @@ export type ProductState = {
   togglingStatusById: Record<string, boolean>;
   deletingById: Record<string, boolean>;
   bulkDeleting: boolean;
-  bulkDeleteError: string | null;
   error: string | null;
   categoriesError: string | null;
-  createProductError: string | null;
-  updateProductError: string | null;
   currentPage: number;
   lastPage: number;
   totalItems: number;

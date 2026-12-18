@@ -30,13 +30,12 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { INVENTORY_API, warehousePath } from "@/data/inventory";
+import { INVENTORY_API } from "@/data/inventory";
 import type {
   CreateWarehouseRequest,
   WarehouseApi,
 } from "@/types/InventoryTypes";
 import api from "@/lib/api";
-import { toastApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 import { useInventoryStore } from "@/store/useInventoryStore";
 
@@ -59,46 +58,6 @@ type FieldErrors = {
   address?: string;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function firstBagMessage(
-  bag: Record<string, unknown>,
-  keys: string[],
-): string | undefined {
-  for (const key of keys) {
-    const val = bag[key];
-    if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) {
-      return val[0].trim();
-    }
-    if (typeof val === "string" && val.trim()) {
-      return val.trim();
-    }
-  }
-  return undefined;
-}
-
-function extractFieldErrors(input: unknown): FieldErrors {
-  const root = isRecord(input) ? input : null;
-  const payload =
-    root && isRecord(root.response) && isRecord(root.response.data)
-      ? root.response.data
-      : root;
-  if (!payload) return {};
-  const bag = isRecord(payload.errors)
-    ? payload.errors
-    : isRecord(payload.data)
-      ? payload.data
-      : null;
-  if (!bag) return {};
-  return {
-    name: firstBagMessage(bag, ["name"]),
-    manager: firstBagMessage(bag, ["manager_user_id", "manager"]),
-    address: firstBagMessage(bag, ["address", "location"]),
-  };
-}
-
 export function AddWarehouseModal({
   isOpen,
   onClose,
@@ -107,11 +66,13 @@ export function AddWarehouseModal({
 }: AddWarehouseModalProps) {
   const isEditing = warehouse != null;
   const warehouses = useInventoryStore((s) => s.warehouses);
+  const createWarehouse = useInventoryStore((s) => s.createWarehouse);
+  const updateWarehouse = useInventoryStore((s) => s.updateWarehouse);
+  const savingWarehouse = useInventoryStore((s) => s.savingWarehouse);
   const [name, setName] = React.useState("");
   const [managerUserId, setManagerUserId] = React.useState("");
   const [address, setAddress] = React.useState("");
   const [errors, setErrors] = React.useState<FieldErrors>({});
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [managerOptions, setManagerOptions] = React.useState<ManagerOption[]>(
     [],
   );
@@ -229,84 +190,44 @@ export function AddWarehouseModal({
       return;
     }
 
-    setIsSubmitting(true);
     setErrors({});
 
-    try {
-      const resolvedManagerUserId = Number(managerUserId);
-      const trimmedAddress = address.trim();
-      const existingLat =
-        warehouse?.lat != null && Number.isFinite(Number(warehouse.lat))
-          ? Number(warehouse.lat)
-          : undefined;
-      const existingLng =
-        warehouse?.lng != null && Number.isFinite(Number(warehouse.lng))
-          ? Number(warehouse.lng)
-          : undefined;
+    const resolvedManagerUserId = Number(managerUserId);
+    const trimmedAddress = address.trim();
+    const existingLat =
+      warehouse?.lat != null && Number.isFinite(Number(warehouse.lat))
+        ? Number(warehouse.lat)
+        : undefined;
+    const existingLng =
+      warehouse?.lng != null && Number.isFinite(Number(warehouse.lng))
+        ? Number(warehouse.lng)
+        : undefined;
 
-      const payload: CreateWarehouseRequest & { is_active?: boolean } = {
-        name: name.trim(),
-        address: trimmedAddress,
-        location: trimmedAddress,
-        description: warehouse?.description ?? "",
-        is_primary: Boolean(warehouse?.is_primary),
-        manager_user_id: resolvedManagerUserId,
-        ...(isEditing ? { is_active: warehouse?.is_active !== false } : {}),
-        ...(existingLat !== undefined && existingLng !== undefined
-          ? { lat: existingLat, lng: existingLng }
-          : {}),
-      };
+    const payload: CreateWarehouseRequest & { is_active?: boolean } = {
+      name: name.trim(),
+      address: trimmedAddress,
+      location: trimmedAddress,
+      description: warehouse?.description ?? "",
+      is_primary: Boolean(warehouse?.is_primary),
+      manager_user_id: resolvedManagerUserId,
+      ...(isEditing ? { is_active: warehouse?.is_active !== false } : {}),
+      ...(existingLat !== undefined && existingLng !== undefined
+        ? { lat: existingLat, lng: existingLng }
+        : {}),
+    };
 
-      const { data } = isEditing
-        ? await api.put<{ status?: string; message?: string }>(
-            warehousePath(warehouse.id),
-            payload,
-          )
-        : await api.post<{ status?: string; message?: string }>(
-            INVENTORY_API.createWarehouse,
-            payload,
-          );
+    const ok = isEditing
+      ? await updateWarehouse(warehouse.id, payload)
+      : await createWarehouse(payload);
 
-      if (data?.status === "success" || !data?.status) {
-        toast.success(isEditing ? "Warehouse updated" : "Warehouse added");
-        onClose();
-        onSuccess?.();
-      } else {
-        const apiFieldErrors = extractFieldErrors(data);
-        if (
-          apiFieldErrors.name ||
-          apiFieldErrors.manager ||
-          apiFieldErrors.address
-        ) {
-          setErrors(apiFieldErrors);
-        } else {
-          toastApiError(
-            data,
-            isEditing ? "Failed to update warehouse" : "Failed to add warehouse",
-          );
-        }
-      }
-    } catch (error) {
-      const apiFieldErrors = extractFieldErrors(error);
-      if (
-        apiFieldErrors.name ||
-        apiFieldErrors.manager ||
-        apiFieldErrors.address
-      ) {
-        setErrors(apiFieldErrors);
-      } else {
-        toastApiError(
-          error,
-          isEditing ? "Failed to update warehouse" : "Failed to add warehouse",
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (!ok) return;
+    toast.success(isEditing ? "Warehouse updated" : "Warehouse added");
+    onClose();
+    onSuccess?.();
   };
 
   const handleClose = () => {
-    if (!isSubmitting) onClose();
+    if (!savingWarehouse) onClose();
   };
 
   const selectedManagerLabel =
@@ -335,7 +256,7 @@ export function AddWarehouseModal({
           <button
             type="button"
             onClick={handleClose}
-            disabled={isSubmitting}
+            disabled={savingWarehouse}
             className="shrink-0 rounded-lg p-1 text-[#98A2B3] hover:bg-[#F2F4F7] hover:text-[#344054] disabled:opacity-50"
             aria-label="Close"
           >
@@ -367,7 +288,7 @@ export function AddWarehouseModal({
                   }
                 }}
                 aria-invalid={Boolean(errors.name)}
-                disabled={isSubmitting}
+                disabled={savingWarehouse}
                 className={cn(
                   "h-10 rounded-lg text-[13px] shadow-none",
                   errors.name
@@ -399,7 +320,7 @@ export function AddWarehouseModal({
                     role="combobox"
                     aria-expanded={openManager}
                     aria-invalid={Boolean(errors.manager)}
-                    disabled={isSubmitting || loadingManagers}
+                    disabled={savingWarehouse || loadingManagers}
                     className={cn(
                       "h-10 w-full justify-between rounded-lg bg-white px-3 text-[13px] font-normal shadow-none hover:bg-white",
                       !managerUserId ? "text-[#667085]" : "text-[#101828]",
@@ -485,7 +406,7 @@ export function AddWarehouseModal({
                   }
                 }}
                 aria-invalid={Boolean(errors.address)}
-                disabled={isSubmitting}
+                disabled={savingWarehouse}
                 className={cn(
                   "h-10 rounded-lg text-[13px] shadow-none",
                   errors.address
@@ -507,17 +428,17 @@ export function AddWarehouseModal({
               type="button"
               variant="outline"
               onClick={handleClose}
-              disabled={isSubmitting}
+              disabled={savingWarehouse}
               className="h-9 w-full rounded-lg border-[#D0D5DD] bg-white px-4 text-[13px] font-medium text-[#344054] sm:w-auto"
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={savingWarehouse}
               className="h-9 w-full rounded-lg bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary/90 sm:w-auto"
             >
-              {isSubmitting ? (
+              {savingWarehouse ? (
                 <span className="inline-flex items-center gap-2">
                   <Loader2 className="size-3.5 animate-spin" />
                   {isEditing ? "Saving…" : "Adding…"}
