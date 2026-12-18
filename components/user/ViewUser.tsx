@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, Ban, LifeBuoy, MapPin, Wallet } from "lucide-react";
+import { AlertCircle, ArrowLeft, Ban, LifeBuoy, MapPin, Wallet, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,7 @@ function Card({
 export default function ViewUser({ profile }: ViewUserProps) {
   const router = useRouter();
   const { updateUserStatus, actingUser } = useUserStore();
+  const [actionError, setActionError] = React.useState<string | null>(null);
   const { user, kpis, orders, addresses, pay_later: payLater } = profile;
   const tone = userAvatarTone(user.name);
   const status = statusMeta(user.status, user.status_badge);
@@ -79,11 +80,17 @@ export default function ViewUser({ profile }: ViewUserProps) {
       blocked ? `Unblock ${user.name}?` : `Block ${user.name}? They will not be able to place orders.`,
     );
     if (!ok) return;
+    setActionError(null);
     try {
       await updateUserStatus(user.id, next);
       toast.success(blocked ? "Customer unblocked" : "Customer blocked");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update customer");
+      const message =
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "Failed to update customer";
+      setActionError(message);
+      toast.error(message);
     }
   };
 
@@ -106,6 +113,26 @@ export default function ViewUser({ profile }: ViewUserProps) {
         <ArrowLeft className="size-4" />
         Back to customers
       </button>
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-4 py-3 text-[13px] text-[#B42318]"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <p>{actionError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="text-[#B42318]/70 hover:text-[#B42318]"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-4">

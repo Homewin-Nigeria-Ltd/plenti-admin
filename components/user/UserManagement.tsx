@@ -20,7 +20,6 @@ import { useDebounce } from "use-debounce";
 import { AddUserModal } from "./AddUserModal";
 import { DeactivateUserModal } from "./DeactivateUserModal";
 import {
-  ADMIN_ROLE_FILTERS,
   CUSTOMER_FILTERS,
   formatCount,
   isDeactivated,
@@ -54,6 +53,7 @@ export default function UserManagement() {
     lastPage,
     totalItems,
     tabCounts,
+    roleTabs,
     fetchUsers,
     fetchUserOptions,
     reactivateUser,
@@ -170,16 +170,24 @@ export default function UserManagement() {
         </div>
         <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-[#F2F4F7] p-1">
           {activeTab === "admin"
-            ? ADMIN_ROLE_FILTERS.map((chip) => (
+            ? (roleTabs.length > 0
+                ? roleTabs
+                : [{ key: "all", label: "All roles", count: null }]
+              ).map((chip) => (
                 <FilterChip
-                  key={chip.id}
-                  active={roleFilter === chip.id}
+                  key={chip.key}
+                  active={roleFilter === chip.key}
                   onClick={() => {
-                    setRoleFilter(chip.id);
+                    setRoleFilter(chip.key);
                     setPage(1);
                   }}
                 >
-                  {chip.label}
+                  <span>{chip.label}</span>
+                  {chip.count != null ? (
+                    <span className="ml-1.5 text-[11px] font-normal text-[#98A2B3]">
+                      {chip.count}
+                    </span>
+                  ) : null}
                 </FilterChip>
               ))
             : CUSTOMER_FILTERS.map((chip) => (

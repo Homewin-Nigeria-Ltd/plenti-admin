@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -63,6 +64,16 @@ const NEXT_LABELS: Record<number, string> = {
   3: "Next: Review",
 };
 
+const REPEAT_OPTIONS = [
+  { value: "FREQ=DAILY", label: "Daily" },
+  { value: "FREQ=WEEKLY", label: "Weekly" },
+  { value: "FREQ=MONTHLY", label: "Monthly" },
+] as const;
+
+function currentDateTimeLocal(): string {
+  return format(new Date(), "yyyy-MM-dd'T'HH:mm");
+}
+
 function newCondition(): AudienceCondition {
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -79,6 +90,8 @@ export default function CreateCampaignModal({
 }: Props) {
   const getTemplates = useNotificationsStore((s) => s.getTemplates);
   const templates = useNotificationsStore((s) => s.templates);
+  const getTemplateOptions = useNotificationsStore((s) => s.getTemplateOptions);
+  const templateOptions = useNotificationsStore((s) => s.templateOptions);
   const getAudienceOptions = useNotificationsStore((s) => s.getAudienceOptions);
   const audienceOptions = useNotificationsStore((s) => s.audienceOptions);
   const estimateAudience = useNotificationsStore((s) => s.estimateAudience);
@@ -95,6 +108,11 @@ export default function CreateCampaignModal({
   const [message, setMessage] = React.useState("");
   const [schedule, setSchedule] = React.useState<"now" | "later">("later");
   const [scheduledAt, setScheduledAt] = React.useState("");
+  const [isRepeating, setIsRepeating] = React.useState(false);
+  const [recurrenceRule, setRecurrenceRule] = React.useState<string>("FREQ=WEEKLY");
+  const [minDateTime, setMinDateTime] = React.useState<string>(() =>
+    currentDateTimeLocal(),
+  );
   const [estimate, setEstimate] = React.useState<AudienceEstimate | null>(null);
   const [estimating, setEstimating] = React.useState(false);
 
@@ -110,13 +128,61 @@ export default function CreateCampaignModal({
     setMessage("");
     setSchedule("later");
     setScheduledAt("");
+    setIsRepeating(false);
+    setRecurrenceRule("FREQ=WEEKLY");
+    setMinDateTime(currentDateTimeLocal());
     setEstimate(null);
     void (async () => {
       setLoadingTemplates(true);
-      await Promise.all([getTemplates(), getAudienceOptions()]);
+      await Promise.all([
+        getTemplates(),
+        getTemplateOptions(),
+        getAudienceOptions(),
+      ]);
       setLoadingTemplates(false);
     })();
-  }, [open, getTemplates, getAudienceOptions]);
+  }, [open, getTemplates, getTemplateOptions, getAudienceOptions]);
+
+  React.useEffect(() => {
+    if (step === 3) {
+      setMinDateTime(currentDateTimeLocal());
+    }
+  }, [step]);
+
+  const selectedTemplate = React.useMemo(
+    () => templates.find((t) => t.id.toString() === templateId) ?? null,
+    [templates, templateId],
+  );
+
+  const quietHoursNotice = React.useMemo(() => {
+    if (!selectedTemplate?.quiet_hours_enabled) return null;
+    const rawTemplate = selectedTemplate as unknown as Record<string, unknown>;
+    const templateMsg =
+      typeof rawTemplate.quiet_hours_message === "string" &&
+      rawTemplate.quiet_hours_message.trim()
+        ? rawTemplate.quiet_hours_message.trim()
+        : typeof rawTemplate.quiet_hours_label === "string" &&
+            rawTemplate.quiet_hours_label.trim()
+          ? rawTemplate.quiet_hours_label.trim()
+          : null;
+    if (templateMsg) return templateMsg;
+    const apiLabel = templateOptions?.quiet_hours?.label?.trim();
+    if (apiLabel) return apiLabel;
+    if (
+      templateOptions?.quiet_hours?.start &&
+      templateOptions?.quiet_hours?.end
+    ) {
+      return `Quiet hours are enabled (${templateOptions.quiet_hours.start} – ${templateOptions.quiet_hours.end}).`;
+    }
+    return "Quiet hours are enabled for this template.";
+  }, [selectedTemplate, templateOptions]);
+
+  const isScheduledInPast = React.useMemo(() => {
+    if (schedule !== "later" || !scheduledAt) return false;
+    const picked = new Date(scheduledAt);
+    if (!isValid(picked)) return false;
+    return picked.getTime() < Date.now() - 60_000;
+  }, [schedule, scheduledAt]);
 
   const audienceSegments = React.useMemo(() => {
     if (audienceOptions?.audiences?.length) return audienceOptions.audiences;
@@ -252,13 +318,22 @@ export default function CreateCampaignModal({
     return parts.join(" · ") || "—";
   }, [channels, estimate]);
 
+  const repeatLabel = React.useMemo(
+    () =>
+      REPEAT_OPTIONS.find((opt) => opt.value === recurrenceRule)?.label ??
+      recurrenceRule,
+    [recurrenceRule],
+  );
+
   const reviewSendsLabel = React.useMemo(() => {
-    if (schedule === "now") return "Immediately";
+    if (schedule === "now") {
+      return isRepeating ? `Immediately · Repeats ${repeatLabel.toLowerCase()}` : "Immediately";
+    }
     if (!scheduledAt) return "—";
     const date = new Date(scheduledAt);
-    if (!isValid(date)) return scheduledAt;
-    return format(date, "EEEE d MMM, h:mm a");
-  }, [schedule, scheduledAt]);
+    const formatted = !isValid(date) ? scheduledAt : format(date, "EEEE d MMM, h:mm a");
+    return isRepeating ? `${formatted} · Repeats ${repeatLabel.toLowerCase()}` : formatted;
+  }, [schedule, scheduledAt, isRepeating, repeatLabel]);
 
   const reviewSmsCostLabel = React.useMemo(() => {
     if (!channels.includes("sms")) return "—";
@@ -310,8 +385,10 @@ export default function CreateCampaignModal({
           message.trim().length > 0 &&
           title.trim().length > 0
         : step === 3
-          ? schedule === "now" || scheduledAt.length > 0
-          : true;
+          ? (schedule === "now" ||
+              (scheduledAt.length > 0 && !isScheduledInPast)) &&
+            (!isRepeating || recurrenceRule.trim().length > 0)
+          : !isScheduledInPast;
 
   const primaryChannel = (
     channels[0] === "push" ? "push" : channels[0]
@@ -340,7 +417,13 @@ export default function CreateCampaignModal({
           ? new Date(scheduledAt).toISOString()
           : new Date().toISOString(),
       is_draft: false,
-      is_repeating: false,
+      is_repeating: isRepeating,
+      ...(isRepeating && recurrenceRule
+        ? {
+            recurrence_rule: recurrenceRule,
+            recurrence_label: repeatLabel,
+          }
+        : {}),
     };
     onSubmit?.(payload);
   };
@@ -637,6 +720,12 @@ export default function CreateCampaignModal({
                     </SelectContent>
                   </Select>
                 )}
+                {quietHoursNotice ? (
+                  <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#B2DDFF] bg-[#EFF8FF] px-3 py-2.5 text-[12px] text-[#175CD3]">
+                    <Info className="mt-0.5 size-4 shrink-0" />
+                    <p>{quietHoursNotice}</p>
+                  </div>
+                ) : null}
               </div>
 
               <div>
@@ -717,13 +806,61 @@ export default function CreateCampaignModal({
                 </label>
               </RadioGroup>
               {schedule === "later" ? (
-                <input
-                  type="datetime-local"
-                  value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#E4E6EB] px-3 text-[14px] outline-none"
-                />
+                <div className="space-y-1.5">
+                  <input
+                    type="datetime-local"
+                    min={minDateTime}
+                    value={scheduledAt}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                    className={cn(
+                      "h-10 w-full rounded-lg border px-3 text-[14px] outline-none",
+                      isScheduledInPast
+                        ? "border-[#FDA29B] bg-[#FEF3F2] text-[#B42318]"
+                        : "border-[#E4E6EB]",
+                    )}
+                  />
+                  {isScheduledInPast ? (
+                    <p className="text-[12px] text-[#D92D20]">
+                      Please choose a future date and time.
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
+
+              <div className="rounded-xl border border-[#E4E6EB] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13px] font-medium text-[#101828]">
+                      Repeat campaign
+                    </p>
+                    <p className="text-[12px] text-[#667085]">
+                      Automatically send this campaign on a recurring schedule
+                    </p>
+                  </div>
+                  <Switch
+                    checked={isRepeating}
+                    onCheckedChange={setIsRepeating}
+                    aria-label="Repeat campaign"
+                  />
+                </div>
+                {isRepeating ? (
+                  <Select
+                    value={recurrenceRule}
+                    onValueChange={setRecurrenceRule}
+                  >
+                    <SelectTrigger className="h-10 w-full rounded-lg border-[#E4E6EB] text-[13px]">
+                      <SelectValue placeholder="Choose repeat frequency" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {REPEAT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -768,12 +905,12 @@ export default function CreateCampaignModal({
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-xl border border-[#B2DDFF] bg-[#EFF8FF] px-3 py-2.5 text-[13px] text-[#175CD3]">
-                <Info className="mt-0.5 size-4 shrink-0" />
-                <p>
-                  Quiet hours are on, so nothing goes out between 9 PM and 7 AM.
-                </p>
-              </div>
+              {quietHoursNotice ? (
+                <div className="flex items-start gap-2 rounded-xl border border-[#B2DDFF] bg-[#EFF8FF] px-3 py-2.5 text-[13px] text-[#175CD3]">
+                  <Info className="mt-0.5 size-4 shrink-0" />
+                  <p>{quietHoursNotice}</p>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
