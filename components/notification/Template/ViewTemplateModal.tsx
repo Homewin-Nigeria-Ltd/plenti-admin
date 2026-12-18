@@ -69,10 +69,10 @@ export const ViewTemplateModal = ({ template, onClose }: Props) => {
         {/* Variables */}
         <div className="mb-8">
           <span className="text-gray-400 text-[10px] font-bold uppercase tracking-widest block mb-3">
-            Variables ({template.variables.length})
+            Variables ({(template.variables ?? []).length})
           </span>
           <div className="flex flex-wrap gap-2">
-            {template.variables.map((v) => (
+            {(template.variables ?? []).map((v) => (
               <span
                 key={v}
                 className="px-3 py-1.5 bg-[#FEFEEB] text-[#ADA605] text-xs rounded-lg font-mono"
@@ -87,7 +87,7 @@ export const ViewTemplateModal = ({ template, onClose }: Props) => {
         <div className="flex items-center gap-6 text-gray-400 text-xs font-medium pt-4">
           <div className="flex items-center gap-1.5">
             <Eye size={16} />
-            {template.usage_count.toLocaleString()} uses
+            {(template.usage_count ?? 0).toLocaleString()} uses
           </div>
           <div>Last: {template.last_used_at || "Never"}</div>
         </div>

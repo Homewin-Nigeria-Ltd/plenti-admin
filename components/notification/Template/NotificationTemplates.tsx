@@ -140,7 +140,7 @@ const NotificationTemplates: React.FC = () => {
 
             {/* Variables */}
             <div className="flex flex-wrap gap-2 mb-6">
-              {template.variables.map((variable, idx) => (
+              {(template.variables ?? []).map((variable, idx) => (
                 <span
                   key={idx}
                   className="px-2 py-1 bg-[#FEFEEB] text-[#ADA605] text-xs rounded font-mono"
@@ -155,7 +155,7 @@ const NotificationTemplates: React.FC = () => {
               <div className="flex items-center gap-4 text-sm text-gray-400">
                 <div className="flex items-center gap-1.5">
                   <Eye />
-                  {formatNumber(template.usage_count)} uses
+                  {formatNumber(template.usage_count ?? 0)} uses
                 </div>
                 {template.last_used_at && (
                   <div>Last: {template.last_used_at}</div>

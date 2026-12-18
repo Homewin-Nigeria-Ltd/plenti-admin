@@ -22,10 +22,10 @@ export default function StatCard({ stat }: { stat: SalesStat }) {
       </div>
       <div className="flex items-end justify-between">
         <div className="flex flex-col gap-2">
-          <p className="text-[32px] font-semibold leading-tight text-[#0B1E66]">
+          <p className="text-[32px] font-semibold leading-tight text-primary">
             {stat.value}
           </p>
-          <p className="text-xs text-[#1A3FA3] bg-[#E8EEFF] rounded-2xl px-3 py-1 w-fit">
+          <p className="text-xs text-primary bg-[#E8EEFF] rounded-2xl px-3 py-1 w-fit">
             {stat.subtitle}
           </p>
         </div>

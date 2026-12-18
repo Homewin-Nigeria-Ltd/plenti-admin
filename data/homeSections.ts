@@ -1,15 +1,18 @@
 export const HOME_SECTIONS_API = {
   list: "/api/admin/home-sections",
-};
+} as const;
 
-export function homeSectionPath(id: number) {
-  return `${HOME_SECTIONS_API.list}/${id}`;
+export function homeSectionPath(id: string | number): string {
+  return `/api/admin/home-sections/${id}`;
 }
 
-export function homeSectionProductsPath(id: number) {
-  return `${homeSectionPath(id)}/products`;
+export function homeSectionProductsPath(id: string | number): string {
+  return `/api/admin/home-sections/${id}/products`;
 }
 
-export function homeSectionProductPath(id: number, productId: number) {
-  return `${homeSectionProductsPath(id)}/${productId}`;
+export function homeSectionProductPath(
+  id: string | number,
+  productId: string | number,
+): string {
+  return `/api/admin/home-sections/${id}/products/${productId}`;
 }

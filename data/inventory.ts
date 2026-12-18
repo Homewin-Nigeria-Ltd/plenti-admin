@@ -13,11 +13,47 @@ export const INVENTORY_API = {
   adjustStock: "/api/admin/inventory",
   transfer: "/api/admin/inventory/transfer",
   transfers: "/api/admin/inventory/transfers",
+  stockTransfers: "/api/admin/inventory/stock-transfers",
   transferRequests: "/api/admin/inventory/transfer-requests",
   auditLog: "/api/admin/inventory/audit-log",
+  auditLogSummary: "/api/admin/inventory/audit-log/summary",
   lowStockAlerts: "/api/admin/inventory/low-stock-alerts",
-  restockRecommendations: "/api/admin/restock-recommendations",
+  outOfStock: "/api/admin/inventory/out-of-stock",
+  stockAlerts: "/api/admin/inventory/alerts",
+  alertsCount: "/api/admin/inventory/alerts/count",
+  alertSettings: "/api/admin/inventory/alert-settings",
+  restockRecommendations: "/api/admin/inventory/reorder-recommendations",
+  reorderRecommendations: "/api/admin/inventory/reorder-recommendations",
+  reorderRequests: "/api/admin/inventory/reorder-requests",
+  suppliers: "/api/admin/inventory/suppliers",
+  stockByWarehouse: "/api/admin/inventory/stock-by-warehouse",
+  newStock: "/api/admin/inventory/new-stock",
+  transferDistance: "/api/admin/inventory/transfer/distance",
 } as const;
+
+export function warehousePath(id: string | number): string {
+  return `/api/admin/warehouses/${id}`;
+}
+
+export function warehouseProductsPath(id: string | number): string {
+  return `/api/admin/warehouses/${id}/products`;
+}
+
+export function inventorySupplierPath(id: string | number): string {
+  return `/api/admin/inventory/suppliers/${id}`;
+}
+
+export function inventoryReorderRequestPath(id: string | number): string {
+  return `/api/admin/inventory/reorder-requests/${id}`;
+}
+
+export function inventoryReorderRequestStatusPath(id: string | number): string {
+  return `/api/admin/inventory/reorder-requests/${id}/status`;
+}
+
+export function inventoryStockTransferPath(transferId: number | string): string {
+  return `/api/admin/inventory/stock-transfers/${transferId}`;
+}
 
 export function inventoryTransferApprovePath(transferId: number | string): string {
   return `/api/admin/inventory/transfer/${transferId}/approve`;
@@ -25,6 +61,10 @@ export function inventoryTransferApprovePath(transferId: number | string): strin
 
 export function inventoryTransferRejectPath(transferId: number | string): string {
   return `/api/admin/inventory/transfer/${transferId}/reject`;
+}
+
+export function inventoryTransferReceivePath(transferId: number | string): string {
+  return `/api/admin/inventory/transfer/${transferId}/receive`;
 }
 
 export const mockWarehouses: Warehouse[] = [

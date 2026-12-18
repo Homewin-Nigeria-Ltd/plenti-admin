@@ -124,9 +124,9 @@ const CampaignAnalytics: React.FC = () => {
                       />
                     </svg>
                     {new Date(
-                      campaign.scheduled_at
-                        ? campaign.scheduled_at
-                        : campaign.created_at,
+                      campaign.scheduled_at ??
+                        campaign.created_at ??
+                        Date.now(),
                     ).toLocaleString()}
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -181,37 +181,37 @@ const CampaignAnalytics: React.FC = () => {
               {/* Delivered */}
               <div className="bg-green-50 rounded-lg p-4 text-center">
                 <span className="text-xl font-bold text-[#0F973D]">
-                  {formatNumber(campaign.delivered_count)}
+                  {formatNumber(campaign.delivered_count ?? 0)}
                 </span>
                 <p className="text-sm text-[#98A2B3] mt-1">
-                  Delivered ({campaign.delivery_rate}%)
+                  Delivered ({campaign.delivery_rate ?? 0}%)
                 </p>
               </div>
 
               {/* Opened */}
               <div className="bg-orange-50 rounded-lg p-4 text-center">
                 <span className="text-xl font-bold text-[#F3A218]">
-                  {formatNumber(campaign.opened_count)}
+                  {formatNumber(campaign.opened_count ?? 0)}
                 </span>
                 <p className="text-sm text-[#98A2B3] mt-1">
-                  Opened ({campaign.open_rate}%)
+                  Opened ({campaign.open_rate ?? 0}%)
                 </p>
               </div>
 
               {/* Clicked */}
               <div className="bg-blue-50 rounded-lg p-4 text-center">
                 <span className="text-xl font-bold text-[#0B1E66]">
-                  {formatNumber(campaign.clicked_count)}
+                  {formatNumber(campaign.clicked_count ?? 0)}
                 </span>
                 <p className="text-sm text-[#98A2B3] mt-1">
-                  Clicked ({campaign.click_rate}%)
+                  Clicked ({campaign.click_rate ?? 0}%)
                 </p>
               </div>
 
               {/* Failed */}
               <div className="bg-red-50 rounded-lg p-4 text-center">
                 <span className="text-xl font-bold text-[#D42620]">
-                  {formatNumber(campaign.failed_count)}
+                  {formatNumber(campaign.failed_count ?? 0)}
                 </span>
                 <p className="text-sm text-[#98A2B3] mt-1">Failed</p>
               </div>

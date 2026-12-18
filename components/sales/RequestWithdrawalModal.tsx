@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { useWithdrawalsStore } from "@/store/sales/useWithdrawalsStore";
 
 type RequestWithdrawalModalProps = {
   isOpen: boolean;
@@ -18,9 +19,10 @@ export function RequestWithdrawalModal({
   onClose,
   availableBalance = 125500,
 }: RequestWithdrawalModalProps) {
+  const { createWithdrawal, acting } = useWithdrawalsStore();
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmitting = acting;
 
   const isFormValid = useMemo(
     () => amount.trim().length > 0 && parseFloat(amount) > 0,
@@ -36,22 +38,15 @@ export function RequestWithdrawalModal({
   const handleSubmit = async () => {
     if (!isFormValid) return;
 
-    setIsSubmitting(true);
-    try {
-      // TODO: Call withdrawal API endpoint
-      // await api.post('/api/sales/withdrawals', {
-      //   amount: parseFloat(amount),
-      //   notes: notes.trim(),
-      // });
-
-      // For now, just close the modal
-      console.log("Withdrawal request:", { amount, notes });
+    const ok = await createWithdrawal({
+      amount: parseFloat(amount),
+      description: notes.trim() || undefined,
+    });
+    if (ok) {
       toast.success("Withdrawal request submitted successfully!");
       handleClose();
-    } catch (error) {
-      console.error("Failed to submit withdrawal request:", error);
-    } finally {
-      setIsSubmitting(false);
+    } else {
+      toast.error("Could not submit this withdrawal request");
     }
   };
 
@@ -73,7 +68,7 @@ export function RequestWithdrawalModal({
               aria-label="Close dialog"
               className="absolute top-0 right-0 flex size-8 items-center justify-center rounded-full hover:bg-[#F2F4F7]"
             >
-              <X className="size-5 text-[#0B1E66]" />
+              <X className="size-5 text-primary" />
             </button>
           </div>
 
@@ -114,7 +109,7 @@ export function RequestWithdrawalModal({
             type="button"
             onClick={handleSubmit}
             disabled={!isFormValid || isSubmitting}
-            className="mt-8 w-full rounded-lg bg-[#0B1E66] py-3 text-base font-semibold text-white hover:bg-[#0B1E66]/90 disabled:cursor-not-allowed disabled:bg-[#C9D1E5] transition-colors"
+            className="mt-8 w-full rounded-lg bg-primary py-3 text-base font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-[#C9D1E5] transition-colors"
           >
             {isSubmitting ? "Submitting..." : "Submit Request"}
           </button>

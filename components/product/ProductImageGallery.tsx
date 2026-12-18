@@ -49,7 +49,7 @@ export function ProductImageGallery({ product }: ProductImageGalleryProps) {
               event.stopPropagation();
               go(safeIndex - 1);
             }}
-            className="absolute left-2 top-1/2 -translate-y-1/2 size-7 rounded-full bg-white/90 text-[#0B1E66] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-[1]"
+            className="absolute left-2 top-1/2 -translate-y-1/2 size-7 rounded-full bg-white/90 text-primary flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-[1]"
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -60,7 +60,7 @@ export function ProductImageGallery({ product }: ProductImageGalleryProps) {
               event.stopPropagation();
               go(safeIndex + 1);
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 size-7 rounded-full bg-white/90 text-[#0B1E66] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-[1]"
+            className="absolute right-2 top-1/2 -translate-y-1/2 size-7 rounded-full bg-white/90 text-primary flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-[1]"
           >
             <ChevronRight className="size-4" />
           </button>

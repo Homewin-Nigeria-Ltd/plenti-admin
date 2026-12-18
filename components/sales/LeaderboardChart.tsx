@@ -16,7 +16,7 @@ interface LeaderboardChartProps {
 const chartConfig = {
   value: {
     label: "Sales",
-    color: "#0B1E66",
+    color: "var(--primary)",
   },
 };
 
@@ -97,7 +97,7 @@ export default function LeaderboardChart({ data }: LeaderboardChartProps) {
             <ChartTooltip content={<ChartTooltipContent />} />
             <Bar
               dataKey="value"
-              fill="#0B1E66"
+              fill="var(--primary)"
               radius={[0, 6, 6, 0]}
               barSize={28}
             />

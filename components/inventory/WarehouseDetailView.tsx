@@ -2,50 +2,22 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-// import { mockRecentStock, mockStockLevel } from "@/data/inventory";
-// import StockLevelCard from "./StockLevelCard";
-// import RecentlyStockCard from "./RecentlyStockCard";
 import InventoryTableWrapper from "./InventoryTableWrapper";
+import { AddWarehouseModal } from "./AddWarehouseModal";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft } from "lucide-react";
-// import type { StockLevel, RecentStock } from "@/types/InventoryTypes";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { ArrowLeft, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-
-// const PLACEHOLDER_PRODUCT_IMAGE = "https://ui-avatars.com/api/?name=P&size=56";
-
-// function useStatisticsMapped() {
-//   const { statistics, loadingStatistics } = useInventoryStore();
-
-//   const stockLevel: StockLevel = React.useMemo(() => {
-//     if (!statistics?.stock_level_breakdown) return mockStockLevel;
-//     const b = statistics.stock_level_breakdown;
-//     return {
-//       activeInStock: Number(statistics.total_stock_quantity) || 0,
-//       highStock: b.in_stock.percentage,
-//       mediumStock: b.low_stock.percentage,
-//       lowStock: b.out_of_stock.percentage,
-//       highStockItems: b.in_stock.count,
-//       mediumStockItems: b.low_stock.count,
-//       lowStockItems: b.out_of_stock.count,
-//     };
-//   }, [statistics]);
-
-//   const recentStocks: RecentStock[] = React.useMemo(() => {
-//     if (!statistics?.recent_stocks?.length) return mockRecentStock;
-//     return statistics.recent_stocks.map((s) => ({
-//       id: String(s.id),
-//       productName: s.name,
-//       productImage: PLACEHOLDER_PRODUCT_IMAGE,
-//       purchasedBy: "—",
-//       quantity: s.stock,
-//       category: s.category,
-//       price: s.price,
-//     }));
-//   }, [statistics]);
-
-//   return { stockLevel, recentStocks, loadingStatistics };
-// }
+import { toast } from "sonner";
 
 type WarehouseDetailViewProps = {
   warehouseId: string;
@@ -60,21 +32,35 @@ export default function WarehouseDetailView({
     warehouses,
     loadingWarehouses,
     fetchWarehouses,
+    deleteWarehouse,
+    deletingWarehouse,
   } = useInventoryStore();
-  // const { stockLevel, recentStocks, loadingStatistics } = useStatisticsMapped();
+
+  const [editOpen, setEditOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetchInventoryStatistics();
-    fetchWarehouses();
+    fetchWarehouses({ per_page: 100 });
   }, [fetchInventoryStatistics, fetchWarehouses]);
 
   const warehouse = React.useMemo(() => {
     return warehouses.find((w) => String(w.id) === warehouseId);
   }, [warehouses, warehouseId]);
 
+  const handleConfirmDelete = async () => {
+    if (!warehouse) return;
+    const ok = await deleteWarehouse(warehouse.id);
+    if (ok) {
+      toast.success("Warehouse deleted");
+      setDeleteOpen(false);
+      router.push("/inventory/warehouses");
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-start gap-4">
         <Button
           variant="ghost"
           size="icon"
@@ -83,8 +69,8 @@ export default function WarehouseDetailView({
         >
           <ArrowLeft className="size-5" />
         </Button>
-        <div className="flex-1">
-          {loadingWarehouses ? (
+        <div className="min-w-0 flex-1">
+          {loadingWarehouses && !warehouse ? (
             <div className="space-y-2">
               <Skeleton className="h-7 w-64" />
               <Skeleton className="h-4 w-48" />
@@ -94,21 +80,21 @@ export default function WarehouseDetailView({
               <h1 className="text-2xl font-semibold text-[#101928]">
                 {warehouse.name}
               </h1>
-              <p className="text-sm text-neutral-500 mt-1">
-                {warehouse.address}
+              <p className="mt-1 text-sm text-neutral-500">
+                {warehouse.address || warehouse.location}
                 {warehouse.is_primary ? " · Primary" : ""} · Manager:{" "}
-                {warehouse.manager}
+                {warehouse.manager_user?.name || warehouse.manager || "—"}
               </p>
               {warehouse.lat != null &&
                 warehouse.lng != null &&
                 Number.isFinite(Number(warehouse.lat)) &&
                 Number.isFinite(Number(warehouse.lng)) && (
-                  <p className="text-xs text-neutral-500 mt-1 font-mono">
+                  <p className="mt-1 font-mono text-xs text-neutral-500">
                     {Number(warehouse.lat)}, {Number(warehouse.lng)}
                   </p>
                 )}
               {warehouse.description && (
-                <p className="text-sm text-neutral-600 mt-2">
+                <p className="mt-2 text-sm text-neutral-600">
                   {warehouse.description}
                 </p>
               )}
@@ -121,14 +107,30 @@ export default function WarehouseDetailView({
             </div>
           )}
         </div>
-      </div>
 
-      {/* {!loadingStatistics && (
-        <div className="grid grid-col-1 md:grid-cols-2 gap-4">
-          <StockLevelCard stockLevel={stockLevel} />
-          <RecentlyStockCard recentStocks={recentStocks.slice(0, 4)} />
-        </div>
-      )} */}
+        {warehouse ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditOpen(true)}
+              className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] font-medium text-[#344054]"
+            >
+              <Pencil className="mr-1.5 size-3.5" />
+              Edit Warehouse
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => setDeleteOpen(true)}
+              className="h-9 rounded-lg text-[13px] font-medium"
+            >
+              <Trash2 className="mr-1.5 size-3.5" />
+              Delete
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       <div className="space-y-4">
         <InventoryTableWrapper
@@ -136,6 +138,60 @@ export default function WarehouseDetailView({
           warehouseId={warehouseId}
         />
       </div>
+
+      <AddWarehouseModal
+        isOpen={editOpen}
+        onClose={() => setEditOpen(false)}
+        warehouse={warehouse ?? null}
+        onSuccess={() => {
+          setEditOpen(false);
+          void fetchWarehouses({ per_page: 100 });
+        }}
+      />
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deletingWarehouse) setDeleteOpen(false);
+        }}
+      >
+        <AlertDialogContent className="rounded-[12px] border-0 p-6 sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-center text-[18px] text-primary">
+              Delete this warehouse?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-center text-sm text-[#667085]">
+              {warehouse?.name
+                ? `"${warehouse.name}" will be permanently removed.`
+                : "This warehouse will be permanently removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-center">
+            <AlertDialogCancel
+              disabled={deletingWarehouse}
+              className="h-11 rounded-[8px] border border-primary bg-transparent text-primary hover:bg-gray-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingWarehouse}
+              className="h-11 rounded-[8px]"
+              onClick={handleConfirmDelete}
+            >
+              {deletingWarehouse ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting…
+                </span>
+              ) : (
+                "Delete Warehouse"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,24 +1,31 @@
 import api from "@/lib/api";
+import { downloadBlob } from "@/components/sales/salesView";
 import type { Product } from "@/data/products";
 import type {
   AdminProductsResponse,
+  CreateProductExportBody,
   CreateProductRequest,
   CreateProductResponse,
+  ProductExportFormat,
   ProductExportJob,
   ProductState,
+  ProductStatistics,
   PublicCategoriesResponse,
   UpdateProductRequest,
   UpdateProductResponse,
 } from "@/types/ProductTypes";
 import { create } from "zustand";
+import { getApiErrorMessage as getDetailedApiErrorMessage } from "@/lib/apiError";
 import { mapAdminProductsToUi } from "@/lib/mappers/products";
 import { flattenCategoryOptions, resolveCategoryLabels } from "@/lib/mappers/categories";
 
-const EXPORT_POLL_INTERVAL_MS = 2000;
-const EXPORT_POLL_MAX_ATTEMPTS = 90;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function numberOrUndef(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 function getApiErrorMessage(err: unknown): string | null {
@@ -32,135 +39,85 @@ function getApiErrorMessage(err: unknown): string | null {
   return typeof message === "string" ? message : null;
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function unwrapData<T>(payload: unknown): T | null {
+  if (!isRecord(payload)) return null;
+  if (payload.data != null && typeof payload.data === "object") {
+    return payload.data as T;
+  }
+  return payload as T;
 }
 
-function nullableNumber(value: unknown): number | null {
-  if (value == null || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+function filenameFromDisposition(
+  header: string | undefined,
+  fallback: string,
+): string {
+  if (!header) return fallback;
+  const match = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(header);
+  if (!match?.[1]) return fallback;
+  try {
+    return decodeURIComponent(match[1].replace(/"/g, "").trim());
+  } catch {
+    return match[1].replace(/"/g, "").trim() || fallback;
+  }
 }
 
-function mapExportJob(raw: unknown): ProductExportJob | null {
-  if (!isRecord(raw) || raw.id == null) return null;
-  const id = Number(raw.id);
-  if (!Number.isFinite(id)) return null;
+function normalizeExportJob(raw: unknown): ProductExportJob | null {
+  if (!isRecord(raw)) return null;
+  const id = Number(raw.id ?? raw.export_id);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const status =
+    typeof raw.status === "string" && raw.status.trim()
+      ? raw.status.trim()
+      : "pending";
   return {
     id,
-    type: typeof raw.type === "string" ? raw.type : "products",
-    status: typeof raw.status === "string" ? raw.status : "pending",
-    format: typeof raw.format === "string" ? raw.format : "csv",
-    filters: raw.filters ?? [],
-    file_path: typeof raw.file_path === "string" ? raw.file_path : null,
-    file_name: typeof raw.file_name === "string" ? raw.file_name : null,
+    type: typeof raw.type === "string" ? raw.type : undefined,
+    format:
+      typeof raw.format === "string"
+        ? (raw.format as ProductExportFormat | string)
+        : undefined,
+    status,
+    progress_pct: numberOrUndef(raw.progress_pct ?? raw.progress),
+    current_step_label:
+      typeof raw.current_step_label === "string"
+        ? raw.current_step_label
+        : typeof raw.step === "string"
+          ? raw.step
+          : null,
+    file_name:
+      typeof raw.file_name === "string"
+        ? raw.file_name
+        : typeof raw.filename === "string"
+          ? raw.filename
+          : null,
     download_url:
       typeof raw.download_url === "string" ? raw.download_url : null,
-    user_id: nullableNumber(raw.user_id),
-    total_records: nullableNumber(raw.total_records),
-    processed_records: nullableNumber(raw.processed_records),
-    error_message:
-      typeof raw.error_message === "string"
-        ? raw.error_message
-        : typeof raw.error === "string"
-          ? raw.error
-          : null,
+    created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     completed_at:
       typeof raw.completed_at === "string" ? raw.completed_at : null,
-    created_at: typeof raw.created_at === "string" ? raw.created_at : null,
-    updated_at: typeof raw.updated_at === "string" ? raw.updated_at : null,
+    error:
+      typeof raw.error === "string"
+        ? raw.error
+        : typeof raw.message === "string" && status === "failed"
+          ? raw.message
+          : null,
   };
 }
 
-function unwrapExportJob(payload: unknown): ProductExportJob | null {
-  if (!isRecord(payload)) return null;
-  if (isRecord(payload.data)) return mapExportJob(payload.data);
-  return mapExportJob(payload);
-}
-
-function unwrapExportJobsPage(payload: unknown): {
-  jobs: ProductExportJob[];
-  currentPage: number;
-  lastPage: number;
-  total: number;
-} {
-  if (!isRecord(payload)) {
-    return { jobs: [], currentPage: 1, lastPage: 1, total: 0 };
-  }
-  const root = isRecord(payload.data) ? payload.data : payload;
+function normalizeExportList(payload: unknown): ProductExportJob[] {
+  const root = unwrapData<unknown>(payload) ?? payload;
   const list = Array.isArray(root)
     ? root
-    : Array.isArray(root.data)
+    : isRecord(root) && Array.isArray(root.data)
       ? root.data
-      : Array.isArray(root.items)
-        ? root.items
+      : isRecord(root) &&
+          isRecord(root.data) &&
+          Array.isArray((root.data as { data?: unknown }).data)
+        ? ((root.data as { data: unknown[] }).data)
         : [];
-  const jobs = list
-    .map(mapExportJob)
-    .filter((job): job is ProductExportJob => job != null)
-    .filter((job) => job.type === "products");
-
-  return {
-    jobs,
-    currentPage: nullableNumber(root.current_page) ?? 1,
-    lastPage: nullableNumber(root.last_page) ?? 1,
-    total: nullableNumber(root.total) ?? jobs.length,
-  };
-}
-
-function isExportCompleted(status: string) {
-  const key = status.toLowerCase();
-  return (
-    key === "completed" ||
-    key === "complete" ||
-    key === "ready" ||
-    key === "success" ||
-    key === "done"
-  );
-}
-
-function isExportFailed(status: string) {
-  const key = status.toLowerCase();
-  return key === "failed" || key === "error" || key === "cancelled";
-}
-
-async function downloadExportBlob(
-  jobId: number,
-  preferredName?: string | null,
-): Promise<boolean> {
-  const response = await api.get(`/api/admin/exports/${jobId}/download`, {
-    responseType: "blob",
-    headers: { Accept: "text/csv, application/octet-stream, */*" },
-  });
-
-  const blob =
-    response.data instanceof Blob
-      ? response.data
-      : new Blob([response.data], { type: "text/csv" });
-
-  if (blob.type.includes("application/json")) {
-    const text = await blob.text();
-    try {
-      const parsed = JSON.parse(text) as { message?: string };
-      console.error("Error downloading export =>", parsed);
-    } catch {
-      console.error("Error downloading export =>", text);
-    }
-    return false;
-  }
-
-  const disposition = response.headers["content-disposition"];
-  const fallbackName = preferredName ?? "products.csv";
-  const filename = filenameFromDisposition(disposition, fallbackName);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-  return true;
+  return list
+    .map((item) => normalizeExportJob(item))
+    .filter((job): job is ProductExportJob => job !== null);
 }
 
 export const useProductStore = create<ProductState>((set, get) => ({
@@ -173,14 +130,6 @@ export const useProductStore = create<ProductState>((set, get) => ({
   deletingById: {},
   bulkDeleting: false,
   bulkDeleteError: null,
-  exportingProducts: false,
-  exportPhase: "idle",
-  exportJobs: [],
-  exportJobsPage: 1,
-  exportJobsLastPage: 1,
-  exportJobsTotal: 0,
-  loadingExportJobs: false,
-  exportJobsError: null,
   error: null,
   categoriesError: null,
   createProductError: null,
@@ -191,7 +140,18 @@ export const useProductStore = create<ProductState>((set, get) => ({
   perPage: 20,
   categoryOptions: [],
   categoriesTree: [],
-  lastQuery: { page: 1, categoryId: null, search: "" },
+  lastQuery: { page: 1, perPage: 20, categoryId: null, search: "" },
+  statistics: null,
+  loadingStatistics: false,
+  exportHistory: [],
+  loadingExportHistory: false,
+  creatingProductExport: false,
+  exportJobs: [],
+  exportJobsPage: 1,
+  exportJobsLastPage: 1,
+  exportJobsTotal: 0,
+  loadingExportJobs: false,
+  exportJobsError: null,
 
   fetchCategories: async () => {
     set({ loadingCategories: true, categoriesError: null });
@@ -249,11 +209,62 @@ export const useProductStore = create<ProductState>((set, get) => ({
     }
   },
 
+  fetchProductStatistics: async () => {
+    set({ loadingStatistics: true });
+    try {
+      const { data } = await api.get<{
+        status?: string;
+        data?: ProductStatistics & Record<string, unknown>;
+      }>("/api/admin/products/statistics");
+      const raw = (data?.data ?? data) as Record<string, unknown> | null;
+      if (!raw || typeof raw !== "object") {
+        set({ statistics: null, loadingStatistics: false });
+        return false;
+      }
+      const categories = Array.isArray(raw.categories)
+        ? raw.categories
+        : Array.isArray(raw.by_category)
+          ? raw.by_category
+          : Array.isArray(raw.category_counts)
+            ? raw.category_counts
+            : [];
+      const statistics: ProductStatistics = {
+        total: numberOrUndef(
+          raw.total ?? raw.total_products ?? raw.all ?? raw.products_count,
+        ),
+        published: numberOrUndef(
+          raw.active_products ??
+            raw.published ??
+            raw.published_count ??
+            raw.active,
+        ),
+        unpublished: numberOrUndef(
+          raw.inactive_products ??
+            raw.unpublished ??
+            raw.unpublished_count ??
+            raw.inactive,
+        ),
+        out_of_stock: numberOrUndef(
+          raw.out_of_stock_products ??
+            raw.out_of_stock ??
+            raw.out_of_stock_count,
+        ),
+        categories: categories as ProductStatistics["categories"],
+      };
+      set({ statistics, loadingStatistics: false });
+      return true;
+    } catch (error: unknown) {
+      console.error("Error fetching product statistics =>", error);
+      set({ statistics: null, loadingStatistics: false });
+      return false;
+    }
+  },
+
   createProduct: async (payload: CreateProductRequest) => {
     set({ creatingProduct: true, createProductError: null });
     try {
       const { data } = await api.post<CreateProductResponse>(
-        "/api/admin/products",
+        "/api/admin/products/create",
         payload
       );
       if (data?.status !== "success") {
@@ -291,9 +302,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       );
       if (data?.status !== "success") {
         const message =
-          typeof data?.message === "string"
+          getDetailedApiErrorMessage(data) ??
+          (typeof data?.message === "string"
             ? data.message
-            : "Failed to update product";
+            : "Failed to update product");
         set({ updateProductError: message });
         return false;
       }
@@ -302,7 +314,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       await get().fetchProducts(lastQuery);
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to update product";
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to update product";
       console.error("Error updating product =>", error);
       set({ updateProductError: message });
       return false;
@@ -315,16 +330,41 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
   fetchProducts: async (params) => {
     const page = params?.page ?? 1;
+    const perPage = params?.perPage ?? get().perPage ?? 20;
     const categoryIdRaw = params?.categoryId ?? null;
     const categoryId =
       categoryIdRaw && categoryIdRaw > 0 ? categoryIdRaw : null;
     const search = params?.search?.trim() ?? "";
-    set({ lastQuery: { page, categoryId, search } });
-    set({ loadingProducts: true, error: null });
+    const isActive = params?.isActive;
+    const includeInactive = params?.includeInactive;
+    const maxStock = params?.maxStock;
+    const append = params?.append === true && page > 1;
+    set({
+      lastQuery: {
+        page,
+        perPage,
+        categoryId,
+        search,
+        isActive,
+        includeInactive,
+        maxStock,
+        append,
+      },
+    });
+    set({ loadingProducts: !append, error: null });
     try {
-      const query: Record<string, string | number> = { page };
+      const query: Record<string, string | number | boolean> = {
+        page,
+        per_page: perPage,
+      };
       if (categoryId != null) query.category_id = categoryId;
       if (search) query.search = search;
+      if (isActive === true || isActive === 1) query.is_active = 1;
+      else if (isActive === false || isActive === 0) query.is_active = 0;
+      if (includeInactive === true || includeInactive === 1) {
+        query.include_inactive = 1;
+      }
+      if (typeof maxStock === "number") query.max_stock = maxStock;
 
       const { data } = await api.get<AdminProductsResponse>(
         "/api/admin/products",
@@ -337,12 +377,13 @@ export const useProductStore = create<ProductState>((set, get) => ({
         data.data.data,
         get().categoriesTree
       );
+      const products = append ? [...get().products, ...mapped] : mapped;
 
       const nextState: Partial<ProductState> = {
-        products: mapped,
+        products,
         currentPage: data.data.current_page ?? 1,
         lastPage: data.data.last_page ?? 1,
-        totalItems: data.data.total ?? mapped.length,
+        totalItems: data.data.total ?? products.length,
         perPage: data.data.per_page ?? 20,
       };
 
@@ -506,159 +547,172 @@ export const useProductStore = create<ProductState>((set, get) => ({
     }
   },
 
-  exportProducts: async () => {
-    set({ exportingProducts: true, exportPhase: "creating" });
+  fetchExportHistory: async () => {
+    set({ loadingExportHistory: true });
     try {
-      const { data } = await api.post("/api/admin/exports/products", {});
-      const job = unwrapExportJob(data);
-      if (!job) {
-        return {
-          ok: false,
-          message: getApiErrorMessage({ response: { data } }) ??
-            "Failed to start product export",
-        };
+      const { data } = await api.get<unknown>("/api/admin/exports", {
+        params: { type: "products" },
+      });
+      set({ exportHistory: normalizeExportList(data) });
+      return true;
+    } catch (error) {
+      console.error("Error fetching export history =>", error);
+      set({ exportHistory: [] });
+      return false;
+    } finally {
+      set({ loadingExportHistory: false });
+    }
+  },
+
+  createProductExport: async (body: CreateProductExportBody) => {
+    set({ creatingProductExport: true });
+    try {
+      const payload: Record<string, unknown> = {
+        format: body.format,
+      };
+      if (body.category_id != null && body.category_id > 0) {
+        payload.category_id = body.category_id;
       }
+      if (body.search?.trim()) payload.search = body.search.trim();
+      if (body.is_active !== undefined) payload.is_active = body.is_active;
+      if (body.include_inactive !== undefined) {
+        payload.include_inactive = body.include_inactive;
+      }
+      if (body.max_stock !== undefined) payload.max_stock = body.max_stock;
 
-      set((state) => ({
-        exportPhase: "polling",
-        exportJobs: [
-          job,
-          ...state.exportJobs.filter((item) => item.id !== job.id),
-        ],
-      }));
-
-      let latest = job;
-      for (let attempt = 0; attempt < EXPORT_POLL_MAX_ATTEMPTS; attempt += 1) {
-        if (isExportCompleted(latest.status)) break;
-        if (isExportFailed(latest.status)) {
-          return {
-            ok: false,
-            message:
-              latest.error_message ||
-              "Product export failed. Try again from export history.",
-          };
-        }
-
-        await sleep(EXPORT_POLL_INTERVAL_MS);
-        const statusRes = await api.get(
-          `/api/admin/exports/${job.id}/status`,
-        );
-        const next = unwrapExportJob(statusRes.data) ?? latest;
-        latest = next;
+      const { data } = await api.post<unknown>(
+        "/api/admin/exports/products",
+        payload,
+      );
+      const nested = unwrapData<unknown>(data);
+      const job = normalizeExportJob(nested) ?? normalizeExportJob(data);
+      if (job) {
         set((state) => ({
-          exportJobs: [
-            next,
-            ...state.exportJobs.filter((item) => item.id !== next.id),
+          exportHistory: [
+            job,
+            ...state.exportHistory.filter((item) => item.id !== job.id),
           ],
         }));
       }
-
-      if (!isExportCompleted(latest.status)) {
-        if (isExportFailed(latest.status)) {
-          return {
-            ok: false,
-            message:
-              latest.error_message ||
-              "Product export failed. Try again from export history.",
-          };
-        }
-        return {
-          ok: false,
-          message:
-            "Export is still processing. Check export history and download when ready.",
-        };
-      }
-
-      set({ exportPhase: "downloading" });
-      const downloaded = await downloadExportBlob(job.id, latest.file_name);
-      if (!downloaded) {
-        return {
-          ok: false,
-          message: "Export ready, but download failed. Try again from history.",
-        };
-      }
-
-      return { ok: true, message: "Products exported" };
-    } catch (error: unknown) {
-      console.error("Error exporting products =>", error);
-      return {
-        ok: false,
-        message: getApiErrorMessage(error) ?? "Failed to export products",
-      };
+      return job;
+    } catch (error) {
+      console.error("Error creating product export =>", error);
+      return null;
     } finally {
-      set({ exportingProducts: false, exportPhase: "idle" });
+      set({ creatingProductExport: false });
+    }
+  },
+
+  createOrdersExport: async (body) => {
+    try {
+      const { data } = await api.post<unknown>("/api/admin/exports/orders", {
+        format: body.format,
+      });
+      const nested = unwrapData<unknown>(data);
+      return normalizeExportJob(nested) ?? normalizeExportJob(data);
+    } catch (error) {
+      console.error("Error creating orders export =>", error);
+      return null;
+    }
+  },
+
+  fetchExportStatus: async (exportId) => {
+    try {
+      const { data } = await api.get<unknown>(
+        `/api/admin/exports/${exportId}/status`,
+      );
+      const nested = unwrapData<unknown>(data);
+      const candidate = isRecord(nested)
+        ? nested
+        : isRecord(data)
+          ? data
+          : null;
+      const job = candidate
+        ? normalizeExportJob({ ...candidate, id: candidate.id ?? exportId })
+        : null;
+      if (job) {
+        set((state) => ({
+          exportHistory: state.exportHistory.map((item) =>
+            item.id === job.id ? { ...item, ...job } : item,
+          ),
+        }));
+      }
+      return job;
+    } catch (error) {
+      console.error("Error fetching export status =>", error);
+      return null;
+    }
+  },
+
+  downloadExport: async (exportId, fileName) => {
+    try {
+      const response = await api.get(
+        `/api/admin/exports/${exportId}/download`,
+        {
+          responseType: "blob",
+          headers: {
+            Accept:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv, application/octet-stream, */*",
+          },
+        },
+      );
+      const blob =
+        response.data instanceof Blob
+          ? response.data
+          : new Blob([response.data]);
+      if (blob.type.includes("application/json")) {
+        return false;
+      }
+      const disposition = response.headers?.["content-disposition"] as
+        | string
+        | undefined;
+      const filename = filenameFromDisposition(
+        disposition,
+        fileName || `plenti-products-export-${exportId}`,
+      );
+      downloadBlob(blob, filename, blob.type || "application/octet-stream");
+      return true;
+    } catch (error) {
+      console.error("Error downloading export =>", error);
+      return false;
+    }
+  },
+
+  deleteExport: async (exportId) => {
+    try {
+      await api.delete(`/api/admin/exports/${exportId}`);
+      set((state) => {
+        const exportHistory = state.exportHistory.filter(
+          (item) => item.id !== exportId,
+        );
+        return {
+          exportHistory,
+          exportJobs: exportHistory,
+          exportJobsTotal: exportHistory.length,
+        };
+      });
+      return true;
+    } catch (error) {
+      console.error("Error deleting export =>", error);
+      return false;
     }
   },
 
   fetchProductExports: async (page = 1) => {
     set({ loadingExportJobs: true, exportJobsError: null });
-    try {
-      const { data } = await api.get("/api/admin/exports", {
-        params: { page, type: "products" },
-      });
-      const parsed = unwrapExportJobsPage(data);
-      set({
-        exportJobs: parsed.jobs,
-        exportJobsPage: parsed.currentPage,
-        exportJobsLastPage: parsed.lastPage,
-        exportJobsTotal: parsed.total,
-      });
-      return true;
-    } catch (error: unknown) {
-      console.error("Error fetching product exports =>", error);
-      set({
-        exportJobsError:
-          getApiErrorMessage(error) ?? "Failed to load export history",
-      });
-      return false;
-    } finally {
-      set({ loadingExportJobs: false });
-    }
+    const ok = await get().fetchExportHistory();
+    set((state) => ({
+      exportJobs: state.exportHistory,
+      exportJobsPage: page,
+      exportJobsLastPage: 1,
+      exportJobsTotal: state.exportHistory.length,
+      exportJobsError: ok ? null : "Failed to load export history",
+      loadingExportJobs: false,
+    }));
+    return ok;
   },
 
-  downloadProductExport: async (jobId) => {
-    try {
-      const job = get().exportJobs.find((item) => item.id === jobId);
-      return await downloadExportBlob(jobId, job?.file_name);
-    } catch (error: unknown) {
-      console.error("Error downloading product export =>", error);
-      return false;
-    }
-  },
+  downloadProductExport: async (jobId) => get().downloadExport(jobId),
 
-  deleteProductExport: async (jobId) => {
-    try {
-      await api.delete(`/api/admin/exports/${jobId}`);
-      const { exportJobsPage, exportJobs } = get();
-      const nextJobs = exportJobs.filter((job) => job.id !== jobId);
-      set({
-        exportJobs: nextJobs,
-        exportJobsTotal: Math.max(0, get().exportJobsTotal - 1),
-      });
-      if (nextJobs.length === 0 && exportJobsPage > 1) {
-        await get().fetchProductExports(exportJobsPage - 1);
-      }
-      return true;
-    } catch (error: unknown) {
-      console.error("Error deleting product export =>", error);
-      return false;
-    }
-  },
+  deleteProductExport: async (jobId) => get().deleteExport(jobId),
 }));
-
-function filenameFromDisposition(
-  header: unknown,
-  fallback: string = "products.csv",
-): string {
-  if (typeof header !== "string" || !header) return fallback;
-  const utfMatch = header.match(/filename\*=UTF-8''([^;]+)/i);
-  if (utfMatch?.[1]) {
-    try {
-      return decodeURIComponent(utfMatch[1].trim());
-    } catch {
-      return utfMatch[1].trim();
-    }
-  }
-  const match = header.match(/filename="?([^"]+)"?/i);
-  return match?.[1]?.trim() || fallback;
-}

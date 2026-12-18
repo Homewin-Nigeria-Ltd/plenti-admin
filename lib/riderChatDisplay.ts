@@ -66,13 +66,13 @@ export function chatMediaUrl(message: RiderChatMessage): string | null {
 }
 
 export function getActiveChatThread(
-  deliveryId: number,
-  conversations: { plenti_delivery_id: number }[],
-  threadByDeliveryId: Record<number, RiderChatThreadConversation>,
+  riderId: number,
+  conversations: { rider?: { id?: number | null } | null }[],
+  threadByRiderId: Record<number, RiderChatThreadConversation>,
 ): RiderChatThreadConversation | null {
   return (
-    threadByDeliveryId[deliveryId] ??
-    (conversations.find((c) => c.plenti_delivery_id === deliveryId) as
+    threadByRiderId[riderId] ??
+    (conversations.find((c) => c.rider?.id === riderId) as
       | RiderChatThreadConversation
       | undefined) ??
     null
