@@ -269,9 +269,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       );
       if (data?.status !== "success") {
         const message =
-          typeof data?.message === "string"
+          getDetailedApiErrorMessage(data) ??
+          (typeof data?.message === "string"
             ? data.message
-            : "Failed to create product";
+            : "Failed to create product");
         set({ createProductError: message });
         return false;
       }
@@ -280,7 +281,10 @@ export const useProductStore = create<ProductState>((set, get) => ({
       await get().fetchProducts({ ...prevQuery, page: 1 });
       return true;
     } catch (error: unknown) {
-      const message = getApiErrorMessage(error) ?? "Failed to create product";
+      const message =
+        getDetailedApiErrorMessage(error) ??
+        getApiErrorMessage(error) ??
+        "Failed to create product";
       console.error("Error creating product =>", error);
       set({ createProductError: message });
       return false;
