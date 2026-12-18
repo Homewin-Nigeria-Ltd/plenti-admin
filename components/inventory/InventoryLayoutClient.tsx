@@ -34,7 +34,9 @@ export function InventoryLayoutClient() {
   const pathname = usePathname();
   const refreshTransfers = useTransfersStore((s) => s.refreshTransfers);
   const fetchTransfers = useTransfersStore((s) => s.fetchTransfers);
-  const transfers = useTransfersStore((s) => s.transfers);
+  const waitingForApprovalCount = useTransfersStore(
+    (s) => s.waitingForApprovalCount,
+  );
   const [isAddStockModalOpen, setIsAddStockModalOpen] = React.useState(false);
   const [stockAlertsCount, setStockAlertsCount] = React.useState<number | null>(
     null,
@@ -85,15 +87,6 @@ export function InventoryLayoutClient() {
       : warehouses.map((wh) => ({ id: wh.id, name: wh.name }));
   const warehouseCount = warehouseColumns.length || warehouses.length || 3;
   const productCount = statistics?.total_products ?? stockCounts.all ?? 3262;
-  const waitingCount =
-    transfers.filter((t) => {
-      const status = (t.status || "").toLowerCase();
-      return (
-        status === "pending" ||
-        status === "waiting" ||
-        status === "requested"
-      );
-    }).length || 2;
 
   return (
     <div className={cn("min-w-0 space-y-4", hideChrome && "hidden")}>
@@ -173,7 +166,7 @@ export function InventoryLayoutClient() {
 
       <InventoryTabNav
         stockAlertsCount={stockAlertsCount}
-        transferWaitingCount={waitingCount}
+        transferWaitingCount={waitingForApprovalCount}
       />
 
       <NewStockTransferModal

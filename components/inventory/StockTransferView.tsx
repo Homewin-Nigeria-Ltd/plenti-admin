@@ -243,6 +243,7 @@ export function StockTransferView() {
     setPage,
     lastPage,
     total,
+    statusCounts,
     fetchTransfers,
   } = useTransfersStore();
   const warehouses = useInventoryStore((s) => s.warehouses);
@@ -295,34 +296,40 @@ export function StockTransferView() {
   ]);
 
   const summary = React.useMemo(() => {
-    const waiting = transfers.filter(
+    const waitingRows = transfers.filter(
       (t) => rowStatus(t).label === "Waiting for approval",
     );
-    const onRoad = transfers.filter((t) => rowStatus(t).label === "On the road");
-    const receivedMonth = transfers.filter(
-      (t) =>
-        rowStatus(t).label.startsWith("Received") &&
-        isThisMonth(
-          t.received_at || t.status_changed_at || t.updated_at || t.created_at,
-        ),
+    const onRoadRows = transfers.filter(
+      (t) => rowStatus(t).label === "On the road",
+    );
+    const receivedRows = transfers.filter((t) =>
+      rowStatus(t).label.startsWith("Received"),
+    );
+    const receivedMonth = receivedRows.filter((t) =>
+      isThisMonth(
+        t.received_at || t.status_changed_at || t.updated_at || t.created_at,
+      ),
     );
     const short = transfers.filter(
       (t) => shortCount(t) > 0 || Boolean(t.short_or_damaged),
     );
-    const unitsMoving = onRoad.reduce(
+    const unitsMoving = onRoadRows.reduce(
       (sum, t) => sum + (Number(t.total_units) || itemQty(t)),
       0,
     );
     return {
-      waitingCount: waiting.length,
+      waitingCount:
+        statusCounts?.waiting_for_approval ?? waitingRows.length,
       waitingHint: oldestWaitingLabel(transfers),
-      onRoadCount: onRoad.length,
+      onRoadCount: statusCounts?.on_the_road ?? onRoadRows.length,
       onRoadHint: `${unitsMoving} units moving`,
-      receivedCount: receivedMonth.length,
-      receivedHint: averageReceiveLabel(receivedMonth),
+      receivedCount: statusCounts?.received ?? receivedMonth.length,
+      receivedHint: averageReceiveLabel(
+        receivedMonth.length > 0 ? receivedMonth : receivedRows,
+      ),
       shortCount: short.length,
     };
-  }, [transfers]);
+  }, [transfers, statusCounts]);
 
   const openSheet = (
     transfer: TransferHistoryEntry,
@@ -350,7 +357,7 @@ export function StockTransferView() {
         />
         <SummaryCard
           icon={<CheckCircle2 className="size-4 text-[#12B76A]" />}
-          label="Received this month"
+          label="Received"
           value={String(summary.receivedCount)}
           hint={summary.receivedHint}
         />
