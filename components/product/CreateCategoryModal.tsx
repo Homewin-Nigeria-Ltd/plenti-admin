@@ -267,7 +267,7 @@ export function CreateCategoryModal({
               >
                 <SelectTrigger
                   id="category-parent"
-                  className="h-10 w-full! rounded-lg border-[#EAECF0]"
+                  className="h-10 w-full! rounded-lg border-[#D0D5DD] outline-none focus:outline-none focus-visible:border-[#98A2B3] focus-visible:ring-0"
                 >
                   <SelectValue placeholder="Select parent category" />
                 </SelectTrigger>

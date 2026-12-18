@@ -233,7 +233,6 @@ export default function ProductTable({
                         onPublish={async () => {
                           const ok = await toggleProductStatus(product.id);
                           if (ok) toast.success("Product published");
-                          else toast.error("Failed to update product status");
                         }}
                         onDelete={() => {
                           setProductToDelete(product);

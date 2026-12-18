@@ -8,7 +8,16 @@ import { getProductPermissions } from "@/lib/modulePermissions";
 import { cn } from "@/lib/utils";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useProductStore } from "@/store/useProductStore";
-import { ChevronDown, Download, LayoutGrid, List, Plus, Search, Upload } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  LayoutGrid,
+  List,
+  Loader2,
+  Plus,
+  Search,
+  Upload,
+} from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
@@ -222,6 +231,14 @@ export default function ProductCatalog() {
     });
     setLoadingMore(false);
   };
+
+  if (!account) {
+    return (
+      <div className="flex min-h-[360px] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-w-0 space-y-4 md:space-y-5">

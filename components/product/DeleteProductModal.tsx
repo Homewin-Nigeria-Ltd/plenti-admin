@@ -48,12 +48,9 @@ export function DeleteProductModal({
       return;
     }
     const ok = await deleteProduct(product.id);
-    if (ok) {
-      toast.success("Product deleted successfully");
-      onClose();
-    } else {
-      toast.error("Failed to delete product");
-    }
+    if (!ok) return;
+    toast.success("Product deleted successfully");
+    onClose();
   };
 
   return (
@@ -163,13 +160,7 @@ export function BulkDeleteProductModal({
   const handleDelete = async () => {
     if (count === 0) return;
     const { ok, notFoundIds } = await bulkDeleteProducts(productIds);
-    if (!ok) {
-      toast.error(
-        useProductStore.getState().bulkDeleteError ??
-          "Failed to delete products",
-      );
-      return;
-    }
+    if (!ok) return;
     if (notFoundIds.length > 0) {
       toast.success(
         `Deleted selected products. ${notFoundIds.length} could not be found.`,

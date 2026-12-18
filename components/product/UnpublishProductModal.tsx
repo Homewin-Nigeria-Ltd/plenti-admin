@@ -37,12 +37,9 @@ export function UnpublishProductModal({
   const handleUnpublish = async () => {
     if (!product) return;
     const ok = await toggleProductStatus(product.id);
-    if (ok) {
-      toast.success("Product unpublished");
-      onClose();
-    } else {
-      toast.error("Failed to unpublish product");
-    }
+    if (!ok) return;
+    toast.success("Product unpublished");
+    onClose();
   };
 
   return (
