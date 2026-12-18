@@ -23,11 +23,13 @@ export type RefundMetrics = {
   awaiting_approval: number;
   awaiting_processing: number;
   approved: number;
+  paid: number;
   rejected: number;
   total: number;
   total_refunded: number;
   pending_count: number;
   approved_count: number;
+  paid_count: number;
   rejected_count: number;
   requested_amount: number;
   requested_count: number;
@@ -48,6 +50,7 @@ export type Refund = {
   customerEmail: string;
   amount: number;
   status: string;
+  status_label?: string;
   reason?: string;
   requestedAt?: string;
   requested_by?: string;
@@ -66,6 +69,7 @@ export type RefundDetail = {
   amount: number;
   order_amount?: number;
   status: string;
+  status_label?: string;
   reason?: string;
   description?: string;
   payment_method?: string;

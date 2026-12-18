@@ -1,11 +1,8 @@
 import api from "@/lib/api";
 import {
   FINANCE_API,
-  financeRefundApprovePath,
   financeRefundOrderPath,
   financeRefundPath,
-  financeRefundProcessPath,
-  financeRefundRejectPath,
   financeRefundStatusPath,
 } from "@/data/finance";
 import {
@@ -143,6 +140,13 @@ function mapRefund(raw: unknown): Refund | null {
           : raw.order_id != null
             ? String(raw.order_id)
             : "";
+  const status =
+    typeof raw.status === "string" && raw.status.trim()
+      ? raw.status
+      : typeof raw.backend_status === "string"
+        ? raw.backend_status
+        : "";
+
   return {
     id: raw.id as number | string,
     refundId: displayId as number | string,
@@ -161,12 +165,9 @@ function mapRefund(raw: unknown): Refund | null {
           ? raw.customer_email
           : "",
     amount: Number(raw.amount) || 0,
-    status:
-      typeof raw.backend_status === "string"
-        ? raw.backend_status
-        : typeof raw.status === "string"
-          ? raw.status
-          : "",
+    status,
+    status_label:
+      typeof raw.status_label === "string" ? raw.status_label : undefined,
     reason:
       typeof raw.reason === "string"
         ? raw.reason
@@ -174,12 +175,12 @@ function mapRefund(raw: unknown): Refund | null {
           ? raw.orderStatus
           : undefined,
     requestedAt:
-      typeof raw.requestedAt === "string"
-        ? raw.requestedAt
-        : typeof raw.refundDate === "string"
-          ? raw.refundDate
-          : typeof raw.created_at === "string"
-            ? raw.created_at
+      typeof raw.created_at === "string"
+        ? raw.created_at
+        : typeof raw.requestedAt === "string"
+          ? raw.requestedAt
+          : typeof raw.refundDate === "string"
+            ? raw.refundDate
             : undefined,
     requested_by: requesterLabel(
       raw.requested_by_name ?? raw.requestedBy ?? raw.created_by_name ?? raw.requested_by,
@@ -331,9 +332,9 @@ function isOk(data: { success?: boolean; status?: string } | undefined): boolean
 
 function asList(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
-  if (isRecord(raw) && Array.isArray(raw.data)) return raw.data;
-  if (isRecord(raw) && Array.isArray(raw.items)) return raw.items;
   if (isRecord(raw) && Array.isArray(raw.refunds)) return raw.refunds;
+  if (isRecord(raw) && Array.isArray(raw.items)) return raw.items;
+  if (isRecord(raw) && Array.isArray(raw.data)) return raw.data;
   if (isRecord(raw) && Array.isArray(raw.settlements)) return raw.settlements;
   if (isRecord(raw) && Array.isArray(raw.agreements)) return raw.agreements;
   if (isRecord(raw) && Array.isArray(raw.vendors)) return raw.vendors;
@@ -369,7 +370,7 @@ function refundStatusParam(filter?: RefundFilter): string {
     filter === "awaiting-processing" ||
     filter === "awaiting_processing"
   ) {
-    return "awaiting_processing";
+    return "approved";
   }
   if (filter === "paid") return "paid";
   if (filter === "rejected") return "rejected";
@@ -439,6 +440,8 @@ function mapRefundDetail(raw: unknown): RefundDetail | null {
     ),
     order_amount: toNumber(orderDetails?.amount ?? order?.total ?? refund.amount),
     status: asString(raw.status) ?? asString(refund.status) ?? "",
+    status_label:
+      asString(raw.status_label) ?? asString(refund.status_label),
     reason: asString(refund.reason),
     description: asString(refund.description),
     payment_method:
@@ -565,25 +568,33 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const payload = isRecord(unwrapPayload(data))
         ? (unwrapPayload(data) as Record<string, unknown>)
         : {};
-      const awaitingApproval = num(payload.awaiting_approval);
-      const awaitingProcessing = num(payload.awaiting_processing);
-      const approved = num(payload.approved);
+      const awaitingApproval = num(
+        payload.waiting_for_approval ?? payload.awaiting_approval,
+      );
+      const approved = num(
+        payload.approved ?? payload.awaiting_processing,
+      );
+      const paid = num(payload.paid ?? payload.paid_count);
       const rejected = num(payload.rejected);
       const total = num(payload.total);
       const requestedAmount = num(payload.requested_amount);
       const requestedCount = num(payload.requested_count);
       const percentOfSales = num(payload.requested_sales_percentage);
       const awaitingApprovalAmount = num(payload.awaiting_approval_amount);
-      const paidBackAmount = num(payload.paid_back_amount);
+      const paidBackAmount = num(
+        payload.paid_back_amount ?? payload.paid_amount,
+      );
       const refundMetrics: RefundMetrics = {
         awaiting_approval: awaitingApproval,
-        awaiting_processing: awaitingProcessing,
+        awaiting_processing: approved,
         approved,
+        paid,
         rejected,
         total,
         total_refunded: paidBackAmount,
         pending_count: awaitingApproval,
         approved_count: approved,
+        paid_count: paid,
         rejected_count: rejected,
         requested_amount: requestedAmount,
         requested_count: requestedCount,
@@ -629,77 +640,19 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   approveRefund: async (id, notes) => {
-    set({ refundActionLoading: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeRefundApprovePath(id), { notes: notes ?? "" });
-      if (!isOk(data) && data?.message) toast.error(data.message);
-      else toast.success(data?.message ?? "Refund approved.");
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to approve refund");
-      return false;
-    } finally {
-      set({ refundActionLoading: false });
-    }
+    return get().updateRefundStatus(id, "approved", notes);
   },
 
   rejectRefund: async (id, reason) => {
-    set({ refundActionLoading: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeRefundRejectPath(id), { reason });
-      if (!isOk(data) && data?.message) toast.error(data.message);
-      else toast.success(data?.message ?? "Refund rejected.");
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to reject refund");
-      return false;
-    } finally {
-      set({ refundActionLoading: false });
-    }
+    return get().updateRefundStatus(id, "rejected", reason);
   },
 
   markRefundProcessed: async (id) => {
-    set({ refundActionLoading: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeRefundProcessPath(id), { channel: "wallet" });
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to process refund");
-      return false;
-    } finally {
-      set({ refundActionLoading: false });
-    }
+    return get().updateRefundStatus(id, "paid");
   },
 
-  processRefund: async (id, channel = "wallet") => {
-    set({ refundActionLoading: true });
-    try {
-      const { data } = await api.post<{
-        status?: string;
-        success?: boolean;
-        message?: string;
-      }>(financeRefundProcessPath(id), { channel });
-      if (!isOk(data) && data?.message) toast.error(data.message);
-      else toast.success(data?.message ?? "Refund processed.");
-      return isOk(data) || !data?.status;
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error) ?? "Failed to process refund");
-      return false;
-    } finally {
-      set({ refundActionLoading: false });
-    }
+  processRefund: async (id, _channel = "wallet") => {
+    return get().updateRefundStatus(id, "paid");
   },
 
   createRefund: async (payload) => {

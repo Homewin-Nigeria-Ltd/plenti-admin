@@ -52,6 +52,7 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
 
   const status = refundStatusMeta(
     selectedRefundDetail?.status || refund.status,
+    selectedRefundDetail?.status_label || refund.status_label,
   );
   const amount = selectedRefundDetail?.amount ?? refund.amount;
   const orderAmount = selectedRefundDetail?.order_amount ?? amount;
@@ -98,7 +99,11 @@ export function RefundDetailSheet({ refund, open, onClose }: Props) {
   };
 
   const handleReopen = async () => {
-    const ok = await updateRefundStatus(refund.id, "pending_approval", "Reopened");
+    const ok = await updateRefundStatus(
+      refund.id,
+      "waiting_for_approval",
+      "Reopened",
+    );
     if (ok) {
       await refresh();
       onClose();

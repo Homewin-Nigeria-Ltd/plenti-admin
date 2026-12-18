@@ -21,6 +21,7 @@ export type SaveAccountSettingsRequest = {
   account?: {
     name?: string;
     email?: string;
+    avatar_url?: string | null;
   };
 };
 

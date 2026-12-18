@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountStore } from "@/store/useAccountStore";
 import { hasAnyRole } from "@/lib/permissions";
+import { uploadImage } from "@/lib/upload";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import type { AccountBusinessSettings } from "@/types/UserTypes";
 
@@ -169,14 +170,15 @@ export default function AccountSettings() {
     businessSettings,
     saveAccountSettings,
     updatingProfile,
-    uploadAvatar,
-    uploadingAvatar,
-    deleteAvatar,
-    deletingAvatar,
   } = useAccountStore();
   const [form, setForm] = React.useState<FormState>(accountForm(""));
   const [saved, setSaved] = React.useState<FormState>(accountForm(""));
   const [logoUrl, setLogoUrl] = React.useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+  const [logoTouched, setLogoTouched] = React.useState(false);
+  const [avatarTouched, setAvatarTouched] = React.useState(false);
+  const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
   const [passwordOpen, setPasswordOpen] = React.useState(false);
   const [pageReady, setPageReady] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -199,13 +201,9 @@ export default function AccountSettings() {
     const next = accountForm(account.name, account.email, businessSettings);
     setForm(next);
     setSaved(next);
-  }, [account, businessSettings]);
-
-  React.useEffect(() => {
-    return () => {
-      if (logoUrl) URL.revokeObjectURL(logoUrl);
-    };
-  }, [logoUrl]);
+    if (!logoTouched) setLogoUrl(businessSettings?.logo_url ?? null);
+    if (!avatarTouched) setAvatarUrl(account.avatar_url ?? null);
+  }, [account, businessSettings, logoTouched, avatarTouched]);
 
   const canEditBusiness =
     hasAnyRole(account, ["super-admin", "super_admin"]) ||
@@ -213,7 +211,17 @@ export default function AccountSettings() {
     (account?.roles ?? []).some((role) =>
       /super[-_\s]?admin/i.test(`${role.slug ?? ""} ${role.name ?? ""}`),
     );
-  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+
+  const displayLogoUrl = logoTouched
+    ? logoUrl
+    : (businessSettings?.logo_url ?? logoUrl);
+  const displayAvatarUrl = avatarTouched
+    ? avatarUrl
+    : (account?.avatar_url ?? avatarUrl);
+
+  const imagesDirty = logoTouched || avatarTouched;
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(saved) || imagesDirty;
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -221,10 +229,10 @@ export default function AccountSettings() {
 
   const handleDiscard = () => {
     setForm(saved);
-    if (logoUrl?.startsWith("blob:")) {
-      URL.revokeObjectURL(logoUrl);
-      setLogoUrl(null);
-    }
+    setLogoUrl(businessSettings?.logo_url ?? null);
+    setAvatarUrl(account?.avatar_url ?? null);
+    setLogoTouched(false);
+    setAvatarTouched(false);
     if (fileRef.current) fileRef.current.value = "";
     if (avatarRef.current) avatarRef.current.value = "";
   };
@@ -240,9 +248,10 @@ export default function AccountSettings() {
       toast.error("Please enter your email");
       return;
     }
+
     const payload: {
       business?: {
-        logo_url?: string;
+        logo_url: string | null;
         business_name: string;
         display_name: string;
         support_phone: string;
@@ -252,15 +261,22 @@ export default function AccountSettings() {
         time_zone: string;
         date_format: string;
       };
-      account: { name: string; email: string };
+      account: {
+        name: string;
+        email: string;
+        avatar_url: string | null;
+      };
     } = {
-      account: { name, email },
+      account: {
+        name,
+        email,
+        avatar_url: displayAvatarUrl,
+      },
     };
+
     if (canEditBusiness) {
       payload.business = {
-        ...(businessSettings?.logo_url
-          ? { logo_url: businessSettings.logo_url }
-          : {}),
+        logo_url: displayLogoUrl,
         business_name: form.businessName.trim(),
         display_name: form.customerName.trim(),
         support_phone: form.supportPhone.trim(),
@@ -271,6 +287,7 @@ export default function AccountSettings() {
         date_format: dateFormatToApi(form.dateFormat),
       };
     }
+
     const ok = await saveAccountSettings(payload);
     if (!ok) {
       toast.error(
@@ -280,50 +297,72 @@ export default function AccountSettings() {
       return;
     }
     setSaved(form);
+    setLogoTouched(false);
+    setAvatarTouched(false);
     toast.success("Settings saved");
   };
 
   const uploadSelectedImage = async (
     file: File | undefined,
     input: HTMLInputElement | null,
+    kind: "logo" | "avatar",
   ) => {
     if (input) input.value = "";
     if (!file || !file.type.startsWith("image/")) {
       if (file) toast.error("Please select a PNG or JPG.");
       return;
     }
-    const preview = URL.createObjectURL(file);
-    if (logoUrl?.startsWith("blob:")) URL.revokeObjectURL(logoUrl);
-    setLogoUrl(preview);
-    const result = await uploadAvatar(file);
-    if (result.ok) {
-      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
-      setLogoUrl(result.avatar_url);
-      toast.success("Avatar updated");
+
+    if (kind === "logo") setUploadingLogo(true);
+    else setUploadingAvatar(true);
+
+    const result = await uploadImage(
+      file,
+      kind === "logo" ? "logos" : "avatars",
+    );
+
+    if (kind === "logo") setUploadingLogo(false);
+    else setUploadingAvatar(false);
+
+    if (!result.ok) {
+      toast.error(result.error);
       return;
     }
-    toast.error(result.message);
+
+    if (kind === "logo") {
+      setLogoUrl(result.url);
+      setLogoTouched(true);
+      toast.success("Logo ready — save changes to apply");
+      return;
+    }
+
+    setAvatarUrl(result.url);
+    setAvatarTouched(true);
+    toast.success("Photo ready — save changes to apply");
   };
 
   const handleLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
-    void uploadSelectedImage(event.target.files?.[0], fileRef.current);
+    void uploadSelectedImage(event.target.files?.[0], fileRef.current, "logo");
   };
 
   const handleAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
-    void uploadSelectedImage(event.target.files?.[0], avatarRef.current);
+    void uploadSelectedImage(
+      event.target.files?.[0],
+      avatarRef.current,
+      "avatar",
+    );
   };
 
-  const handleRemoveAvatar = async () => {
-    if (logoUrl?.startsWith("blob:")) URL.revokeObjectURL(logoUrl);
+  const handleRemoveLogo = () => {
     setLogoUrl(null);
+    setLogoTouched(true);
     if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarUrl(null);
+    setAvatarTouched(true);
     if (avatarRef.current) avatarRef.current.value = "";
-    const ok = await deleteAvatar();
-    if (ok) {
-      toast.success("Avatar removed");
-      return;
-    }
-    toast.error("Could not remove avatar");
   };
 
   const accountInitials = (form.name || account?.name || "A")
@@ -337,8 +376,6 @@ export default function AccountSettings() {
     .trim()
     .charAt(0)
     .toUpperCase();
-  const avatarSrc =
-    logoUrl || account?.avatar_url || businessSettings?.logo_url || null;
 
   if (!pageReady) {
     return (
@@ -372,7 +409,9 @@ export default function AccountSettings() {
           <Button
             type="button"
             className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary/90"
-            disabled={updatingProfile}
+            disabled={
+              updatingProfile || uploadingLogo || uploadingAvatar || !dirty
+            }
             onClick={() => void handleSave()}
           >
             {updatingProfile ? "Saving…" : "Save changes"}
@@ -388,20 +427,20 @@ export default function AccountSettings() {
           <button
             type="button"
             className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary text-xl font-semibold text-white disabled:opacity-70"
-            disabled={!canEditBusiness || uploadingAvatar || deletingAvatar}
+            disabled={!canEditBusiness || uploadingLogo}
             onClick={() => fileRef.current?.click()}
           >
-            {avatarSrc ? (
+            {displayLogoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={avatarSrc}
-                alt="Account avatar"
+                src={displayLogoUrl}
+                alt="Business logo"
                 className="size-full object-cover"
               />
             ) : (
               logoLetter
             )}
-            {uploadingAvatar ? (
+            {uploadingLogo ? (
               <span className="absolute inset-0 flex items-center justify-center bg-black/40">
                 <Loader2 className="size-5 animate-spin text-white" />
               </span>
@@ -422,23 +461,18 @@ export default function AccountSettings() {
               <button
                 type="button"
                 className="text-[13px] font-medium text-primary disabled:text-[#98A2B3]"
-                disabled={!canEditBusiness || uploadingAvatar || deletingAvatar}
+                disabled={!canEditBusiness || uploadingLogo}
                 onClick={() => fileRef.current?.click()}
               >
-                {uploadingAvatar ? "Uploading…" : "Upload new"}
+                {uploadingLogo ? "Uploading…" : "Upload new"}
               </button>
               <button
                 type="button"
                 className="text-[13px] font-medium text-[#667085] disabled:text-[#98A2B3]"
-                disabled={
-                  !canEditBusiness ||
-                  uploadingAvatar ||
-                  deletingAvatar ||
-                  !avatarSrc
-                }
-                onClick={() => void handleRemoveAvatar()}
+                disabled={!canEditBusiness || uploadingLogo || !displayLogoUrl}
+                onClick={handleRemoveLogo}
               >
-                {deletingAvatar ? "Removing…" : "Remove"}
+                Remove
               </button>
             </div>
           </div>
@@ -552,14 +586,14 @@ export default function AccountSettings() {
           <button
             type="button"
             className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#EEF2FF] text-lg font-semibold text-primary disabled:opacity-70"
-            disabled={uploadingAvatar || deletingAvatar}
+            disabled={uploadingAvatar}
             onClick={() => avatarRef.current?.click()}
           >
-            {avatarSrc ? (
+            {displayAvatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={avatarSrc}
-                alt="Account avatar"
+                src={displayAvatarUrl}
+                alt="Account photo"
                 className="size-full object-cover"
               />
             ) : (
@@ -586,7 +620,7 @@ export default function AccountSettings() {
               <button
                 type="button"
                 className="text-[13px] font-medium text-primary disabled:text-[#98A2B3]"
-                disabled={uploadingAvatar || deletingAvatar}
+                disabled={uploadingAvatar}
                 onClick={() => avatarRef.current?.click()}
               >
                 {uploadingAvatar ? "Uploading…" : "Upload new"}
@@ -594,12 +628,10 @@ export default function AccountSettings() {
               <button
                 type="button"
                 className="text-[13px] font-medium text-[#667085] disabled:text-[#98A2B3]"
-                disabled={
-                  !avatarSrc || uploadingAvatar || deletingAvatar
-                }
-                onClick={() => void handleRemoveAvatar()}
+                disabled={!displayAvatarUrl || uploadingAvatar}
+                onClick={handleRemoveAvatar}
               >
-                {deletingAvatar ? "Removing…" : "Remove"}
+                Remove
               </button>
             </div>
           </div>

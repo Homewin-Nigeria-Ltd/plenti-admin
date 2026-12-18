@@ -33,32 +33,58 @@ export function padCode(prefix: string, id: number | string): string {
   return `${prefix}-${n.padStart(4, "0")}`;
 }
 
-export function refundStatusMeta(status: string): {
+export function refundStatusMeta(
+  status: string,
+  statusLabel?: string | null,
+): {
   key: string;
   label: string;
   className: string;
   dot: string;
 } {
   const raw = (status || "").trim().toLowerCase();
-  if (raw.includes("reject")) {
-    return { key: "rejected", label: "Rejected", className: "text-[#B42318]", dot: "bg-[#F04438]" };
+  const labelFromApi =
+    typeof statusLabel === "string" && statusLabel.trim()
+      ? statusLabel.trim()
+      : null;
+
+  if (raw.includes("reject") || raw === "rejected") {
+    return {
+      key: "rejected",
+      label: labelFromApi ?? "Rejected",
+      className: "text-[#B42318]",
+      dot: "bg-[#F04438]",
+    };
   }
   if (raw.includes("plan")) {
     return {
       key: "plan",
-      label: "Needs plan change",
+      label: labelFromApi ?? "Needs plan change",
       className: "text-[#B42318]",
       dot: "bg-[#F04438]",
     };
   }
   if (
+    raw === "paid" ||
+    raw === "processed" ||
+    raw === "completed" ||
+    raw.includes("paid")
+  ) {
+    return {
+      key: "paid",
+      label: labelFromApi ?? "Paid",
+      className: "text-[#027A48]",
+      dot: "bg-[#12B76A]",
+    };
+  }
+  if (
+    raw === "approved" ||
     raw === "awaiting_processing" ||
-    raw === "awaiting-processing" ||
-    (raw.includes("approv") && !raw.includes("pending") && !raw.includes("waiting"))
+    raw === "awaiting-processing"
   ) {
     return {
       key: "approved",
-      label: "Approved · paying",
+      label: labelFromApi ?? "Approved",
       className: "text-[#027A48]",
       dot: "bg-[#12B76A]",
     };
@@ -72,22 +98,14 @@ export function refundStatusMeta(status: string): {
   ) {
     return {
       key: "waiting",
-      label: "Waiting for approval",
+      label: labelFromApi ?? "Waiting for approval",
       className: "text-[#B54708]",
       dot: "bg-[#F79009]",
     };
   }
-  if (
-    raw === "paid" ||
-    raw === "processed" ||
-    raw === "completed" ||
-    raw.includes("paid")
-  ) {
-    return { key: "paid", label: "Paid", className: "text-[#027A48]", dot: "bg-[#12B76A]" };
-  }
   return {
     key: "waiting",
-    label: "Waiting for approval",
+    label: labelFromApi ?? "Waiting for approval",
     className: "text-[#B54708]",
     dot: "bg-[#F79009]",
   };

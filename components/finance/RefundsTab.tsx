@@ -21,7 +21,7 @@ import { AdjustReturnModal } from "./AdjustReturnModal";
 const FILTERS: Array<{ id: RefundFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "waiting_for_approval", label: "Waiting for approval" },
-  { id: "awaiting_processing", label: "Approved" },
+  { id: "approved", label: "Approved" },
   { id: "paid", label: "Paid" },
   { id: "rejected", label: "Rejected" },
 ];
@@ -131,11 +131,17 @@ export default function RefundsTab() {
             </thead>
             <tbody>
               {refunds.map((refund) => {
-                const status = refundStatusMeta(refund.status);
+                const status = refundStatusMeta(
+                  refund.status,
+                  refund.status_label,
+                );
                 return (
                   <tr key={String(refund.id)} className="border-b border-[#EAECF0] last:border-0">
                     <td className="px-4 py-3 text-[13px] font-semibold text-[#101828]">
-                      {padCode("RF", refund.refundId)}
+                      {typeof refund.refundId === "string" &&
+                      refund.refundId.trim().startsWith("#")
+                        ? refund.refundId
+                        : padCode("RF", refund.refundId)}
                     </td>
                     <td className="px-3 py-3 text-[13px] text-[#344054]">
                       {refund.order_key || refund.orderId || "-"}
