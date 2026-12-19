@@ -149,10 +149,6 @@ export function CreateProductModal({
       toast.error(parsedTiers.message);
       return;
     }
-    if (parsedTiers.tiers.length === 0) {
-      toast.error("Please add at least one bulk tier");
-      return;
-    }
 
     const warehousesPayload: Array<{ warehouse_id: number; quantity: number }> =
       [];
@@ -211,7 +207,9 @@ export function CreateProductModal({
       ...(values.compareAt.trim() !== "" && Number.isFinite(compareAtValue)
         ? { compare_at_price: compareAtValue }
         : {}),
-      bulk_tiers: parsedTiers.tiers,
+      ...(parsedTiers.tiers.length > 0
+        ? { bulk_tiers: parsedTiers.tiers }
+        : {}),
       ...(values.sku.trim() ? { sku: values.sku.trim() } : {}),
       ...(values.barcode.trim() ? { barcode: values.barcode.trim() } : {}),
       ...(weightValue != null ? { weight: weightValue } : {}),

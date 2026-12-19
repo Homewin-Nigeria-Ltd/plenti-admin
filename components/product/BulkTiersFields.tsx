@@ -136,7 +136,10 @@ export function BulkTiersFields({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[12px] font-medium text-[#344054]">Bulk tiers</p>
+          <p className="text-[12px] font-medium text-[#344054]">
+            Bulk tiers{" "}
+            <span className="font-normal text-[#98A2B3]">(optional)</span>
+          </p>
           <p className="mt-0.5 text-[11px] text-[#98A2B3]">
             Quantity breaks and the price at each break
           </p>
@@ -150,9 +153,7 @@ export function BulkTiersFields({
         >
           <div className="space-y-1.5">
             {index === 0 ? (
-              <p className="text-[12px] font-medium text-[#344054]">
-                Min qty <span className="text-[#D92D20]">*</span>
-              </p>
+              <p className="text-[12px] font-medium text-[#344054]">Min qty</p>
             ) : null}
             <Input
               id={`${idPrefix}-minQty-${index}`}
@@ -168,9 +169,7 @@ export function BulkTiersFields({
           </div>
           <div className="space-y-1.5">
             {index === 0 ? (
-              <p className="text-[12px] font-medium text-[#344054]">
-                Price <span className="text-[#D92D20]">*</span>
-              </p>
+              <p className="text-[12px] font-medium text-[#344054]">Price</p>
             ) : null}
             <div className="relative">
               <span className="absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-[#98A2B3]">
