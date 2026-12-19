@@ -47,6 +47,7 @@ export type CreateProductRequest = {
   is_priority?: boolean;
   stock?: number;
   warehouses?: ProductWarehouseStock[];
+  bulk_tiers?: ProductBulkTier[];
 };
 
 export type CreateProductResponse = {
