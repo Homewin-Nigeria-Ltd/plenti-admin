@@ -367,10 +367,6 @@ export function EditProductModal({
       toast.error(parsedTiers.message);
       return;
     }
-    if (parsedTiers.tiers.length === 0) {
-      toast.error("Please add at least one bulk tier");
-      return;
-    }
     const originalTiers = productToBulkTierRows(product);
     const originalParsed = parseBulkTierRows(originalTiers);
     const originalBulkTiers = originalParsed.ok ? originalParsed.tiers : [];
