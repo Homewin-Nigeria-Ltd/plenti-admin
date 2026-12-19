@@ -15,6 +15,11 @@ import { cn } from "@/lib/utils";
 import { Plus, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import {
+  BulkTiersFields,
+  emptyBulkTierRow,
+  type BulkTierRow,
+} from "@/components/product/BulkTiersFields";
 
 export type ProductVisibility = "publish" | "unpublished" | "draft";
 
@@ -33,6 +38,7 @@ export type ProductFormValues = {
   specs: Array<{ key: string; value: string }>;
   sellingPrice: string;
   compareAt: string;
+  bulkTiers: BulkTierRow[];
   sku: string;
   barcode: string;
   weight: string;
@@ -99,6 +105,7 @@ export function emptyProductFormValues(): ProductFormValues {
     specs: [{ key: "", value: "" }],
     sellingPrice: "",
     compareAt: "",
+    bulkTiers: [emptyBulkTierRow()],
     sku: "",
     barcode: "",
     weight: "",
@@ -619,6 +626,13 @@ export function ProductFormBody({
                 />
               </div>
             </Field>
+            <div className="border-t border-[#E4E6EB] pt-3">
+              <BulkTiersFields
+                idPrefix={`${formId}-bulk`}
+                value={values.bulkTiers}
+                onChange={(bulkTiers) => onChange({ bulkTiers })}
+              />
+            </div>
           </section>
 
           <section className={cn(cardClass, "space-y-3")}>

@@ -26,6 +26,11 @@ import {
   type ProductFormValues,
   type ProductWarehouseStockRow,
 } from "@/components/product/ProductFormFields";
+import {
+  bulkTiersEqual,
+  parseBulkTierRows,
+  productToBulkTierRows,
+} from "@/components/product/BulkTiersFields";
 import type {
   ProductWarehouseStock,
   UpdateProductRequest,
@@ -170,6 +175,7 @@ function valuesFromProduct(
     specs: specs.length ? specs : [{ key: "", value: "" }],
     sellingPrice: String(product.price ?? ""),
     compareAt: compareAtFromProduct(product),
+    bulkTiers: productToBulkTierRows(product),
     sku: productSku(product),
     barcode: product.barcode ?? "",
     weight: product.weight == null ? "" : String(product.weight),
@@ -355,6 +361,22 @@ export function EditProductModal({
       return;
     }
     if (price !== product.price) patch.price = price;
+
+    const parsedTiers = parseBulkTierRows(values.bulkTiers);
+    if (!parsedTiers.ok) {
+      toast.error(parsedTiers.message);
+      return;
+    }
+    if (parsedTiers.tiers.length === 0) {
+      toast.error("Please add at least one bulk tier");
+      return;
+    }
+    const originalTiers = productToBulkTierRows(product);
+    const originalParsed = parseBulkTierRows(originalTiers);
+    const originalBulkTiers = originalParsed.ok ? originalParsed.tiers : [];
+    if (!bulkTiersEqual(parsedTiers.tiers, originalBulkTiers)) {
+      patch.bulk_tiers = parsedTiers.tiers;
+    }
 
     const nextWarehouses: ProductWarehouseStock[] = [];
     const seenWarehouseIds = new Set<number>();
