@@ -51,15 +51,16 @@ export default function IncomingOrderDetailsModal({
     if (!open) setConfirmOpen(false);
   }, [open]);
 
-  if (!detail) return null;
+  if (!open || !detail) return null;
   const warehouse =
     detail.warehouses.find((item) => item.id === warehouseId) ?? detail.warehouses[0];
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[90vh] overflow-y-auto w-[95vw] max-w-[560px] rounded-2xl p-0 gap-0"
+        className="max-h-[90vh] w-[95vw] max-w-[560px] gap-0 overflow-y-auto rounded-2xl border border-[#E4E6EB] bg-white p-0 shadow-xl"
       >
         <div className="px-5 pt-5 pb-4">
           <div className="flex items-start justify-between gap-3">
@@ -220,40 +221,41 @@ export default function IncomingOrderDetailsModal({
           </div>
         </div>
       </DialogContent>
-      <AlertDialog
-        open={confirmOpen}
-        onOpenChange={(nextOpen) => {
-          if (!submitting) setConfirmOpen(nextOpen);
-        }}
-      >
-        <AlertDialogContent className="rounded-xl border-0 p-6 sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-[18px] font-semibold text-[#101828]">
-              Accept this order?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-[#667085]">
-              This sends the order to riders near{" "}
-              {warehouse?.name || detail.warehouseName} warehouse.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex flex-row gap-3 sm:justify-end">
-            <AlertDialogCancel
-              disabled={submitting}
-              className="h-9 rounded-lg border border-[#EAECF0] bg-white text-[13px] font-medium text-[#344054]"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => onAccept(warehouseId)}
-              className="h-9 shrink-0 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white hover:bg-[#2F5BDB]/90 disabled:opacity-60"
-            >
-              {submitting ? "Accepting…" : "Accept and send to riders"}
-            </button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Dialog>
+    <AlertDialog
+      open={confirmOpen}
+      onOpenChange={(nextOpen) => {
+        if (!submitting) setConfirmOpen(nextOpen);
+      }}
+    >
+      <AlertDialogContent className="z-[70] rounded-xl border-0 bg-white p-6 sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-[18px] font-semibold text-[#101828]">
+            Accept this order?
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-sm text-[#667085]">
+            This sends the order to riders near{" "}
+            {warehouse?.name || detail.warehouseName} warehouse.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex flex-row gap-3 sm:justify-end">
+          <AlertDialogCancel
+            disabled={submitting}
+            className="h-9 rounded-lg border border-[#EAECF0] bg-white text-[13px] font-medium text-[#344054]"
+          >
+            Cancel
+          </AlertDialogCancel>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => onAccept(warehouseId)}
+            className="h-9 shrink-0 rounded-lg bg-[#2F5BDB] px-3.5 text-[13px] font-medium text-white hover:bg-[#2F5BDB]/90 disabled:opacity-60"
+          >
+            {submitting ? "Accepting…" : "Accept and send to riders"}
+          </button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
