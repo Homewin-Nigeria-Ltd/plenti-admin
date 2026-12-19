@@ -17,7 +17,6 @@ import type { Order } from "@/types/OrderTypes";
 import type { WarehouseApi } from "@/types/InventoryTypes";
 import { formatDistanceToNow } from "date-fns";
 import { MapPin, ShoppingCart } from "lucide-react";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -128,7 +127,6 @@ export default function DashboardIncomingOrders({
   warehouses = [],
   waitingCount,
 }: DashboardIncomingOrdersProps) {
-  const router = useRouter();
   const fetchOrders = useOrderStore((state) => state.fetchOrders);
   const fetchIncomingOrders = useOrderStore((state) => state.fetchIncomingOrders);
   const fetchOrderStats = useOrderStore((state) => state.fetchOrderStats);
@@ -142,16 +140,12 @@ export default function DashboardIncomingOrders({
   const [declineOpen, setDeclineOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const openOrderPage = (row: IncomingRow) => {
-    if (row.order?.id != null) {
-      router.push(`/order/${row.order.id}`);
-      return true;
-    }
-    return false;
-  };
-
   const openDetails = (row: IncomingRow) => {
-    openOrderPage(row);
+    if (!row.order) return;
+    setSelectedOrder(row.order);
+    setDetail(buildIncomingDetail(row.order, warehouses, row.color));
+    setDeclineOpen(false);
+    setDetailsOpen(true);
   };
 
   const openDecline = (row: IncomingRow) => {
@@ -159,7 +153,9 @@ export default function DashboardIncomingOrders({
     setSelectedOrder(row.order);
     setDetail(buildIncomingDetail(row.order, warehouses, row.color));
     setDetailsOpen(false);
-    setDeclineOpen(true);
+    // Wait for the accept/details dialog to unmount before opening decline,
+    // otherwise Radix can leave a stuck overlay with no content.
+    window.setTimeout(() => setDeclineOpen(true), 50);
   };
 
   const refreshOrders = async () => {
@@ -333,7 +329,7 @@ export default function DashboardIncomingOrders({
         onClose={() => setDetailsOpen(false)}
         onDecline={() => {
           setDetailsOpen(false);
-          setDeclineOpen(true);
+          window.setTimeout(() => setDeclineOpen(true), 50);
         }}
         onAccept={(warehouseId) => void handleAccept(warehouseId)}
       />
@@ -344,7 +340,7 @@ export default function DashboardIncomingOrders({
         onClose={() => setDeclineOpen(false)}
         onBack={() => {
           setDeclineOpen(false);
-          setDetailsOpen(true);
+          window.setTimeout(() => setDetailsOpen(true), 50);
         }}
         onConfirm={(payload) => void handleDecline(payload)}
       />
