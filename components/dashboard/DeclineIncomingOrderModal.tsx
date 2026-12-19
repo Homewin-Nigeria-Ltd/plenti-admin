@@ -47,7 +47,7 @@ export default function DeclineIncomingOrderModal({
 
   return (
     <Dialog
-      open={open && !!detail}
+      open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
@@ -56,8 +56,7 @@ export default function DeclineIncomingOrderModal({
         showCloseButton={false}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => event.preventDefault()}
-        className="relative max-h-[90vh] overflow-y-auto w-[95vw] max-w-[520px] rounded-2xl p-0 gap-0"
+        className="z-[60] max-h-[90vh] w-[95vw] max-w-[520px] gap-0 overflow-y-auto rounded-2xl border border-[#E4E6EB] bg-white p-0 shadow-xl"
       >
         <button
           type="button"
