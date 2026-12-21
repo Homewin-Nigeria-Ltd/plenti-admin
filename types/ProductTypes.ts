@@ -40,6 +40,7 @@ export type CreateProductRequest = {
   specifications?: Array<{ name: string; value: string }>;
   selling_price: number;
   compare_at_price?: number;
+  discount_percent?: number;
   sku?: string;
   barcode?: string;
   weight?: number | null;

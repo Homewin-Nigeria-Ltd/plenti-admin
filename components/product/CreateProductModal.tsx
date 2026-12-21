@@ -144,6 +144,16 @@ export function CreateProductModal({
       }
     }
 
+    const discountRaw = values.discountPercent.trim();
+    let discount = 0;
+    if (discountRaw !== "") {
+      discount = Number(discountRaw);
+      if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
+        toast.error("Please enter a valid discount percent (0–100)");
+        return;
+      }
+    }
+
     const parsedTiers = parseBulkTierRows(values.bulkTiers);
     if (!parsedTiers.ok) {
       toast.error(parsedTiers.message);
@@ -207,6 +217,7 @@ export function CreateProductModal({
       ...(values.compareAt.trim() !== "" && Number.isFinite(compareAtValue)
         ? { compare_at_price: compareAtValue }
         : {}),
+      ...(discount > 0 ? { discount_percent: discount } : {}),
       ...(parsedTiers.tiers.length > 0
         ? { bulk_tiers: parsedTiers.tiers }
         : {}),

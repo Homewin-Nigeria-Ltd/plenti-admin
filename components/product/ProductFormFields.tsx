@@ -38,6 +38,7 @@ export type ProductFormValues = {
   specs: Array<{ key: string; value: string }>;
   sellingPrice: string;
   compareAt: string;
+  discountPercent: string;
   bulkTiers: BulkTierRow[];
   sku: string;
   barcode: string;
@@ -105,6 +106,7 @@ export function emptyProductFormValues(): ProductFormValues {
     specs: [{ key: "", value: "" }],
     sellingPrice: "",
     compareAt: "",
+    discountPercent: "",
     bulkTiers: [emptyBulkTierRow()],
     sku: "",
     barcode: "",
@@ -625,6 +627,38 @@ export function ProductFormBody({
                   className={cn(productControlClass, "pl-7")}
                 />
               </div>
+            </Field>
+            <Field
+              label="Discount %"
+              htmlFor={`${formId}-discount`}
+              hint={
+                Number(values.discountPercent) > 0
+                  ? `Customers see ${Number(values.discountPercent)}% off`
+                  : undefined
+              }
+            >
+              <div className="relative">
+                <Input
+                  id={`${formId}-discount`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  placeholder="0"
+                  value={values.discountPercent}
+                  onChange={(event) =>
+                    onChange({ discountPercent: event.target.value })
+                  }
+                  className={cn(productControlClass, "pr-8")}
+                />
+                <span className="absolute top-1/2 right-3 -translate-y-1/2 text-[13px] text-[#98A2B3]">
+                  %
+                </span>
+              </div>
+              <p className="text-[11px] text-[#98A2B3]">
+                Permanent product discount. Timed promotions belong on Flash
+                Sales.
+              </p>
             </Field>
             <div className="border-t border-[#E4E6EB] pt-3">
               <BulkTiersFields
