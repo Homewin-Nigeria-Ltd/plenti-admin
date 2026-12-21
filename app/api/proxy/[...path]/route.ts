@@ -42,6 +42,40 @@ export async function DELETE(
   return handleRequest(request, resolvedParams, "DELETE");
 }
 
+function isJsonContentType(contentType: string) {
+  return (
+    contentType.includes("application/json") ||
+    contentType.includes("text/json") ||
+    contentType.includes("+json")
+  );
+}
+
+function isFileContentType(contentType: string) {
+  return (
+    contentType.includes("text/csv") ||
+    contentType.includes("octet-stream") ||
+    contentType.includes("spreadsheet") ||
+    contentType.includes("excel") ||
+    contentType.includes("application/pdf") ||
+    contentType.includes("application/zip") ||
+    contentType.includes("text/plain")
+  );
+}
+
+function fileResponse(
+  body: BodyInit,
+  status: number,
+  contentType: string,
+  disposition: string | null,
+) {
+  const headers = new Headers();
+  headers.set("Content-Type", contentType || "application/octet-stream");
+  if (disposition) headers.set("Content-Disposition", disposition);
+  const res = new NextResponse(body, { status, headers });
+  if (status === 401) res.cookies.delete("token");
+  return res;
+}
+
 async function handleRequest(
   request: NextRequest,
   params: { path: string[] },
@@ -69,8 +103,7 @@ async function handleRequest(
     const isMultipart = (request.headers.get("content-type") ?? "").includes(
       "multipart/form-data",
     );
-    const isExport =
-      path.endsWith("/export") || path.endsWith("/download");
+    const accept = request.headers.get("accept") || "application/json";
 
     let response: Response;
 
@@ -92,7 +125,7 @@ async function handleRequest(
       response = await fetch(fullUrl, {
         method,
         headers: {
-          Accept: "application/json",
+          Accept: accept,
           Authorization: `Bearer ${token}`,
         },
         body: outgoing,
@@ -110,10 +143,10 @@ async function handleRequest(
       response = await fetch(fullUrl, {
         method,
         headers: {
-          "Content-Type": "application/json",
-          Accept: isExport
-            ? "text/csv, application/octet-stream, */*"
-            : "application/json",
+          ...(method === "GET" || method === "DELETE"
+            ? {}
+            : { "Content-Type": "application/json" }),
+          Accept: accept,
           Authorization: `Bearer ${token}`,
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -121,26 +154,28 @@ async function handleRequest(
     }
 
     const contentType = response.headers.get("content-type") ?? "";
-    const isJson =
-      contentType.includes("application/json") ||
-      contentType.includes("text/json") ||
-      contentType.includes("+json");
+    const disposition = response.headers.get("content-disposition");
+    const isJson = isJsonContentType(contentType);
+    const isFileResponse =
+      !isJson &&
+      ((disposition ?? "").includes("attachment") ||
+        isFileContentType(contentType));
 
-    if (isExport && !isJson) {
+    if (isFileResponse) {
       const buffer = await response.arrayBuffer();
-      const headers = new Headers();
-      headers.set("Content-Type", contentType || "text/csv");
-      const disposition = response.headers.get("content-disposition");
-      if (disposition) headers.set("Content-Disposition", disposition);
-      if (response.status === 401) {
-        const res = new NextResponse(buffer, { status: 401, headers });
-        res.cookies.delete("token");
-        return res;
-      }
-      return new NextResponse(buffer, { status: response.status, headers });
+      return fileResponse(buffer, response.status, contentType, disposition);
     }
 
-    const data = await response.json();
+    const raw = await response.text();
+    let data: unknown;
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      if (!isJson) {
+        return fileResponse(raw, response.status, contentType, disposition);
+      }
+      throw new Error("Proxy received a non-JSON response");
+    }
 
     if (response.status === 401) {
       const res = NextResponse.json(data, { status: 401 });
