@@ -26,6 +26,7 @@ import api from "@/lib/api";
 import type { Product } from "@/data/products";
 import { mapAdminProductsToUi } from "@/lib/mappers/products";
 import { CreateProductModal } from "./CreateProductModal";
+import { ProductBulkUploadModal } from "./ProductBulkUploadModal";
 import { BulkDeleteProductModal } from "./DeleteProductModal";
 import { EditProductModal } from "./EditProductModal";
 import { ProductExportModal } from "./ProductExportModal";
@@ -63,6 +64,7 @@ export default function ProductCatalog() {
     React.useState<ProductListingFilter>("all");
   const [sellerFilter, setSellerFilter] = React.useState("all");
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [isBulkUploadOpen, setIsBulkUploadOpen] = React.useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<Set<number>>(
     () => new Set(),
@@ -291,9 +293,7 @@ export default function ProductCatalog() {
                   <Button
                     variant="outline"
                     className="h-9 rounded-lg border-[#D0D5DD] bg-white text-[13px] font-medium text-[#344054]"
-                    onClick={() =>
-                      toast.info("Bulk upload is not available yet")
-                    }
+                    onClick={() => setIsBulkUploadOpen(true)}
                   >
                     <Upload className="size-3.5" />
                     Bulk upload
@@ -487,6 +487,10 @@ export default function ProductCatalog() {
           <CreateProductModal
             isOpen={isCreateModalOpen && canCreateProducts}
             onClose={() => setIsCreateModalOpen(false)}
+          />
+          <ProductBulkUploadModal
+            open={isBulkUploadOpen && canCreateProducts}
+            onClose={() => setIsBulkUploadOpen(false)}
           />
           <ProductExportModal
             open={isExportModalOpen && canViewProducts}
