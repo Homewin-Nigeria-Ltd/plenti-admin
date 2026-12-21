@@ -175,6 +175,10 @@ function valuesFromProduct(
     specs: specs.length ? specs : [{ key: "", value: "" }],
     sellingPrice: String(product.price ?? ""),
     compareAt: compareAtFromProduct(product),
+    discountPercent:
+      typeof product.discountPercent === "number" && product.discountPercent > 0
+        ? String(product.discountPercent)
+        : "",
     bulkTiers: productToBulkTierRows(product),
     sku: productSku(product),
     barcode: product.barcode ?? "",
@@ -448,23 +452,30 @@ export function EditProductModal({
     }
 
     const compareRaw = values.compareAt.trim();
-    let nextDiscount = 0;
     if (compareRaw !== "") {
       const compareAtValue = Number(compareRaw);
       if (!Number.isFinite(compareAtValue) || compareAtValue <= 0) {
         toast.error("Please enter a valid compare-at price");
         return;
       }
-      if (compareAtValue > price) {
-        nextDiscount = Math.round(((compareAtValue - price) / compareAtValue) * 100);
-      }
     }
+
+    const discountRaw = values.discountPercent.trim();
     const originalDiscount =
       typeof product.discountPercent === "number"
         ? product.discountPercent
-        : 0;
-    if (nextDiscount !== originalDiscount) {
-      patch.discount_percent = nextDiscount;
+        : null;
+    if (discountRaw === "") {
+      if (originalDiscount !== null && originalDiscount !== 0) {
+        patch.discount_percent = 0;
+      }
+    } else {
+      const discount = Number(discountRaw);
+      if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
+        toast.error("Please enter a valid discount percent (0–100)");
+        return;
+      }
+      if (discount !== originalDiscount) patch.discount_percent = discount;
     }
 
     const isActive = values.visibility === "publish";
