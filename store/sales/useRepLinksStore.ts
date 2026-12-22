@@ -731,7 +731,7 @@ export const useRepLinksStore = create<RepLinksStore>((set, get) => ({
         "/api/admin/sales/rep-links/bulk-upload/template",
         {
           responseType: "blob",
-          headers: { Accept: "text/csv, application/octet-stream, */*" },
+          headers: { Accept: "*/*" },
         },
       );
       const blob =
