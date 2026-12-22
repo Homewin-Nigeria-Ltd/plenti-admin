@@ -6,6 +6,7 @@ import type {
   CreateProductExportBody,
   CreateProductRequest,
   CreateProductResponse,
+  ProductBulkUploadResult,
   ProductExportFormat,
   ProductExportJob,
   ProductState,
@@ -48,6 +49,75 @@ function filenameFromDisposition(
   } catch {
     return match[1].replace(/"/g, "").trim() || fallback;
   }
+}
+
+function axiosBody(error: unknown): unknown {
+  if (typeof error !== "object" || error == null || !("response" in error)) {
+    return null;
+  }
+  const response = (error as { response?: { data?: unknown } }).response;
+  return response?.data ?? null;
+}
+
+function mapBulkError(item: unknown): string {
+  if (typeof item === "string" && item.trim()) return item.trim();
+  if (!isRecord(item)) return "";
+  const row = item.row ?? item.line;
+  const message =
+    (typeof item.message === "string" && item.message.trim()) ||
+    (typeof item.error === "string" && item.error.trim()) ||
+    "Invalid row";
+  return row != null && String(row).trim()
+    ? `Row ${String(row).trim()}: ${message}`
+    : message;
+}
+
+function mapBulkResult(
+  raw: unknown,
+  dryRun: boolean,
+  ok: boolean,
+): ProductBulkUploadResult {
+  const envelope = isRecord(raw) ? raw : {};
+  const payload =
+    isRecord(envelope.data) && !Array.isArray(envelope.data)
+      ? envelope.data
+      : envelope;
+  const errorsRaw = Array.isArray(payload.errors)
+    ? payload.errors
+    : isRecord(payload.errors)
+      ? Object.values(payload.errors).flatMap((value) =>
+          Array.isArray(value) ? value : [value],
+        )
+      : Array.isArray(envelope.errors)
+        ? envelope.errors
+        : [];
+  const errors = errorsRaw.map(mapBulkError).filter(Boolean);
+  const created = Number(
+    dryRun
+      ? (payload.ready_count ?? payload.created_count ?? payload.created ?? 0)
+      : (payload.created_count ?? payload.ready_count ?? payload.created ?? 0),
+  );
+  const skipped = Number(payload.skipped_count ?? payload.skipped ?? 0);
+  const failed = Number(
+    payload.error_count ?? payload.failed_count ?? errors.length,
+  );
+  const message =
+    (typeof envelope.message === "string" && envelope.message.trim()) ||
+    (typeof payload.message === "string" && payload.message.trim()) ||
+    (ok
+      ? dryRun
+        ? "Preview complete"
+        : "Products uploaded"
+      : "Could not upload products");
+  return {
+    ok,
+    dryRun: Boolean(payload.dry_run ?? dryRun),
+    created: Number.isFinite(created) ? created : 0,
+    skipped: Number.isFinite(skipped) ? skipped : 0,
+    failed: Number.isFinite(failed) ? failed : errors.length,
+    message,
+    errors,
+  };
 }
 
 function normalizeExportJob(raw: unknown): ProductExportJob | null {
@@ -118,6 +188,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
   togglingStatusById: {},
   deletingById: {},
   bulkDeleting: false,
+  bulkUploading: false,
   error: null,
   categoriesError: null,
   currentPage: 1,
@@ -532,6 +603,78 @@ export const useProductStore = create<ProductState>((set, get) => ({
       return { ok: false, notFoundIds: [] };
     } finally {
       set({ bulkDeleting: false });
+    }
+  },
+
+  validateProductBulkUpload: async (file) => {
+    set({ bulkUploading: true });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const { data } = await api.post(
+        "/api/admin/products/bulk-upload/validate",
+        form,
+        {
+          headers: { "Content-Type": undefined as unknown as string },
+        },
+      );
+      const result = mapBulkResult(data, true, true);
+      set({ bulkUploading: false });
+      return result;
+    } catch (error: unknown) {
+      const result = mapBulkResult(axiosBody(error), true, false);
+      set({ bulkUploading: false });
+      return result.message || result.errors.length ? result : null;
+    }
+  },
+
+  bulkUploadProducts: async (file) => {
+    set({ bulkUploading: true });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("skip_errors", "1");
+      const { data } = await api.post("/api/admin/products/bulk-upload", form, {
+        headers: { "Content-Type": undefined as unknown as string },
+      });
+      const result = mapBulkResult(data, false, true);
+      if (result.created > 0) {
+        const prevQuery = get().lastQuery;
+        await get().fetchProducts({ ...prevQuery, page: 1 });
+        await get().fetchProductStatistics();
+      }
+      set({ bulkUploading: false });
+      return result;
+    } catch (error: unknown) {
+      const result = mapBulkResult(axiosBody(error), false, false);
+      set({ bulkUploading: false });
+      return result.message || result.errors.length ? result : null;
+    }
+  },
+
+  downloadProductBulkTemplate: async () => {
+    try {
+      const res = await api.get("/api/admin/products/bulk-upload/template", {
+        responseType: "blob",
+        headers: { Accept: "*/*" },
+      });
+      const blob =
+        res.data instanceof Blob
+          ? res.data
+          : new Blob([res.data], { type: "text/csv" });
+      if (blob.type.includes("application/json")) return false;
+      const disposition = res.headers["content-disposition"];
+      const match =
+        typeof disposition === "string"
+          ? disposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)/i)
+          : null;
+      const filename = match?.[1]
+        ? decodeURIComponent(match[1].replace(/"/g, ""))
+        : "products-template.csv";
+      downloadBlob(blob, filename, blob.type || "text/csv");
+      return true;
+    } catch {
+      return false;
     }
   },
 

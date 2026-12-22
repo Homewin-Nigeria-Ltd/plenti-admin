@@ -104,6 +104,16 @@ export type UpdateProductRequest = {
   weight?: number | null;
 };
 
+export type ProductBulkUploadResult = {
+  ok: boolean;
+  dryRun: boolean;
+  created: number;
+  skipped: number;
+  failed: number;
+  message: string;
+  errors: string[];
+};
+
 export type ProductExportFormat = "csv" | "excel";
 
 export type ProductExportJob = {
@@ -219,6 +229,12 @@ export type ProductState = {
   bulkDeleteProducts: (
     productIds: Array<string | number>,
   ) => Promise<{ ok: boolean; notFoundIds: number[] }>;
+  bulkUploading: boolean;
+  validateProductBulkUpload: (
+    file: File,
+  ) => Promise<ProductBulkUploadResult | null>;
+  bulkUploadProducts: (file: File) => Promise<ProductBulkUploadResult | null>;
+  downloadProductBulkTemplate: () => Promise<boolean>;
   exportHistory: ProductExportJob[];
   loadingExportHistory: boolean;
   creatingProductExport: boolean;
